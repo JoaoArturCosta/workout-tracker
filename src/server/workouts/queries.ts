@@ -237,19 +237,24 @@ export const getWorkoutHistory = async ({
     .orderBy(desc(workoutSessions.startTime))
     .limit(limit);
 
+export type PriorSetValuesScope = {
+  templateId: string;
+  exerciseId: string;
+  mode: WorkoutMode;
+  setNumber: number;
+};
+
 export const getPriorSetValues = async ({
   db,
   userId,
+  templateId,
   exerciseId,
   mode,
   setNumber,
 }: {
   db: ReadDatabase;
   userId: string;
-  exerciseId: string;
-  mode: WorkoutMode;
-  setNumber: number;
-}) => {
+} & PriorSetValuesScope) => {
   const [prior] = await db
     .select({
       externalLoadKg: sessionSets.externalLoadKg,
@@ -269,6 +274,7 @@ export const getPriorSetValues = async ({
     .where(
       and(
         eq(workoutSessions.userId, userId),
+        eq(workoutSessions.templateId, templateId),
         inArray(workoutSessions.status, ["Completed", "Partial"]),
         eq(sessionSets.status, "Completed"),
         eq(sessionExercises.exerciseId, exerciseId),

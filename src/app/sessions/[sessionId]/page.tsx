@@ -21,7 +21,6 @@ import { RestTimer } from "@/components/sessions/rest-timer";
 import { PreviousSessionValues } from "@/components/sessions/previous-session-values";
 import { ControllerControls } from "@/components/sessions/controller-controls";
 import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
-import { SyncStatus } from "@/components/sessions/sync-status";
 import { ArrowLeft, LogIn } from "lucide-react";
 import { toast } from "sonner";
 
@@ -86,12 +85,13 @@ export default function SessionPage({ params }: SessionPageProps) {
   const selected = selectedSelection ? flatSets.find(({ exercise, set }) => exercise.id === selectedSelection.exerciseId && set.id === selectedSelection.setId) ?? current : current;
   const selectedOccurrence = workout?.occurrences.find((occurrence) => occurrence.id === selected?.exercise.id);
   const priorQueryInput = useMemo(() => ({
+    templateId: workout?.templateId ?? "00000000-0000-0000-0000-000000000000",
     exerciseId: selectedOccurrence?.exerciseId ?? "00000000-0000-0000-0000-000000000000",
     mode: selectedOccurrence?.mode === "Duration" ? "Duration" as const : "Reps" as const,
     setNumber: selected?.set.setNumber ?? 1,
-  }), [selected?.set.setNumber, selectedOccurrence?.exerciseId, selectedOccurrence?.mode]);
+  }), [selected?.set.setNumber, selectedOccurrence?.exerciseId, selectedOccurrence?.mode, workout?.templateId]);
   const selectedHasResult = selectedOccurrence?.mode === "Duration" ? selected?.set.actualSeconds != null : selected?.set.actualReps != null;
-  const priorQueryEnabled = isAuthenticated && !!selectedOccurrence && !!selected && selected?.set.status !== "Completed" && !selectedHasResult;
+  const priorQueryEnabled = isAuthenticated && !!workout?.templateId && !!selectedOccurrence && !!selected && selected?.set.status !== "Completed" && !selectedHasResult;
   const priorQuery = api.session.getPriorSetValues.useQuery(priorQueryInput, { enabled: priorQueryEnabled });
   const allSets = flatSets.length;
   const completedSets = flatSets.filter(({ set }) => set.status === "Completed").length;
@@ -132,7 +132,7 @@ export default function SessionPage({ params }: SessionPageProps) {
     {!ended && deviceId && <ControllerControls open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={controllerQuery.data?.controllerState ?? "ReadOnly"} controllerDeviceId={controllerQuery.data?.controllerDeviceId ?? workout.controllerDeviceId} controllerEpoch={controllerQuery.data?.controllerEpoch ?? workout.controllerEpoch} acknowledgedRevision={controllerQuery.data?.revision ?? workout.revision} pendingOperationCount={active.outbox.length} disabled={handoffMutation.isPending || replaceMutation.isPending} onHandoff={(nextDeviceId) => handoffMutation.mutate({ sessionId, currentDeviceId: deviceId, nextDeviceId, controllerEpoch: controllerQuery.data?.controllerEpoch ?? workout.controllerEpoch, acknowledgedRevision: controllerQuery.data?.revision ?? workout.revision, pendingOperationCount: active.outbox.length })} onReplaceLostDevice={() => { if (window.confirm("Replace the lost controller? Unsynced changes may be lost.")) replaceMutation.mutate({ sessionId, nextDeviceId: deviceId, controllerEpoch: controllerQuery.data?.controllerEpoch ?? workout.controllerEpoch, confirmUnsyncedDataLoss: true }); }} />}
     {rest && !readOnly && <RestTimer startedAt={rest.startedAt} dueAt={rest.dueAt} onSkip={() => void active.queueCommand({ type: "SkipRest" })} />}
     <Card><CardHeader><CardTitle>Exercises</CardTitle></CardHeader><CardContent><WorkoutChecklist exercises={exercises} prior={priorQuery.data} priorSelection={selected ? { exerciseId: selected.exercise.id, setId: selected.set.id } : null} readOnly={readOnly} onSelectionChange={handleChecklistSelection} onCompleteSet={completeChecklistSet} onUncompleteSet={uncompleteChecklistSet} onSkipSet={!readOnly && canSkipCurrent ? (setId) => void active.skipSet({ type: "SkipSet", sessionSetId: setId }) : undefined} onSaveSet={saveChecklistSet} /></CardContent></Card>
-    {!ended && selectedOccurrence && selected && <PreviousSessionValues exerciseId={selectedOccurrence.exerciseId} mode={selectedOccurrence.mode} setNumber={selected.set.setNumber} prior={priorQuery.data ?? null} />}
+    {!ended && selectedOccurrence && selected && <PreviousSessionValues templateId={workout.templateId} exerciseId={selectedOccurrence.exerciseId} mode={selectedOccurrence.mode} setNumber={selected.set.setNumber} prior={priorQuery.data ?? null} />}
     {!ended && active.syncState === "sync-conflicted" && active.snapshot && initialSnapshot && <SyncConflictDialog sessionId={sessionId} snapshot={active.snapshot} serverSnapshot={initialSnapshot} onResolved={async () => { await active.refresh(); await query.refetch(); }} />}
   </main>;
 }

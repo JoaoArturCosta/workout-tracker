@@ -125,6 +125,7 @@ export const sessionRouter = createTRPCRouter({
   getPriorSetValues: protectedProcedure
     .input(
       z.object({
+        templateId: z.string().uuid(),
         exerciseId: z.string().uuid(),
         mode: WorkoutModeEnum,
         setNumber: z.number().int().positive(),

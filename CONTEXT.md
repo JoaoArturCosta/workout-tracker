@@ -67,7 +67,7 @@ The actual value saved when a set completes. A Rep set requires 1–100 whole re
 _Avoid_: Set log, performance data
 
 **Prior set values**:
-The external load and actual reps or duration from the most recent completed set with the same exercise, Reps or Duration mode, and set number. RPE is not a prior set value because it describes the effort of the current performance.
+The external load and actual reps or duration from the most recent completed set in the same workout template, with the same exercise, Reps or Duration mode, and set number. RPE is not a prior set value because it describes the effort of the current performance.
 _Avoid_: Previous values, last workout values
 
 **External load**:

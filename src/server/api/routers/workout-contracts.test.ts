@@ -18,6 +18,22 @@ describe("workout router contracts", () => {
     );
   });
 
+  it("requires a template scope for prior set values", async () => {
+    const caller = sessionRouter.createCaller(createTestContext({ db }));
+
+    await expect(
+      caller.getPriorSetValues({
+        exerciseId: "44444444-4444-4444-8444-444444444444",
+        mode: "Reps",
+        setNumber: 1,
+        // @ts-expect-error This malformed input proves runtime validation.
+        templateId: undefined,
+      })
+    ).rejects.toEqual(
+      expect.objectContaining<Partial<TRPCError>>({ code: "BAD_REQUEST" })
+    );
+  });
+
   it("rejects a CompleteSet command without its mode result", async () => {
     const caller = sessionRouter.createCaller(createTestContext({ db }));
 

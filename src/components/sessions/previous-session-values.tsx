@@ -7,15 +7,16 @@ import { api } from "@/lib/trpc";
 import type { PriorSetValues } from "@/lib/types";
 
 interface PreviousSessionValuesProps {
+  templateId: string;
   exerciseId: string;
   mode?: "Reps" | "Duration" | string;
   setNumber?: number;
   prior?: PriorSetValues | null;
 }
 
-export function PreviousSessionValues({ exerciseId, mode, setNumber = 1, prior }: PreviousSessionValuesProps) {
+export function PreviousSessionValues({ templateId, exerciseId, mode, setNumber = 1, prior }: PreviousSessionValuesProps) {
   const normalizedMode = mode === "Duration" ? "Duration" : "Reps";
-  const { data: queriedPrior } = api.session.getPriorSetValues.useQuery({ exerciseId, mode: normalizedMode, setNumber }, { enabled: prior === undefined });
+  const { data: queriedPrior } = api.session.getPriorSetValues.useQuery({ templateId, exerciseId, mode: normalizedMode, setNumber }, { enabled: prior === undefined });
   const values = prior === undefined ? queriedPrior : prior;
 
   return (
