@@ -11,7 +11,10 @@ vi.mock("next-auth/react", () => ({
   useSession: () => ({ status: "authenticated", data: { user: { id: "u" } } }),
 }));
 vi.mock("@/hooks/use-start-workout", () => ({
-  useStartWorkout: () => ({ startWorkout: vi.fn(), canStart: true, isStarting: false }),
+  useStartWorkout: () => ({ startWorkout: vi.fn(), canStart: true, startingId: null }),
+}));
+vi.mock("@/components/sessions/unsynced-workouts", () => ({
+  UnsyncedWorkouts: () => null,
 }));
 vi.mock("@/lib/trpc", () => ({
   api: {

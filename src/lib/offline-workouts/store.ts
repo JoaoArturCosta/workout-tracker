@@ -1,0 +1,333 @@
+import type { SessionWithExercises } from "@/lib/types";
+import type { WorkoutCommand } from "@/lib/workouts/contracts";
+import { transact, type OfflineTransaction } from "./db";
+import type {
+  Block,
+  LocalWorkout,
+  OfflineWorkoutSnapshot,
+  OutboxEntry,
+  RecoveryArchive,
+  RecoveryCopy,
+  SyncMetadata,
+} from "./models";
+import { applyToWorkout } from "./optimistic";
+
+/**
+ * Every state change of a stored workout. Each function is one transaction,
+ * so what it checks is still true when it writes, across tabs too.
+ */
+
+/** Server errors in a row before the athlete may give up on a command. */
+export const FAILING_AFTER = 8;
+
+const WORKOUT_STORES: Parameters<typeof transact>[0] = [
+  "snapshots",
+  "outbox",
+  "syncMetadata",
+];
+
+export class LocalWorkoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LocalWorkoutError";
+  }
+}
+
+/** The server keeps failing on the first command without refusing it. */
+export const isFailing = ({ queue }: LocalWorkout): boolean =>
+  (queue[0]?.serverFailures ?? 0) >= FAILING_AFTER;
+
+export const toSnapshot = (
+  server: SessionWithExercises
+): OfflineWorkoutSnapshot => ({
+  sessionId: server.id,
+  revision: server.revision,
+  controllerEpoch: server.controllerEpoch,
+  controllerDeviceId: server.controllerDeviceId,
+  status: server.status,
+  data: server,
+  chained: true,
+  updatedAt: Date.now(),
+});
+
+function readBlock(
+  snapshot: OfflineWorkoutSnapshot | undefined,
+  metadata: SyncMetadata | undefined,
+  queue: OutboxEntry[]
+): Block | null {
+  // Only a queued command can be refused; anything else is a leftover.
+  if (queue.length === 0) return null;
+  const refused = metadata?.state === "sync-conflicted";
+  if (!refused && snapshot?.status !== "Sync-conflicted") return null;
+  const code = (refused && metadata.errorCode) || "STALE_REVISION";
+  return {
+    kind: code.startsWith("STALE_") ? "stale" : "rejected",
+    code,
+    message:
+      (refused && metadata.errorMessage) || "The server rejected a change",
+  };
+}
+
+async function read(
+  tx: OfflineTransaction,
+  sessionId: string
+): Promise<LocalWorkout> {
+  const [snapshot, metadata, queue] = await Promise.all([
+    tx.objectStore("snapshots").get(sessionId),
+    tx.objectStore("syncMetadata").get(sessionId),
+    tx.objectStore("outbox").index("by-session").getAll(sessionId),
+  ]);
+  queue.sort((left, right) => left.sequence - right.sequence);
+  return {
+    snapshot: snapshot ?? null,
+    queue,
+    block: readBlock(snapshot, metadata, queue),
+  };
+}
+
+export function readLocalWorkout(sessionId: string): Promise<LocalWorkout> {
+  return transact(WORKOUT_STORES, (tx) => read(tx, sessionId));
+}
+
+/** Every workout with commands the server has not acknowledged. */
+export function listUnsyncedWorkouts(): Promise<
+  Array<{ sessionId: string; name: string }>
+> {
+  return transact(WORKOUT_STORES, async (tx) => {
+    const entries = await tx.objectStore("outbox").getAll();
+    const sessionIds = [...new Set(entries.map((entry) => entry.sessionId))];
+    const snapshots = await Promise.all(
+      sessionIds.map((id) => tx.objectStore("snapshots").get(id))
+    );
+    return sessionIds.map((sessionId, index) => ({
+      sessionId,
+      name: snapshots[index]?.data?.templateName ?? "Workout",
+    }));
+  });
+}
+
+/**
+ * Apply a command to the stored workout and queue it. Throws, saving nothing,
+ * when this device may not make the change.
+ */
+export function enqueue(
+  sessionId: string,
+  deviceId: string,
+  command: WorkoutCommand,
+  now = new Date()
+): Promise<void> {
+  return transact(WORKOUT_STORES, async (tx) => {
+    const { snapshot, queue, block } = await read(tx, sessionId);
+    if (!snapshot) throw new LocalWorkoutError("The workout has not loaded");
+    if (block) {
+      throw new LocalWorkoutError("This workout is read-only until sync resolves");
+    }
+    if (snapshot.controllerDeviceId !== deviceId) {
+      throw new LocalWorkoutError("Another device controls this workout");
+    }
+
+    const data = applyToWorkout(snapshot.data, command, now);
+    const tail = queue.at(-1);
+    const expectedRevision = tail
+      ? tail.envelope.expectedRevision + 1
+      : snapshot.revision;
+    const operationId = crypto.randomUUID();
+    await Promise.all([
+      tx.objectStore("outbox").put({
+        operationId,
+        sessionId,
+        controllerEpoch: snapshot.controllerEpoch,
+        controllerDeviceId: deviceId,
+        expectedRevision,
+        envelope: {
+          operationId,
+          sessionId,
+          deviceId,
+          controllerEpoch: snapshot.controllerEpoch,
+          expectedRevision,
+          command,
+        },
+        sequence: tail ? tail.sequence + 1 : 0,
+        createdAt: now.getTime(),
+        attempts: 0,
+      }),
+      tx.objectStore("snapshots").put({
+        ...snapshot,
+        status: data.status,
+        data,
+        updatedAt: now.getTime(),
+      }),
+    ]);
+  });
+}
+
+/** Take the first queued command for one send, or null if none may be sent. */
+export function beginAttempt(sessionId: string): Promise<OutboxEntry | null> {
+  return transact(WORKOUT_STORES, async (tx) => {
+    const { queue, block } = await read(tx, sessionId);
+    if (block || queue.length === 0) return null;
+    const entry = {
+      ...queue[0],
+      attempts: queue[0].attempts + 1,
+      lastAttemptAt: Date.now(),
+    };
+    await tx.objectStore("outbox").put(entry);
+    return entry;
+  });
+}
+
+/**
+ * Run `write` only while the command is still first in its queue. Another tab
+ * may have settled it already, or the athlete chose the server version.
+ */
+function settleHead(
+  entry: OutboxEntry,
+  write: (tx: OfflineTransaction, local: LocalWorkout) => Promise<unknown>
+): Promise<void> {
+  return transact(WORKOUT_STORES, async (tx) => {
+    const local = await read(tx, entry.sessionId);
+    if (local.queue[0]?.operationId === entry.operationId) {
+      await write(tx, local);
+    }
+  });
+}
+
+/**
+ * The server saved the command. The stored workout already shows it, and may
+ * show later commands too, so only the revision moves.
+ */
+export function acknowledge(entry: OutboxEntry, revision: number) {
+  return settleHead(entry, async (tx, { snapshot }) => {
+    await tx.objectStore("outbox").delete(entry.operationId);
+    if (snapshot) {
+      await tx.objectStore("snapshots").put({ ...snapshot, revision });
+    }
+  });
+}
+
+/** The server refused the command. Keep everything until it is resolved. */
+export function block(entry: OutboxEntry, reason: Block) {
+  return settleHead(entry, (tx, { snapshot }) =>
+    tx.objectStore("syncMetadata").put({
+      sessionId: entry.sessionId,
+      state: "sync-conflicted",
+      lastAcknowledgedRevision: snapshot?.revision ?? 0,
+      errorCode: reason.code,
+      errorMessage: reason.message,
+      operationId: entry.operationId,
+      updatedAt: Date.now(),
+    })
+  );
+}
+
+export function recordServerFailure(entry: OutboxEntry) {
+  return settleHead(entry, (tx, { queue }) =>
+    tx.objectStore("outbox").put({
+      ...queue[0],
+      serverFailures: (queue[0].serverFailures ?? 0) + 1,
+    })
+  );
+}
+
+/** Store a server read, unless local work or a newer read is there already. */
+export function adoptServer(server: SessionWithExercises): Promise<void> {
+  return transact(WORKOUT_STORES, async (tx) => {
+    const { snapshot, queue } = await read(tx, server.id);
+    if (queue.length > 0) return;
+    if (snapshot && snapshot.revision > server.revision) return;
+    await Promise.all([
+      tx.objectStore("snapshots").put(toSnapshot(server)),
+      tx.objectStore("syncMetadata").delete(server.id),
+    ]);
+  });
+}
+
+/**
+ * Give up the local copy for the server's, or for nothing when the server no
+ * longer has the workout. The archive is written in the same transaction, so
+ * local work is never cleared without it.
+ */
+export function resolveWithServer(
+  sessionId: string,
+  server: SessionWithExercises | null
+): Promise<void> {
+  return transact([...WORKOUT_STORES, "recovery"], async (tx) => {
+    const local = await read(tx, sessionId);
+    if (!local.block && !isFailing(local)) {
+      // Resolved in another tab, or the server accepted the command after all.
+      return;
+    }
+    const copy = toCopy(local);
+    const existing = await tx.objectStore("recovery").get(sessionId);
+    const archive: RecoveryArchive = existing
+      ? { ...existing, later: [...(existing.later ?? []), copy] }
+      : { sessionId, ...copy, exportText: "" };
+    archive.exportText = formatExport(sessionId, archiveCopies(archive));
+
+    const snapshots = tx.objectStore("snapshots");
+    await Promise.all([
+      tx.objectStore("recovery").put(archive),
+      ...local.queue.map((entry) =>
+        tx.objectStore("outbox").delete(entry.operationId)
+      ),
+      tx.objectStore("syncMetadata").delete(sessionId),
+      server ? snapshots.put(toSnapshot(server)) : snapshots.delete(sessionId),
+    ]);
+  });
+}
+
+/** The live local copy and every archived one, as text. Changes nothing. */
+export function exportLocalWorkout(sessionId: string): Promise<string> {
+  return transact([...WORKOUT_STORES, "recovery"], async (tx) => {
+    const local = await read(tx, sessionId);
+    const archive = await tx.objectStore("recovery").get(sessionId);
+    return formatExport(sessionId, [
+      toCopy(local),
+      ...(archive ? archiveCopies(archive) : []),
+    ]);
+  });
+}
+
+const toCopy = ({ snapshot, queue, block }: LocalWorkout): RecoveryCopy => ({
+  archivedAt: Date.now(),
+  reason: block ? `${block.code}: ${block.message}` : "server-failing",
+  snapshot,
+  outbox: queue,
+});
+
+const archiveCopies = ({
+  archivedAt,
+  reason,
+  snapshot,
+  outbox,
+  later = [],
+}: RecoveryArchive): RecoveryCopy[] => [
+  { archivedAt, reason, snapshot, outbox },
+  ...later,
+];
+
+function formatExport(sessionId: string, copies: RecoveryCopy[]): string {
+  return copies
+    .map(({ archivedAt, reason, snapshot, outbox }) =>
+      [
+        "Workout recovery archive",
+        `Session: ${sessionId}`,
+        `Archived: ${new Date(archivedAt).toISOString()}`,
+        `Reason: ${reason}`,
+        `Local status: ${snapshot?.status ?? "unknown"}`,
+        `Local revision: ${snapshot?.revision ?? "unknown"}`,
+        `Controller epoch: ${snapshot?.controllerEpoch ?? "unknown"}`,
+        `Queued actions: ${outbox.length}`,
+        "",
+        "Actions:",
+        ...outbox.map(
+          ({ envelope, sequence }, index) =>
+            `${index + 1}. ${envelope.command.type} (operation ${envelope.operationId}, expected revision ${envelope.expectedRevision}, sequence ${sequence})\n   command: ${JSON.stringify(envelope.command)}`
+        ),
+        "",
+        "Snapshot data:",
+        JSON.stringify(snapshot?.data ?? null, null, 2),
+      ].join("\n")
+    )
+    .join("\n\n----------------------------------------\n\n");
+}

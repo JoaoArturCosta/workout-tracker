@@ -1,150 +1,229 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { adoptServerSnapshot, getDeviceId, getSnapshot, listOutbox, getSyncMetadata, saveSnapshot } from "@/lib/offline-workouts/db";
-import { enqueueCommandWithSnapshot } from "@/lib/offline-workouts/outbox";
-import { syncOutbox, type CommandSender } from "@/lib/offline-workouts/sync";
-import type { CommandEnvelope, WorkoutCommand } from "@/lib/workouts/contracts";
-import type { LocalWorkoutStatus, OfflineWorkoutSnapshot, OutboxEntry, SyncState } from "@/lib/offline-workouts/models";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { toast } from "sonner";
 
-export interface UseActiveWorkoutOptions<TData = unknown> {
-  sessionId?: string | null;
-  initialSnapshot?: OfflineWorkoutSnapshot<TData> | null;
-  sendCommand?: CommandSender<TData>;
-  online?: boolean;
-  optimisticUpdate?: (snapshot: OfflineWorkoutSnapshot<TData>, command: WorkoutCommand) => OfflineWorkoutSnapshot<TData>;
-}
+import { useCommandSender } from "@/hooks/use-command-sender";
+import type { LocalWorkout } from "@/lib/offline-workouts/models";
+import {
+  adoptServer,
+  enqueue,
+  readLocalWorkout,
+  resolveWithServer,
+} from "@/lib/offline-workouts/store";
+import {
+  deriveSyncView,
+  drainOutbox,
+  retryDelay,
+  type DrainOutcome,
+  type SyncView,
+} from "@/lib/offline-workouts/sync";
+import { api } from "@/lib/trpc";
+import type { SessionWithExercises } from "@/lib/types";
+import type { WorkoutCommand } from "@/lib/workouts/contracts";
+import { isEnded } from "@/lib/workouts/state-machine";
 
-type CommandOf<T extends WorkoutCommand["type"]> = Extract<WorkoutCommand, { type: T }>;
+const subscribeToConnection = (onChange: () => void) => {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+};
 
-export interface ActiveWorkoutActions {
-  queueCommand: (command: WorkoutCommand, options?: { operationId?: string; expectedRevision?: number }) => Promise<OutboxEntry>;
-  completeSet: (command: CommandOf<"CompleteSet">) => Promise<OutboxEntry>;
-  skipSet: (command: CommandOf<"SkipSet">) => Promise<OutboxEntry>;
-  restoreSet: (command: CommandOf<"RestoreSet">) => Promise<OutboxEntry>;
-  undoSet: (command: CommandOf<"Undo">) => Promise<OutboxEntry>;
-  finish: (command: CommandOf<"Finish">) => Promise<OutboxEntry>;
-  end: () => Promise<OutboxEntry>;
-  discard: () => Promise<OutboxEntry>;
-}
+const WATCH_INTERVAL_MS = 5_000;
 
-export interface UseActiveWorkoutResult<TData = unknown> {
-  snapshot: OfflineWorkoutSnapshot<TData> | null;
-  outbox: Array<OutboxEntry>;
-  syncState: SyncState;
-  isHydrated: boolean;
-  isReadOnly: boolean;
-  error: Error | null;
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : "Unable to use offline storage";
+
+export interface ActiveWorkout {
+  /** Latest server read, if any. */
+  server: SessionWithExercises | undefined;
+  serverError: string | null;
+  /** Null until this device's storage was read. */
+  local: LocalWorkout | null;
+  sync: SyncView;
+  /** Save a change here and send it. False, with a toast, if not allowed. */
+  change: (command: WorkoutCommand) => Promise<boolean>;
+  /** Read the server now and store its copy. */
   refresh: () => Promise<void>;
-  sync: () => Promise<void>;
-  setSnapshot: (snapshot: OfflineWorkoutSnapshot<TData>) => Promise<void>;
-  actions: ActiveWorkoutActions;
-  queueCommand: ActiveWorkoutActions["queueCommand"];
-  completeSet: ActiveWorkoutActions["completeSet"];
-  skipSet: ActiveWorkoutActions["skipSet"];
-  restoreSet: ActiveWorkoutActions["restoreSet"];
-  undoSet: ActiveWorkoutActions["undoSet"];
-  finish: ActiveWorkoutActions["finish"];
-  end: ActiveWorkoutActions["end"];
-  discard: ActiveWorkoutActions["discard"];
+  /** Archive the local copy and use the server's. False if it has none. */
+  takeServerVersion: () => Promise<boolean>;
 }
 
-function browserOnline(): boolean { return typeof navigator === "undefined" || navigator.onLine; }
+/** This device's copy of a workout, kept in sync with the server. */
+export function useActiveWorkout({
+  sessionId,
+  deviceId,
+  authenticated,
+}: {
+  sessionId: string;
+  deviceId: string | null;
+  authenticated: boolean;
+}): ActiveWorkout {
+  const utils = api.useUtils();
+  const send = useCommandSender();
+  const online = useSyncExternalStore(
+    subscribeToConnection,
+    () => navigator.onLine,
+    () => true
+  );
+  const [local, setLocal] = useState<LocalWorkout | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [lastOutcome, setLastOutcome] = useState<DrainOutcome | null>(null);
+  const reads = useRef(0);
+  const failures = useRef(0);
+  const retryTimer = useRef<number | undefined>(undefined);
 
-function statusAfterQueue(status: LocalWorkoutStatus, command: WorkoutCommand): LocalWorkoutStatus {
-  if (command.type === "Finish") return "Sync-pending";
-  if (command.type === "End" || command.type === "Discard") return "Sync-pending";
-  return status === "Sync-conflicted" ? status : "Active";
-}
+  const query = api.session.getById.useQuery(
+    { sessionId },
+    {
+      enabled: authenticated || !!local?.snapshot,
+      refetchOnWindowFocus: "always",
+      // Follow a workout that another device is changing.
+      refetchInterval: ({ state: { data } }) =>
+        data?.status === "Active" && data.controllerDeviceId !== deviceId
+          ? WATCH_INTERVAL_MS
+          : false,
+    }
+  );
+  const server = query.data;
 
-function operationId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `op-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
+  /** Reads may finish out of order; only the latest one counts. */
+  const reload = useCallback(async () => {
+    const read = ++reads.current;
+    const next = await readLocalWorkout(sessionId);
+    if (read === reads.current) {
+      setLocal(next);
+      setStorageError(null);
+    }
+    return next;
+  }, [sessionId]);
 
-export function useActiveWorkout<TData = unknown>(options: UseActiveWorkoutOptions<TData>): UseActiveWorkoutResult<TData> {
-  const sessionId = options.sessionId ?? null;
-  const [snapshot, setSnapshotState] = useState<OfflineWorkoutSnapshot<TData> | null>(options.initialSnapshot ?? null);
-  const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
-  const [syncState, setSyncState] = useState<SyncState>(() => (options.online ?? browserOnline()) ? "online" : "offline");
-  const [isHydrated, setHydrated] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const sendRef = useRef(options.sendCommand);
-  sendRef.current = options.sendCommand;
-  const optimisticRef = useRef(options.optimisticUpdate);
-  optimisticRef.current = options.optimisticUpdate;
-  const online = options.online ?? browserOnline();
+  const drain = useCallback(async () => {
+    window.clearTimeout(retryTimer.current);
+    let outcome: DrainOutcome;
+    try {
+      const result = await drainOutbox(sessionId, send);
+      outcome = result.outcome;
+      const { snapshot, queue, block } = await reload();
+      const allSaved = result.acknowledged > 0 && queue.length === 0;
+      if (allSaved || block) {
+        void utils.session.getById.invalidate({ sessionId });
+      }
+      if (allSaved && snapshot && isEnded(snapshot.data.status)) {
+        void utils.session.getCurrent.invalidate();
+        void utils.session.getHistory.invalidate();
+      }
+    } catch (error) {
+      setStorageError(messageOf(error));
+      outcome = "retry";
+    }
+    setLastOutcome(outcome);
+    failures.current = outcome === "retry" ? failures.current + 1 : 0;
+    // Drains can overlap up to here, so replace the other one's timer.
+    window.clearTimeout(retryTimer.current);
+    if (outcome === "retry") {
+      retryTimer.current = window.setTimeout(
+        () => void drainRef.current(),
+        retryDelay(failures.current)
+      );
+    }
+  }, [reload, send, sessionId, utils]);
+  const drainRef = useRef(drain);
+  useEffect(() => { drainRef.current = drain; }, [drain]);
+
+  // Store each server read, then show what is stored.
+  useEffect(() => {
+    const stored = server ? adoptServer(server) : Promise.resolve();
+    stored.then(reload).catch((error) => setStorageError(messageOf(error)));
+  }, [reload, server]);
+
+  // Send on open and after signing in; then when a connection is likely back.
+  useEffect(() => { void drain(); }, [authenticated, drain]);
+  useEffect(() => {
+    const retryNow = () => {
+      if (document.visibilityState === "visible") void drain();
+    };
+    window.addEventListener("online", retryNow);
+    document.addEventListener("visibilitychange", retryNow);
+    return () => {
+      window.removeEventListener("online", retryNow);
+      document.removeEventListener("visibilitychange", retryNow);
+      window.clearTimeout(retryTimer.current);
+    };
+  }, [drain]);
 
   const refresh = useCallback(async () => {
-    if (!sessionId) { setHydrated(true); return; }
-    try {
-      const [stored, queued, metadata] = await Promise.all([options.initialSnapshot ? adoptServerSnapshot(options.initialSnapshot) : getSnapshot<TData>(sessionId), listOutbox(sessionId), getSyncMetadata(sessionId)]);
-      if (stored) setSnapshotState(stored);
-      setOutbox(queued);
-      setSyncState(metadata?.state ?? ((options.online ?? browserOnline()) ? "online" : "offline"));
-      setError(null);
-    } catch (cause) { setError(cause instanceof Error ? cause : new Error("Unable to read offline workout")); }
-    finally { setHydrated(true); }
-  }, [options.initialSnapshot, options.online, sessionId]);
+    const latest = await utils.client.session.getById.query({ sessionId });
+    await adoptServer(latest);
+    utils.session.getById.setData({ sessionId }, latest);
+    await reload();
+  }, [reload, sessionId, utils]);
 
-  useEffect(() => { setHydrated(false); void refresh(); }, [refresh]);
+  const change = useCallback(
+    async (command: WorkoutCommand) => {
+      if (!deviceId) return false;
+      try {
+        const before = await readLocalWorkout(sessionId);
+        const mayMissChanges =
+          before.queue.length > 0 && !before.snapshot?.chained;
+        if (mayMissChanges && navigator.onLine) {
+          // Queued by an older version, whose copy may have lost some of its
+          // own changes. The server's copy has them all.
+          await drain();
+          await refresh().catch(() => undefined);
+        }
+        await enqueue(sessionId, deviceId, command);
+        await reload();
+      } catch (error) {
+        toast.error(messageOf(error));
+        return false;
+      }
+      void drain();
+      return true;
+    },
+    [deviceId, drain, refresh, reload, sessionId]
+  );
 
-  const sync = useCallback(async () => {
-    if (!sessionId || !sendRef.current || !(options.online ?? browserOnline())) return;
-    try {
-      const result = await syncOutbox<TData>({ sessionId, send: sendRef.current, onStateChange: setSyncState });
-      if (result.snapshot) setSnapshotState(result.snapshot);
-      setOutbox(result.remaining);
-      setError(null);
-    } catch (cause) { setError(cause instanceof Error ? cause : new Error("Unable to sync workout")); setSyncState("sync-conflicted"); const [stored, queued] = await Promise.all([getSnapshot<TData>(sessionId).catch(() => undefined), listOutbox(sessionId).catch(() => [])]); if (stored) setSnapshotState(stored); setOutbox(queued); }
-  }, [options.online, sessionId]);
+  const takeServerVersion = useCallback(async () => {
+    const latest = await utils.client.session.getById
+      .query({ sessionId })
+      .catch((error: { data?: { httpStatus?: number } }) => {
+        if (error.data?.httpStatus === 404) return null;
+        throw error;
+      });
+    await resolveWithServer(sessionId, latest);
+    if (latest) utils.session.getById.setData({ sessionId }, latest);
+    void utils.session.getCurrent.invalidate();
+    void utils.session.getHistory.invalidate();
+    await reload();
+    return latest !== null;
+  }, [reload, sessionId, utils]);
 
-  useEffect(() => { if (isHydrated && online && sendRef.current) void sync(); }, [isHydrated, online, sync]);
+  const sync = deriveSyncView({ local, storageError, online, lastOutcome });
+  const blocked = sync.type === "blocked";
+  const blockMessage = blocked ? sync.block.message : null;
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleOnline = () => { setSyncState("syncing"); void sync(); };
-    const handleOffline = () => setSyncState("offline");
-    window.addEventListener("online", handleOnline); window.addEventListener("offline", handleOffline);
-    return () => { window.removeEventListener("online", handleOnline); window.removeEventListener("offline", handleOffline); };
-  }, [sync]);
+    if (blockMessage) toast.error(blockMessage, { id: `blocked-${sessionId}` });
+  }, [blockMessage, sessionId]);
 
-  const setSnapshot = useCallback(async (next: OfflineWorkoutSnapshot<TData>) => { await saveSnapshot(next); setSnapshotState(next); }, []);
-
-  const queueCommand = useCallback(async (command: WorkoutCommand, commandOptions?: { operationId?: string; expectedRevision?: number }): Promise<OutboxEntry> => {
-    if (!sessionId) throw new Error("An active workout is required");
-    if (!snapshot) throw new Error("Active workout has not loaded");
-    if (snapshot.status === "Sync-pending" || snapshot.status === "Sync-conflicted") throw new Error("This workout is read-only until sync resolves");
-    const deviceId = snapshot.controllerDeviceId || await getDeviceId();
-    const envelope: CommandEnvelope = {
-      operationId: commandOptions?.operationId ?? operationId(),
-      sessionId,
-      deviceId,
-      controllerEpoch: snapshot.controllerEpoch,
-      expectedRevision: commandOptions?.expectedRevision ?? snapshot.revision,
-      command,
-    };
-    const optimistic = optimisticRef.current ? optimisticRef.current(snapshot, command) : { ...snapshot, status: statusAfterQueue(snapshot.status, command), updatedAt: Date.now() };
-    const entry = await enqueueCommandWithSnapshot({ envelope }, optimistic);
-    setSnapshotState(optimistic);
-    setOutbox((current) => current.some((item) => item.envelope.operationId === entry.envelope.operationId) ? current : [...current, entry].sort((left, right) => left.sequence - right.sequence));
-    setSyncState(online ? "sync-pending" : "offline");
-    if (online && sendRef.current) void sync();
-    return entry;
-  }, [online, sessionId, snapshot, sync]);
-
-  const actions = useMemo<ActiveWorkoutActions>(() => ({
-    queueCommand,
-    completeSet: (command) => queueCommand(command),
-    skipSet: (command) => queueCommand(command),
-    restoreSet: (command) => queueCommand(command),
-    undoSet: (command) => queueCommand(command),
-    finish: (command) => queueCommand(command),
-    end: () => queueCommand({ type: "End" }),
-    discard: () => queueCommand({ type: "Discard" }),
-  }), [queueCommand]);
-
-  const isReadOnly = snapshot?.status === "Sync-pending" || snapshot?.status === "Sync-conflicted";
-  return { snapshot, outbox, syncState, isHydrated, isReadOnly, error, refresh, sync, setSnapshot, actions, queueCommand: actions.queueCommand, completeSet: actions.completeSet, skipSet: actions.skipSet, restoreSet: actions.restoreSet, undoSet: actions.undoSet, finish: actions.finish, end: actions.end, discard: actions.discard };
+  return {
+    server,
+    serverError:
+      query.error?.message ??
+      (query.fetchStatus === "paused" ? "You are offline" : null),
+    local,
+    sync,
+    change,
+    refresh,
+    takeServerVersion,
+  };
 }
-
-export default useActiveWorkout;

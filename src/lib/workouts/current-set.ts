@@ -47,3 +47,16 @@ export function findCurrentSet<T extends CurrentSetCandidate>(
     ) ?? pending[0]
   );
 }
+
+/**
+ * The set to show as selected: the athlete's choice while it exists, otherwise
+ * the Current set, otherwise the first one.
+ */
+export function resolveSelection<T extends CurrentSetCandidate>(
+  sets: Array<T>,
+  chosenId: string | null
+): T | undefined {
+  return (
+    sets.find((set) => set.id === chosenId) ?? findCurrentSet(sets) ?? sets[0]
+  );
+}

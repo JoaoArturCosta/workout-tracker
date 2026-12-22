@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { UnsyncedWorkouts } from "@/components/sessions/unsynced-workouts";
 import {
   CardSkeleton,
   StatCardSkeleton,
@@ -26,7 +27,6 @@ import {
   Zap,
   ArrowRight,
 } from "lucide-react";
-import { toast } from "sonner";
 
 export default function HomePage() {
   const { data: session, status } = useSession();
@@ -62,29 +62,7 @@ export default function HomePage() {
     { enabled: !!session, staleTime: 5 * 60 * 1000 }
   );
 
-  const utils = api.useUtils();
   const { startWorkout, canStart } = useStartWorkout();
-  const startTemplate = async (templateId: string) => {
-    try {
-      // Read the server now: starting ends whichever workout is Active.
-      const current = await utils.session.getCurrent.fetch(undefined, {
-        staleTime: 0,
-      });
-      if (
-        current &&
-        !window.confirm(
-          `${current.templateName} is still active. End it and start this workout?`
-        )
-      ) {
-        return;
-      }
-      startWorkout(templateId);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Unable to start the workout"
-      );
-    }
-  };
 
   const getGreeting = () => {
     const hour = currentTime.getHours();
@@ -212,6 +190,8 @@ export default function HomePage() {
           planned.
         </p>
       </div>
+
+      <UnsyncedWorkouts />
 
       {/* Quick Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -402,7 +382,7 @@ export default function HomePage() {
                       variant="ghost"
                       aria-label={`Start ${template.name}`}
                       disabled={!canStart}
-                      onClick={() => void startTemplate(template.id)}
+                      onClick={() => void startWorkout(template.id)}
                     >
                       <Play className="h-4 w-4" />
                     </Button>

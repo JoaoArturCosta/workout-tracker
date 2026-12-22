@@ -1,283 +1,180 @@
+import type { CommandEnvelope } from "@/lib/workouts/contracts";
+import type { Block, LocalWorkout } from "./models";
 import {
-  getSnapshot,
-  listOutbox,
-  removeOutboxEntry,
-  saveSnapshot,
-  saveSyncMetadata,
-  updateOutboxAttempt,
-} from "./db";
-import {
-  CommandReceipt,
-  OfflineWorkoutSnapshot,
-  OutboxEntry,
-  SyncConflictError,
-  SyncErrorCode,
-  SyncResponse,
-} from "./models";
+  acknowledge,
+  beginAttempt,
+  block,
+  isFailing,
+  recordServerFailure,
+} from "./store";
 
-export type CommandSender<TSnapshot = unknown> = (
-  entry: OutboxEntry
-) => Promise<SyncResponse<TSnapshot>>;
+export type CommandSender = (
+  envelope: CommandEnvelope,
+  signal: AbortSignal
+) => Promise<{ revision: number }>;
 
-export interface SyncOptions<TSnapshot = unknown> {
-  sessionId: string;
-  send: CommandSender<TSnapshot>;
-  /** Maximum attempts for one operation, including its first send. */
-  maxRetries?: number;
-  baseDelayMs?: number;
-  maxDelayMs?: number;
-  sleep?: (delayMs: number) => Promise<void>;
-  now?: () => number;
-  onStateChange?: (state: "syncing" | "sync-pending" | "online" | "sync-conflicted") => void;
-}
+export type SendFailure =
+  | { type: "blocked"; block: Block }
+  | { type: "retry"; reason: "network" | "server" | "signed-out" };
 
-export interface SyncResult<TSnapshot = unknown> {
-  acknowledged: string[];
-  remaining: OutboxEntry[];
-  state: "online" | "sync-pending" | "sync-conflicted";
-  snapshot?: OfflineWorkoutSnapshot<TSnapshot>;
-}
-
-const DEFAULT_MAX_RETRIES = 3;
-const DEFAULT_BASE_DELAY = 250;
-const DEFAULT_MAX_DELAY = 5_000;
-
-function defaultSleep(delayMs: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, delayMs));
-}
-
-function errorCode(value: unknown): string | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const candidate = value as { code?: unknown; errorCode?: unknown; data?: unknown };
-  if (typeof candidate.code === "string") return candidate.code;
-  if (typeof candidate.errorCode === "string") return candidate.errorCode;
-  if (candidate.data && typeof candidate.data === "object") {
-    const nested = candidate.data as {
-      code?: unknown;
-      errorCode?: unknown;
-      domainErrorCode?: unknown;
-    };
-    // tRPC's own code is only "CONFLICT"; the domain code says which conflict.
-    if (typeof nested.domainErrorCode === "string") return nested.domainErrorCode;
-    if (typeof nested.code === "string") return nested.code;
-    if (typeof nested.errorCode === "string") return nested.errorCode;
-  }
-  return undefined;
-}
-
-function isConflictCode(code: string | undefined): boolean {
-  return (
-    code === "STALE_REVISION" ||
-    code === "STALE_CONTROLLER" ||
-    code === "STALE_EPOCH" ||
-    code === "SYNC_CONFLICT"
-  );
-}
-
-function isLikelyNetworkError(error: unknown): boolean {
-  const code = errorCode(error);
-  if (code && isConflictCode(code)) return false;
-  if (code === "VALIDATION_ERROR" || code === "BAD_REQUEST") return false;
-  if (error && typeof error === "object" && "status" in error) {
-    const status = Number((error as { status?: unknown }).status);
-    if (status >= 400 && status < 500) return false;
-  }
-  return true;
-}
-
-function isOfflineSnapshot<TData>(value: unknown): value is OfflineWorkoutSnapshot<TData> {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    typeof (value as OfflineWorkoutSnapshot).sessionId === "string" &&
-    typeof (value as OfflineWorkoutSnapshot).revision === "number" &&
-    "data" in value
-  );
-}
-
-function responseParts<TSnapshot>(
-  response: SyncResponse<TSnapshot>
-): { revision?: number; snapshot?: OfflineWorkoutSnapshot<TSnapshot> | TSnapshot | null; code?: string } {
-  const receipt: CommandReceipt<TSnapshot> | undefined = response.receipt;
-  return {
-    revision: receipt?.revision ?? response.revision,
-    snapshot: receipt?.snapshot ?? response.snapshot,
-    code: response.errorCode,
+/** What a failed send means. Anything not clearly final is tried again. */
+export function classifyFailure(error: unknown): SendFailure {
+  // A tRPC client error: `data` is set only when our own API answered.
+  const { data, meta, message } = (error ?? {}) as {
+    data?: { httpStatus?: number; domainErrorCode?: string; code?: string };
+    meta?: { response?: { status?: number } };
+    message?: string;
   };
-}
-
-function makeConflictError(code: "STALE_REVISION" | "STALE_CONTROLLER", message: string): SyncConflictError {
-  const error = new Error(message) as SyncConflictError;
-  error.code = code;
-  return error;
-}
-
-async function markConflicted(
-  sessionId: string,
-  code: SyncErrorCode,
-  message: string,
-  now: number,
-  onStateChange?: SyncOptions["onStateChange"]
-): Promise<void> {
-  const snapshot = await getSnapshot(sessionId);
-  if (snapshot) {
-    await saveSnapshot({
-      ...snapshot,
-      status: "Sync-conflicted",
-      updatedAt: now,
-    });
+  const status = data?.httpStatus;
+  if (status === 401) return { type: "retry", reason: "signed-out" };
+  if (status && status >= 400 && status < 500 && ![408, 429].includes(status)) {
+    const code = data.domainErrorCode ?? data.code ?? "REJECTED";
+    return {
+      type: "blocked",
+      block: {
+        kind: code.startsWith("STALE_") ? "stale" : "rejected",
+        code,
+        message: message ?? "The server rejected a change",
+      },
+    };
   }
-  await saveSyncMetadata({
-    sessionId,
-    state: "sync-conflicted",
-    lastAcknowledgedRevision: snapshot?.revision ?? 0,
-    errorCode: code,
-    errorMessage: message,
-    updatedAt: now,
-  });
-  onStateChange?.("sync-conflicted");
+  const answered = status ?? meta?.response?.status ?? 0;
+  return { type: "retry", reason: answered >= 500 ? "server" : "network" };
 }
+
+/** "settled": nothing left that may be sent. */
+export type DrainOutcome = "settled" | "retry" | "signed-out";
+export interface DrainResult {
+  outcome: DrainOutcome;
+  /** Commands the server saved during this drain. */
+  acknowledged: number;
+}
+
+const SEND_TIMEOUT_MS = 15_000;
+
+interface Drain {
+  promise: Promise<DrainResult>;
+  /** Something changed since the queue was last read. */
+  again: boolean;
+}
+const drains = new Map<string, Drain>();
 
 /**
- * Drain one workout's outbox in sequence. A failed entry always blocks later
- * entries. Acknowledged entries are removed only after their server receipt is
- * written locally.
+ * Send a workout's queued commands in order. Calls during a drain join it, so
+ * this tab never sends one command twice at once; between tabs, the server's
+ * receipts and the store's "still first" check do that job.
+ *
+ * Rejects only when local storage fails.
  */
-export async function syncOutbox<TSnapshot = unknown>(
-  options: SyncOptions<TSnapshot>
-): Promise<SyncResult<TSnapshot>> {
-  const maxRetries = Math.max(1, options.maxRetries ?? DEFAULT_MAX_RETRIES);
-  const baseDelay = Math.max(0, options.baseDelayMs ?? DEFAULT_BASE_DELAY);
-  const maxDelay = Math.max(baseDelay, options.maxDelayMs ?? DEFAULT_MAX_DELAY);
-  const sleep = options.sleep ?? defaultSleep;
-  const now = options.now ?? Date.now;
-  const acknowledged: string[] = [];
-  let localSnapshot = await getSnapshot<TSnapshot>(options.sessionId);
-
-  // A true conflict never resolves by retrying. Wait for the athlete.
-  if (localSnapshot?.status === "Sync-conflicted") {
-    options.onStateChange?.("sync-conflicted");
-    return {
-      acknowledged,
-      remaining: await listOutbox(options.sessionId),
-      state: "sync-conflicted",
-      snapshot: localSnapshot,
-    };
+export function drainOutbox(
+  sessionId: string,
+  send: CommandSender
+): Promise<DrainResult> {
+  const running = drains.get(sessionId);
+  if (running) {
+    running.again = true;
+    return running.promise;
   }
 
-  options.onStateChange?.("syncing");
-  await saveSyncMetadata({
-    sessionId: options.sessionId,
-    state: "syncing",
-    lastAcknowledgedRevision: localSnapshot?.revision ?? 0,
-    updatedAt: now(),
-  });
-
-  let entries = await listOutbox(options.sessionId);
-  if (entries.length === 0) {
-    await saveSyncMetadata({
-      sessionId: options.sessionId,
-      state: "online",
-      lastAcknowledgedRevision: localSnapshot?.revision ?? 0,
-      updatedAt: now(),
-    });
-    options.onStateChange?.("online");
-    return { acknowledged, remaining: [], state: "online", snapshot: localSnapshot };
-  }
-
-  for (const queued of entries) {
-    let response: SyncResponse<TSnapshot> | undefined;
-    let lastError: unknown;
-    for (let attempt = 0; attempt < maxRetries; attempt += 1) {
-      const entry = await updateOutboxAttempt(queued.operationId);
-      if (!entry) break;
-      try {
-        response = await options.send(entry);
-        const parts = responseParts(response);
-        if (isConflictCode(parts.code)) {
-          const code = parts.code === "STALE_CONTROLLER" || parts.code === "STALE_EPOCH" ? "STALE_CONTROLLER" : "STALE_REVISION";
-          const message = response.errorMessage ?? `Server rejected ${code.toLowerCase()}`;
-          await markConflicted(options.sessionId, code, message, now(), options.onStateChange);
-          throw makeConflictError(code, message);
-        }
-        break;
-      } catch (error) {
-        lastError = error;
-        const code = errorCode(error);
-        if (isConflictCode(code)) {
-          const conflictCode = code === "STALE_CONTROLLER" || code === "STALE_EPOCH" ? "STALE_CONTROLLER" : "STALE_REVISION";
-          const message = error instanceof Error ? error.message : `Server rejected ${conflictCode.toLowerCase()}`;
-          await markConflicted(options.sessionId, conflictCode, message, now(), options.onStateChange);
-          throw makeConflictError(conflictCode, message);
-        }
-        if (!isLikelyNetworkError(error) || attempt + 1 >= maxRetries) break;
-        const delay = Math.min(maxDelay, baseDelay * 2 ** attempt);
-        await sleep(delay);
-      }
+  const drain: Drain = { again: false, promise: undefined as never };
+  drains.set(sessionId, drain);
+  drain.promise = (async () => {
+    let acknowledged = 0;
+    try {
+      let outcome: DrainOutcome;
+      do {
+        drain.again = false;
+        const pass = await sendAll(sessionId, send);
+        acknowledged += pass.acknowledged;
+        outcome = pass.outcome;
+      } while (drain.again);
+      return { outcome, acknowledged };
+    } finally {
+      // Runs with the last `again` check, before any other call can join.
+      drains.delete(sessionId);
     }
+  })();
+  return drain.promise;
+}
 
-    if (!response) {
-      const message = lastError instanceof Error ? lastError.message : "Unable to sync workout";
-      await saveSyncMetadata({
-        sessionId: options.sessionId,
-        state: "sync-pending",
-        lastAcknowledgedRevision: localSnapshot?.revision ?? 0,
-        errorCode: "NETWORK_ERROR",
-        errorMessage: message,
-        retryAt: now() + baseDelay,
-        updatedAt: now(),
-      });
-      options.onStateChange?.("sync-pending");
-      entries = await listOutbox(options.sessionId);
+async function sendAll(
+  sessionId: string,
+  send: CommandSender
+): Promise<DrainResult> {
+  let acknowledged = 0;
+  for (;;) {
+    const entry = await beginAttempt(sessionId);
+    if (!entry) return { outcome: "settled", acknowledged };
+
+    let revision: number;
+    try {
+      ({ revision } = await withTimeout((signal) =>
+        send(entry.envelope, signal)
+      ));
+    } catch (error) {
+      const failure = classifyFailure(error);
+      if (failure.type === "blocked") {
+        await block(entry, failure.block);
+        return { outcome: "settled", acknowledged };
+      }
+      if (failure.reason === "server") await recordServerFailure(entry);
       return {
+        outcome: failure.reason === "signed-out" ? "signed-out" : "retry",
         acknowledged,
-        remaining: entries,
-        state: "sync-pending",
-        snapshot: localSnapshot,
       };
     }
-
-    const parts = responseParts(response);
-    const nextRevision = parts.revision ?? localSnapshot?.revision ?? queued.expectedRevision + 1;
-    if (parts.snapshot !== undefined && parts.snapshot !== null) {
-      if (isOfflineSnapshot<TSnapshot>(parts.snapshot)) {
-        localSnapshot = parts.snapshot;
-      } else if (localSnapshot) {
-        localSnapshot = {
-          ...localSnapshot,
-          revision: nextRevision,
-          data: parts.snapshot as TSnapshot,
-          updatedAt: now(),
-        };
-      }
-      if (localSnapshot) {
-        await saveSnapshot({ ...localSnapshot, revision: nextRevision, updatedAt: now() });
-      }
-    } else if (localSnapshot) {
-      localSnapshot = { ...localSnapshot, revision: nextRevision, updatedAt: now() };
-      await saveSnapshot(localSnapshot);
-    }
-    await removeOutboxEntry(queued.operationId);
-    acknowledged.push(queued.operationId);
-    await saveSyncMetadata({
-      sessionId: options.sessionId,
-      state: "syncing",
-      lastAcknowledgedRevision: nextRevision,
-      errorCode: undefined,
-      errorMessage: undefined,
-      retryAt: undefined,
-      updatedAt: now(),
-    });
+    await acknowledge(entry, revision);
+    acknowledged += 1;
   }
+}
 
-  entries = await listOutbox(options.sessionId);
-  const state = entries.length > 0 ? "sync-pending" : "online";
-  await saveSyncMetadata({
-    sessionId: options.sessionId,
-    state,
-    lastAcknowledgedRevision: localSnapshot?.revision ?? 0,
-    updatedAt: now(),
-  });
-  options.onStateChange?.(state);
-  return { acknowledged, remaining: entries, state, snapshot: localSnapshot };
+async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
+
+export const retryDelay = (failures: number): number =>
+  RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length) - 1];
+
+export type SyncView =
+  | { type: "idle" }
+  | {
+      type: "queued";
+      count: number;
+      /** "failing": the server keeps erroring, so giving up is offered. */
+      reason: "offline" | "sending" | "retrying" | "signed-out" | "failing";
+    }
+  | { type: "blocked"; count: number; block: Block }
+  | { type: "storage-error"; message: string };
+
+/** Where sync stands. Derived on every read and never stored. */
+export function deriveSyncView(input: {
+  local: LocalWorkout | null;
+  storageError: string | null;
+  online: boolean;
+  lastOutcome: DrainOutcome | null;
+}): SyncView {
+  const { local, storageError, online, lastOutcome } = input;
+  if (storageError) return { type: "storage-error", message: storageError };
+  const count = local?.queue.length ?? 0;
+  if (!local || count === 0) return { type: "idle" };
+  if (local.block) return { type: "blocked", count, block: local.block };
+
+  const reason = isFailing(local)
+    ? "failing"
+    : !online
+      ? "offline"
+      : lastOutcome === "signed-out"
+        ? "signed-out"
+        : lastOutcome === "retry"
+          ? "retrying"
+          : "sending";
+  return { type: "queued", count, reason };
 }

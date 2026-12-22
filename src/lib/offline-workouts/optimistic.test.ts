@@ -1,203 +1,87 @@
 import { describe, expect, it } from "vitest";
-import { applyOptimisticWorkoutCommand } from "./optimistic";
-import type { OfflineWorkoutSnapshot } from "./models";
 
-const base = (): OfflineWorkoutSnapshot<{
-  status: "Active" | "Completed" | "Partial" | "Discarded";
-  rest: { currentSetId: string; startedAt: Date; dueAt: Date } | null;
-  occurrences: Array<{ id: string; restTimeSeconds: number; sets: Array<{ id: string; status: "Pending" | "Completed" | "Skipped"; mode: "Reps"; completedAt: Date | null; externalLoadKg: number; actualReps: number | null; actualSeconds: number | null; rpe: number | null }> }>;
-}> => ({
-  sessionId: "00000000-0000-0000-0000-000000000001",
-  revision: 1,
-  controllerEpoch: 1,
-  controllerDeviceId: "00000000-0000-0000-0000-000000000002",
-  status: "Active",
-  data: { status: "Active", rest: null, occurrences: [{ id: "occ-1", restTimeSeconds: 90, sets: [
-    { id: "00000000-0000-0000-0000-000000000003", status: "Pending", mode: "Reps", completedAt: null, externalLoadKg: 0, actualReps: null, actualSeconds: null, rpe: null },
-    { id: "00000000-0000-0000-0000-000000000004", status: "Pending", mode: "Reps", completedAt: null, externalLoadKg: 0, actualReps: null, actualSeconds: null, rpe: null },
-  ] }] },
-  updatedAt: 0,
-});
+import { complete, serverWorkout, setId, statuses } from "./fixtures";
+import { applyToWorkout } from "./optimistic";
 
-describe("applyOptimisticWorkoutCommand", () => {
-  it("applies a completed result to the matching set", () => {
-    const next = applyOptimisticWorkoutCommand(base(), { type: "CompleteSet", sessionSetId: "00000000-0000-0000-0000-000000000003", result: { mode: "Reps", externalLoadKg: 20, actualReps: 8, actualSeconds: null, rpe: null } });
-    expect(next.data.occurrences[0].sets[0]).toMatchObject({ status: "Completed", externalLoadKg: 20, actualReps: 8 });
-  });
+// The rules themselves are tested in lib/workouts/state-machine.test.ts. These
+// tests cover the translation to and from the server's workout shape.
+const now = new Date("2026-12-22T10:05:00.000Z");
+const { result } = complete(3);
+const finish = { type: "Finish", sessionSetId: setId(3), result } as const;
 
-  it("applies the final result when finishing", () => {
-    const snapshot = base();
-    snapshot.data.occurrences[0].sets[0] = { ...snapshot.data.occurrences[0].sets[0], status: "Completed", completedAt: new Date("2026-07-27T11:00:00.000Z"), actualReps: 8 };
-    const next = applyOptimisticWorkoutCommand(snapshot, { type: "Finish", sessionSetId: "00000000-0000-0000-0000-000000000004", result: { mode: "Reps", externalLoadKg: 25, actualReps: 10, actualSeconds: null, rpe: 9 } });
+describe("applyToWorkout", () => {
+  it("writes a completed result to its set only", () => {
+    const next = applyToWorkout(serverWorkout(), complete(2, 9), now);
 
-    expect(next.status).toBe("Completed");
-    expect(next.data.occurrences[0].sets[1]).toMatchObject({ status: "Completed", externalLoadKg: 25, actualReps: 10, rpe: 9 });
-  });
-
-  it("clears a completed result when undoing it", () => {
-    const snapshot = base();
-    snapshot.data.occurrences[0].sets[0] = { ...snapshot.data.occurrences[0].sets[0], status: "Completed", completedAt: new Date("2026-07-27T11:00:00.000Z"), externalLoadKg: 20, actualReps: 8, rpe: 8 };
-    const next = applyOptimisticWorkoutCommand(snapshot, { type: "Undo", sessionSetId: "00000000-0000-0000-0000-000000000003" });
-
-    expect(next.data.occurrences[0].sets[0]).toMatchObject({ status: "Pending", completedAt: null, externalLoadKg: 0, actualReps: null, actualSeconds: null, rpe: null });
-  });
-
-  it.each(["Pending", "Skipped", "Completed"] as const)(
-    "saves a %s set optimistically",
-    (status) => {
-      const snapshot = base();
-      const set = snapshot.data.occurrences[0].sets[1];
-      set.status = status;
-      set.completedAt =
-        status === "Completed"
-          ? new Date("2026-07-27T11:00:00.000Z")
-          : null;
-
-      const next = applyOptimisticWorkoutCommand(snapshot, {
-        type: "SaveSet",
-        sessionSetId: "00000000-0000-0000-0000-000000000004",
-        result: {
-          mode: "Reps",
-          externalLoadKg: 22.5,
-          actualReps: 9,
-          actualSeconds: null,
-          rpe: 8,
-        },
-      });
-
-      expect(next.data.occurrences[0].sets[1]).toMatchObject({
-        status: "Completed",
-        externalLoadKg: 22.5,
-        actualReps: 9,
-        rpe: 8,
-      });
-      if (status === "Completed") {
-        expect(next.data.occurrences[0].sets[1].completedAt).toEqual(
-          new Date("2026-07-27T11:00:00.000Z")
-        );
-      } else {
-        expect(
-          next.data.occurrences[0].sets[1].completedAt
-        ).toBeInstanceOf(Date);
-      }
-      expect(next.status).toBe("Active");
-    }
-  );
-
-  it("ends optimistically when SaveSet completes every planned set", () => {
-    const snapshot = base();
-    snapshot.data.occurrences[0].sets[0] = {
-      ...snapshot.data.occurrences[0].sets[0],
-      status: "Completed",
-      completedAt: new Date("2026-07-27T11:00:00.000Z"),
-      actualReps: 8,
-    };
-    snapshot.data.occurrences[0].sets[1].status = "Skipped";
-
-    const next = applyOptimisticWorkoutCommand(snapshot, {
-      type: "SaveSet",
-      sessionSetId: "00000000-0000-0000-0000-000000000004",
-      result: {
-        mode: "Reps",
-        externalLoadKg: 22.5,
-        actualReps: 9,
-        actualSeconds: null,
-        rpe: null,
-      },
+    expect(statuses(next)).toEqual(["Pending", "Completed", "Pending"]);
+    expect(next.occurrences[0].sets[1]).toMatchObject({
+      setNumber: 2,
+      externalLoadKg: 50,
+      actualReps: 9,
+      completedAt: now.toISOString(),
     });
-
-    expect(next.status).toBe("Completed");
-    expect(next.data.status).toBe("Completed");
   });
 
-  it("marks End as Partial without changing completed set values", () => {
-    const next = applyOptimisticWorkoutCommand(base(), { type: "End" });
-    expect(next.status).toBe("Partial");
-    expect(next.data.status).toBe("Partial");
-    expect(next.data.occurrences[0].sets[0].status).toBe("Pending");
-  });
-
-  it("marks all pending sets as skipped when Discard is queued", () => {
-    const snapshot = base();
-    snapshot.data.occurrences[0].sets[0] = {
-      ...snapshot.data.occurrences[0].sets[0],
-      status: "Completed",
-      completedAt: new Date("2026-07-27T11:00:00.000Z"),
-    };
-
-    const next = applyOptimisticWorkoutCommand(snapshot, { type: "Discard" });
-
-    expect(next.status).toBe("Discarded");
-    expect(next.data.status).toBe("Discarded");
-    expect(next.data.occurrences[0].sets.map((set) => set.status)).toEqual([
-      "Completed",
-      "Skipped",
-    ]);
-    expect(next.data.occurrences[0].sets[1].completedAt).toBeNull();
-  });
-
-  it("starts an optimistic rest period after completing the current set", () => {
-    const next = applyOptimisticWorkoutCommand(base(), {
-      type: "CompleteSet",
-      sessionSetId: "00000000-0000-0000-0000-000000000003",
-      result: { mode: "Reps", externalLoadKg: 20, actualReps: 8, actualSeconds: null, rpe: null },
-    });
-
-    expect(next.data.rest).toMatchObject({
-      currentSetId: "00000000-0000-0000-0000-000000000004",
-    });
-    expect(next.data.rest?.startedAt).toBeInstanceOf(Date);
-    expect(next.data.rest?.dueAt.getTime()).toBeGreaterThan(
-      next.data.rest?.startedAt.getTime() ?? 0
+  it("clears the result again on undo", () => {
+    const done = applyToWorkout(serverWorkout(), complete(1), now);
+    const next = applyToWorkout(
+      done,
+      { type: "Undo", sessionSetId: setId(1) },
+      now
     );
+    expect(next).toEqual(serverWorkout());
   });
 
-  it("starts an optimistic rest after an out-of-order save, targeting the saved exercise's next set", () => {
-    const snapshot = base();
-    snapshot.data.occurrences.push({
-      id: "occ-2",
-      restTimeSeconds: 120,
-      sets: [
-        { id: "00000000-0000-0000-0000-000000000005", status: "Pending", mode: "Reps", completedAt: null, externalLoadKg: 0, actualReps: null, actualSeconds: null, rpe: null },
-        { id: "00000000-0000-0000-0000-000000000006", status: "Pending", mode: "Reps", completedAt: null, externalLoadKg: 0, actualReps: null, actualSeconds: null, rpe: null },
-      ],
-    });
-
-    const next = applyOptimisticWorkoutCommand(snapshot, {
-      type: "SaveSet",
-      sessionSetId: "00000000-0000-0000-0000-000000000006",
-      result: { mode: "Reps", externalLoadKg: 20, actualReps: 8, actualSeconds: null, rpe: null },
-    });
-
-    // occ-2 just completed its set 2; Current becomes occ-2's remaining
-    // pending set 1, not the sequence's first pending set.
-    expect(next.data.rest).toMatchObject({
-      currentSetId: "00000000-0000-0000-0000-000000000005",
+  it("starts rest for the next Current set, from the finished exercise", () => {
+    const next = applyToWorkout(serverWorkout(), complete(1), now);
+    expect(next.rest).toMatchObject({
+      currentSetId: setId(2),
+      dueAt: "2026-12-22T10:06:00.000Z",
     });
   });
 
-  it("clears rest when finishing, ending, or discarding", () => {
+  it("keeps rest on an edit and clears it on skip and undo", () => {
+    const resting = applyToWorkout(serverWorkout(), complete(1), now);
+    const edit = {
+      type: "EditCompletedSet",
+      sessionSetId: setId(1),
+      result,
+    } as const;
+    expect(applyToWorkout(resting, edit, now).rest).toEqual(resting.rest);
     for (const command of [
-      { type: "Finish", sessionSetId: "00000000-0000-0000-0000-000000000004", result: { mode: "Reps", externalLoadKg: 20, actualReps: 8, actualSeconds: null, rpe: null } },
+      { type: "SkipSet", sessionSetId: setId(2) },
+      { type: "Undo", sessionSetId: setId(1) },
+      { type: "SkipRest" },
       { type: "End" },
-      { type: "Discard" },
     ] as const) {
-      const snapshot = base();
-      snapshot.data.rest = { currentSetId: "00000000-0000-0000-0000-000000000004", startedAt: new Date(0), dueAt: new Date(60_000) };
-      const next = applyOptimisticWorkoutCommand(snapshot, command);
-      expect(next.data.rest).toBeNull();
+      expect(applyToWorkout(resting, command, now).rest).toBeNull();
     }
   });
 
-  it("clears rest when skipping or undoing, and keeps it when editing", () => {
-    const rest = { currentSetId: "00000000-0000-0000-0000-000000000004", startedAt: new Date(0), dueAt: new Date(60_000) };
-    const skip = applyOptimisticWorkoutCommand({ ...base(), data: { ...base().data, rest } }, { type: "SkipSet", sessionSetId: "00000000-0000-0000-0000-000000000003" });
-    expect(skip.data.rest).toBeNull();
+  it("skips pending sets when ending early, like the server", () => {
+    const done = applyToWorkout(serverWorkout(), complete(1), now);
+    const next = applyToWorkout(done, { type: "End" }, now);
+    expect(next.status).toBe("Partial");
+    expect(statuses(next)).toEqual(["Completed", "Skipped", "Skipped"]);
+  });
 
-    const undo = applyOptimisticWorkoutCommand({ ...base(), data: { ...base().data, rest } }, { type: "Undo", sessionSetId: "00000000-0000-0000-0000-000000000003" });
-    expect(undo.data.rest).toBeNull();
+  it("finishes as Partial when a set was skipped, like the server", () => {
+    let workout = applyToWorkout(serverWorkout(), complete(1), now);
+    workout = applyToWorkout(
+      workout,
+      { type: "SkipSet", sessionSetId: setId(2) },
+      now
+    );
+    expect(applyToWorkout(workout, finish, now)).toMatchObject({
+      status: "Partial",
+      rest: null,
+    });
+  });
 
-    const edit = applyOptimisticWorkoutCommand({ ...base(), data: { ...base().data, rest } }, { type: "EditCompletedSet", sessionSetId: "00000000-0000-0000-0000-000000000003", result: { mode: "Reps", externalLoadKg: 20, actualReps: 8, actualSeconds: null, rpe: null } });
-    expect(edit.data.rest).toBe(rest);
+  it("refuses to save the last pending set without Finish", () => {
+    let workout = applyToWorkout(serverWorkout(), complete(1), now);
+    workout = applyToWorkout(workout, complete(2), now);
+    expect(() => applyToWorkout(workout, complete(3), now)).toThrow("Finish");
+    expect(applyToWorkout(workout, finish, now).status).toBe("Completed");
   });
 });

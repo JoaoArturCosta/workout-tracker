@@ -1,110 +1,111 @@
+import type { SessionWithExercises } from "@/lib/types";
+import type { WorkoutCommand } from "@/lib/workouts/contracts";
 import { findCurrentSet } from "@/lib/workouts/current-set";
-import type { SetStatus, WorkoutCommand } from "@/lib/workouts/contracts";
-import type { OfflineWorkoutSnapshot } from "./models";
+import {
+  applyWorkoutCommand,
+  isEnded,
+  restAfterCommand,
+  type WorkoutState,
+  type WorkoutStateSet,
+} from "@/lib/workouts/state-machine";
 
-type OptimisticSet = {
-  id: string;
-  status: SetStatus;
-  mode: "Reps" | "Duration";
-  completedAt?: Date | string | null;
-  externalLoadKg: number;
-  actualReps: number | null;
-  actualSeconds: number | null;
-  rpe: number | null;
-};
+type ServerSet = SessionWithExercises["occurrences"][number]["sets"][number];
 
-type OptimisticRest = {
-  currentSetId: string | null;
-  startedAt: Date | string;
-  dueAt: Date | string;
-} | null;
+const toStateSet = (
+  set: ServerSet,
+  exerciseOccurrenceId: string
+): WorkoutStateSet => ({
+  id: set.id,
+  exerciseOccurrenceId,
+  mode: set.mode,
+  status: set.status,
+  completedAt: set.completedAt ? new Date(set.completedAt) : null,
+  result:
+    set.status !== "Completed"
+      ? null
+      : set.mode === "Reps"
+        ? {
+            mode: "Reps",
+            externalLoadKg: set.externalLoadKg,
+            actualReps: set.actualReps ?? 0,
+            actualSeconds: null,
+            rpe: set.rpe,
+          }
+        : {
+            mode: "Duration",
+            externalLoadKg: set.externalLoadKg,
+            actualReps: null,
+            actualSeconds: set.actualSeconds ?? 0,
+            rpe: set.rpe,
+          },
+});
 
-type OptimisticWorkout = {
-  status: "Active" | "Completed" | "Partial" | "Discarded";
-  rest?: OptimisticRest;
-  occurrences: Array<{
-    id?: string;
-    restTimeSeconds?: number;
-    sets: OptimisticSet[];
-  }>;
-};
-
-/** Commands that complete a set and so may schedule a rest period. */
-const REST_SCHEDULING_COMMAND: Record<string, boolean> = {
-  CompleteSet: true,
-  SaveSet: true,
-};
-
-/** Apply one typed command to the local frozen snapshot before sync. */
-export function applyOptimisticWorkoutCommand<TData extends OptimisticWorkout>(
-  snapshot: OfflineWorkoutSnapshot<TData>,
-  command: WorkoutCommand,
-): OfflineWorkoutSnapshot<TData> {
-  const updatedAt = Date.now();
-  const setId = "sessionSetId" in command ? command.sessionSetId : undefined;
-  const occurrences = snapshot.data.occurrences.map((occurrence) => ({
-    ...occurrence,
-    sets: occurrence.sets.map((set) => {
-      if (command.type === "Discard" && set.status === "Pending") {
-        return { ...set, status: "Skipped" as const, completedAt: null };
-      }
-      if (set.id !== setId) return set;
-      if ((command.type === "CompleteSet" || command.type === "SaveSet" || command.type === "EditCompletedSet" || command.type === "Finish") && command.result) {
-        return { ...set, status: "Completed" as const, completedAt: set.status === "Completed" ? set.completedAt : new Date(updatedAt), mode: command.result.mode, externalLoadKg: command.result.externalLoadKg, actualReps: command.result.actualReps ?? null, actualSeconds: command.result.actualSeconds ?? null, rpe: command.result.rpe };
-      }
-      if (command.type === "SkipSet") return { ...set, status: "Skipped" as const };
-      if (command.type === "RestoreSet") return { ...set, status: "Pending" as const, completedAt: null };
-      if (command.type === "Undo") return { ...set, status: "Pending" as const, completedAt: null, externalLoadKg: 0, actualReps: null, actualSeconds: null, rpe: null };
-      return set;
-    }),
-  }));
-  const allSetsCompleted = occurrences.every((occurrence) =>
-    occurrence.sets.every((set) => set.status === "Completed")
-  );
-  const terminalStatus = command.type === "Finish" || (command.type === "SaveSet" && allSetsCompleted) ? "Completed" : command.type === "End" ? "Partial" : command.type === "Discard" ? "Discarded" : undefined;
-  const rest = nextRest(snapshot.data, command, occurrences, updatedAt, terminalStatus ?? snapshot.data.status);
-  const data = { ...snapshot.data, status: terminalStatus ?? snapshot.data.status, rest, occurrences } as TData;
-  return { ...snapshot, status: terminalStatus ?? snapshot.status, data, updatedAt };
-}
+const fromStateSet = (set: ServerSet, next: WorkoutStateSet): ServerSet => ({
+  ...set,
+  status: next.status,
+  completedAt: next.completedAt?.toISOString() ?? null,
+  externalLoadKg: next.result?.externalLoadKg ?? 0,
+  actualReps: next.result?.actualReps ?? null,
+  actualSeconds: next.result?.actualSeconds ?? null,
+  rpe: next.result?.rpe ?? null,
+});
 
 /**
- * Mirror the server's rest decision: a completing command schedules rest for
- * the Current set that follows it; anything else that changes the workout
- * cancels rest, and edits leave it alone.
+ * Apply one command to the server's workout shape with the shared rules.
+ * Throws WorkoutTransitionError when the command is not allowed.
  */
-function nextRest(
-  data: OptimisticWorkout,
+export function applyToWorkout(
+  workout: SessionWithExercises,
   command: WorkoutCommand,
-  occurrences: OptimisticWorkout["occurrences"],
-  now: number,
-  status: OptimisticWorkout["status"],
-): OptimisticRest {
-  if (command.type === "EditCompletedSet") return data.rest ?? null;
-  if (!REST_SCHEDULING_COMMAND[command.type] || status !== "Active") {
+  now: Date
+): SessionWithExercises {
+  const next = applyWorkoutCommand<WorkoutState>(
+    {
+      status: workout.status,
+      sets: workout.occurrences.flatMap((occurrence) =>
+        occurrence.sets.map((set) => toStateSet(set, occurrence.id))
+      ),
+    },
+    command,
+    now
+  );
+  const byId = new Map(next.sets.map((set) => [set.id, set]));
+
+  return {
+    ...workout,
+    status: next.status,
+    rest: nextRest(workout, command, next, now),
+    occurrences: workout.occurrences.map((occurrence) => ({
+      ...occurrence,
+      sets: occurrence.sets.map((set) => fromStateSet(set, byId.get(set.id)!)),
+    })),
+  };
+}
+
+function nextRest(
+  workout: SessionWithExercises,
+  command: WorkoutCommand,
+  next: WorkoutState,
+  now: Date
+): SessionWithExercises["rest"] {
+  const rule = restAfterCommand(command);
+  if (rule === "keep") return workout.rest;
+  if (rule === "cancel" || isEnded(next.status) || !("sessionSetId" in command)) {
     return null;
   }
-  const { sessionSetId } = command as { sessionSetId: string };
 
-  const completedOccurrence = occurrences.find((occurrence) =>
-    occurrence.sets.some((set) => set.id === sessionSetId)
+  const currentSet = findCurrentSet(next.sets);
+  const completedIn = workout.occurrences.find((occurrence) =>
+    occurrence.sets.some((set) => set.id === command.sessionSetId)
   );
-  const restTimeSeconds = completedOccurrence?.restTimeSeconds;
-  if (restTimeSeconds == null) return null;
-
-  const currentSet = findCurrentSet(
-    occurrences.flatMap((occurrence) =>
-      occurrence.sets.map((set) => ({
-        ...set,
-        exerciseOccurrenceId: occurrence.id ?? "",
-      }))
-    )
-  );
-  if (!currentSet) return null;
-
-  const startedAt = new Date(now);
+  if (!currentSet || !completedIn) return null;
   return {
+    // The server gives the Rest period its real ID.
+    id: `local-${command.sessionSetId}`,
     currentSetId: currentSet.id,
-    startedAt,
-    dueAt: new Date(now + restTimeSeconds * 1_000),
+    startedAt: now.toISOString(),
+    dueAt: new Date(
+      now.getTime() + completedIn.restTimeSeconds * 1_000
+    ).toISOString(),
   };
 }

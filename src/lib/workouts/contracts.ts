@@ -17,17 +17,6 @@ export const ExerciseModeEnum = WorkoutModeEnum;
 
 export const RestStatusEnum = z.enum(["Scheduled", "Fired", "Cancelled"]);
 
-export const ControllerStateEnum = z.enum(["Controlling", "ReadOnly"]);
-
-export const SyncErrorCodeEnum = z.enum([
-  "NETWORK",
-  "VALIDATION",
-  "STALE_REVISION",
-  "STALE_CONTROLLER",
-  "CONFLICT",
-  "UNAUTHORIZED",
-]);
-
 const WholeNumber = z.number().int();
 const ExternalLoadKg = z.number().finite().min(0).max(1000);
 const OptionalRpe = WholeNumber.min(6).max(10).nullable().default(null);
@@ -142,13 +131,6 @@ export const CommandEnvelopeSchema = z
 // Long name used by the command service in later sprints.
 export const WorkoutCommandEnvelopeSchema = CommandEnvelopeSchema;
 
-export const SyncErrorSchema = z.object({
-  code: SyncErrorCodeEnum,
-  message: z.string().min(1),
-  retryable: z.boolean().default(false),
-  operationId: z.string().uuid().optional(),
-});
-
 export const TemplateOccurrenceSchema = z
   .object({
     mode: WorkoutModeEnum,
@@ -204,13 +186,10 @@ export type SetStatus = z.infer<typeof SetStatusEnum>;
 export type WorkoutMode = z.infer<typeof WorkoutModeEnum>;
 export type ExerciseMode = WorkoutMode;
 export type RestStatus = z.infer<typeof RestStatusEnum>;
-export type ControllerState = z.infer<typeof ControllerStateEnum>;
-export type SyncErrorCode = z.infer<typeof SyncErrorCodeEnum>;
 export type RepSetResult = z.infer<typeof RepSetResultSchema>;
 export type DurationSetResult = z.infer<typeof DurationSetResultSchema>;
 export type SetResult = z.infer<typeof SetResultSchema>;
 export type WorkoutSetState = z.infer<typeof WorkoutSetStateSchema>;
 export type WorkoutCommand = z.infer<typeof WorkoutCommandSchema>;
 export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>;
-export type SyncError = z.infer<typeof SyncErrorSchema>;
 export type TemplateOccurrence = z.infer<typeof TemplateOccurrenceSchema>;

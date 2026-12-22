@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { findCurrentSet, findLatestCompletedSet } from "./current-set";
+import { findCurrentSet, findLatestCompletedSet, resolveSelection } from "./current-set";
 
 const set = (
   id: string,
@@ -127,5 +127,27 @@ describe("findCurrentSet", () => {
     ];
 
     expect(findCurrentSet(sets)?.id).toBe("b2");
+  });
+});
+
+describe("resolveSelection", () => {
+  const sets = [
+    set("a1", "ex-a", "Completed", "2026-08-15T10:00:00Z"),
+    set("a2", "ex-a", "Pending"),
+    set("b1", "ex-b", "Pending"),
+  ];
+
+  it("keeps the athlete's choice while it exists", () => {
+    expect(resolveSelection(sets, "b1")?.id).toBe("b1");
+    expect(resolveSelection(sets, "gone")?.id).toBe("a2");
+  });
+
+  it("follows the Current set without a choice", () => {
+    expect(resolveSelection(sets, null)?.id).toBe("a2");
+  });
+
+  it("falls back to the first set once nothing is pending", () => {
+    expect(resolveSelection([sets[0]], null)?.id).toBe("a1");
+    expect(resolveSelection([], null)).toBeUndefined();
   });
 });

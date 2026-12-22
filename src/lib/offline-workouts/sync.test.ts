@@ -1,0 +1,199 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { CommandEnvelope } from "@/lib/workouts/contracts";
+import { deleteOfflineDb } from "./db";
+import {
+  complete,
+  DEVICE_A,
+  serverWorkout,
+  SESSION_ID,
+  statuses,
+} from "./fixtures";
+import * as store from "./store";
+import {
+  classifyFailure,
+  deriveSyncView,
+  drainOutbox,
+  retryDelay,
+} from "./sync";
+
+/** The shape of an error from our own API. */
+const apiError = (httpStatus: number, domainErrorCode?: string) =>
+  Object.assign(new Error("Refused"), {
+    data: { httpStatus, code: "X", domainErrorCode: domainErrorCode ?? null },
+  });
+/** The shape of a tRPC error for a gateway's HTML page. */
+const gatewayError = (status: number) =>
+  Object.assign(new Error("Unexpected token <"), {
+    meta: { response: { status } },
+  });
+
+const change = (n: number) => store.enqueue(SESSION_ID, DEVICE_A, complete(n));
+const read = () => store.readLocalWorkout(SESSION_ID);
+const accept = async (envelope: CommandEnvelope) => ({
+  revision: envelope.expectedRevision + 1,
+});
+
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  await deleteOfflineDb();
+  await store.adoptServer(serverWorkout());
+});
+
+describe("drainOutbox", () => {
+  it("sends each command once and in order, however often it is called", async () => {
+    await change(1);
+    await change(2);
+    const send = vi.fn(accept);
+    const drains = [1, 2, 3].map(() => drainOutbox(SESSION_ID, send));
+    await expect(Promise.all(drains)).resolves.toContainEqual({
+      outcome: "settled",
+      acknowledged: 2,
+    });
+
+    expect(send.mock.calls.map(([sent]) => sent.expectedRevision)).toEqual([3, 4]);
+    expect(await read()).toMatchObject({ queue: [], snapshot: { revision: 5 } });
+  });
+
+  it("sends a change made while another is being sent", async () => {
+    await change(1);
+    const send = vi.fn(async (envelope: CommandEnvelope) => {
+      if (send.mock.calls.length === 1) await change(2);
+      return accept(envelope);
+    });
+    await drainOutbox(SESSION_ID, send);
+
+    const { queue, snapshot } = await read();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(queue).toEqual([]);
+    expect(statuses(snapshot!.data)).toEqual(["Completed", "Completed", "Pending"]);
+  });
+
+  it("does not miss a change made just as the queue ran out", async () => {
+    await change(1);
+    const send = vi.fn(accept);
+    const beginAttempt = store.beginAttempt;
+    let joined: Promise<unknown> | undefined;
+    vi.spyOn(store, "beginAttempt").mockImplementation(async (sessionId) => {
+      const entry = await beginAttempt(sessionId);
+      if (!entry && !joined) {
+        await change(2);
+        joined = drainOutbox(SESSION_ID, send);
+      }
+      return entry;
+    });
+    await drainOutbox(SESSION_ID, send);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [409, "STALE_REVISION", "stale"],
+    [409, "STALE_CONTROLLER", "stale"],
+    [400, "INVALID_TRANSITION", "rejected"],
+    [404, "WORKOUT_NOT_FOUND", "rejected"],
+  ])("stops for good at %i %s", async (status, code, kind) => {
+    await change(1);
+    await change(2);
+    const send = vi.fn().mockRejectedValue(apiError(status, code));
+    await drainOutbox(SESSION_ID, send);
+    await drainOutbox(SESSION_ID, send);
+
+    expect(send).toHaveBeenCalledOnce();
+    const { block, queue } = await read();
+    expect(block).toMatchObject({ kind, code });
+    expect(queue).toHaveLength(2);
+  });
+
+  it.each([
+    ["a lost connection", new TypeError("Failed to fetch"), undefined],
+    ["a server error", apiError(500), 1],
+    ["a gateway error", gatewayError(502), 1],
+    ["a rate limit", apiError(429), undefined],
+  ])("keeps the command after %s", async (_name, error, serverFailures) => {
+    await change(1);
+    const send = vi.fn().mockRejectedValueOnce(error).mockImplementation(accept);
+    await expect(drainOutbox(SESSION_ID, send)).resolves.toMatchObject({
+      outcome: "retry",
+    });
+    const { block, queue } = await read();
+    expect(block).toBeNull();
+    expect(queue[0].serverFailures).toBe(serverFailures);
+
+    await drainOutbox(SESSION_ID, send);
+    expect((await read()).queue).toEqual([]);
+  });
+
+  it("waits for a sign-in after a 401", async () => {
+    await change(1);
+    const send = vi.fn().mockRejectedValue(apiError(401));
+    await expect(drainOutbox(SESSION_ID, send)).resolves.toMatchObject({
+      outcome: "signed-out",
+    });
+    expect((await read()).block).toBeNull();
+  });
+
+  it("reports a storage failure as itself, not as a conflict", async () => {
+    await change(1);
+    vi.spyOn(store, "acknowledge").mockRejectedValueOnce(new Error("Disk full"));
+    await expect(drainOutbox(SESSION_ID, vi.fn(accept))).rejects.toThrow("Disk full");
+    expect((await read()).block).toBeNull();
+
+    // The next drain sends it again; the server answers from its receipt.
+    await drainOutbox(SESSION_ID, vi.fn(accept));
+    expect((await read()).queue).toEqual([]);
+  });
+
+  it("gives up on a send that never answers", async () => {
+    await change(1);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const send = vi.fn(
+        (_envelope: CommandEnvelope, signal: AbortSignal) =>
+          new Promise<never>((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason));
+          })
+      );
+      const drain = drainOutbox(SESSION_ID, send);
+      await vi.waitFor(() => expect(send).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(drain).resolves.toMatchObject({ outcome: "retry" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("treats an unknown failure as temporary", () => {
+  expect(classifyFailure(undefined)).toEqual({ type: "retry", reason: "network" });
+});
+
+it("waits longer after each failure, up to a minute", () => {
+  expect([1, 2, 5, 50].map(retryDelay)).toEqual([2_000, 5_000, 60_000, 60_000]);
+});
+
+describe("deriveSyncView", () => {
+  const view = async (
+    change: Partial<Parameters<typeof deriveSyncView>[0]> = {}
+  ) =>
+    deriveSyncView({
+      local: await read(),
+      storageError: null,
+      online: true,
+      lastOutcome: null,
+      ...change,
+    });
+
+  it("names why changes are still here", async () => {
+    expect(await view()).toEqual({ type: "idle" });
+    await change(1);
+    expect(await view()).toEqual({ type: "queued", count: 1, reason: "sending" });
+    expect(await view({ online: false })).toMatchObject({ reason: "offline" });
+    expect(await view({ lastOutcome: "retry" })).toMatchObject({ reason: "retrying" });
+    expect(await view({ lastOutcome: "signed-out" })).toMatchObject({
+      reason: "signed-out",
+    });
+    expect(await view({ storageError: "Disk full" })).toMatchObject({
+      type: "storage-error",
+    });
+  });
+});

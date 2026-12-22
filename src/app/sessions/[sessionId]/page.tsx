@@ -1,16 +1,17 @@
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useState } from "react";
+import { use, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
 import { api } from "@/lib/trpc";
-import type { SessionWithExercises } from "@/lib/types";
-import { findCurrentSet, findLatestCompletedSet } from "@/lib/workouts/current-set";
+import { findCurrentSet, findLatestCompletedSet, resolveSelection } from "@/lib/workouts/current-set";
 import type { SetResult } from "@/lib/workouts/contracts";
-import { getDeviceId } from "@/lib/offline-workouts/db";
-import { applyOptimisticWorkoutCommand } from "@/lib/offline-workouts/optimistic";
+import { deriveSessionView } from "@/lib/workouts/session-view";
+import { isEnded } from "@/lib/workouts/state-machine";
 import { useActiveWorkout } from "@/hooks/use-active-workout";
-import type { OfflineWorkoutSnapshot, OutboxEntry, SyncResponse } from "@/lib/offline-workouts/models";
+import { useDeviceControl } from "@/hooks/use-device-control";
+import { useDeviceId } from "@/hooks/use-device-id";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { WorkoutHeader } from "@/components/sessions/workout-header";
@@ -25,7 +26,6 @@ import { ArrowLeft, LogIn } from "lucide-react";
 import { toast } from "sonner";
 
 interface SessionPageProps { params: Promise<{ sessionId: string }> }
-interface ChecklistSelection { exerciseId: string; setId: string }
 
 function normalizeSetResult(mode: ChecklistExercise["mode"], result: { externalLoadKg: number; actualReps?: number; actualSeconds?: number; rpe: number | null }): SetResult {
   return mode === "Duration"
@@ -35,112 +35,78 @@ function normalizeSetResult(mode: ChecklistExercise["mode"], result: { externalL
 
 export default function SessionPage({ params }: SessionPageProps) {
   const { sessionId } = use(params);
-  const { data: authSession, status: authStatus } = useSession();
-  const isAuthenticated = authStatus === "authenticated" && !!authSession?.user;
-  const utils = api.useUtils();
-  const query = api.session.getById.useQuery({ sessionId }, { enabled: isAuthenticated });
-  const session = query.data as SessionWithExercises | undefined;
-  const commandMutation = api.session.command.useMutation({ onError: (error) => toast.error(error.message) });
+  const router = useRouter();
+  const { status: auth } = useSession();
+  const isAuthenticated = auth === "authenticated";
+  const deviceId = useDeviceId();
+  const { server, serverError, local, sync, change, refresh, takeServerVersion } = useActiveWorkout({ sessionId, deviceId, authenticated: isAuthenticated });
+  const view = deriveSessionView({ server, serverError, local, sync, deviceId, auth });
+  const control = useDeviceControl({ sessionId, deviceId, register: isAuthenticated && server?.status === "Active", refresh });
   const [controllerOpen, setControllerOpen] = useState(false);
-  const [deviceId, setDeviceId] = useState<string | null>(null);
-  useEffect(() => { let cancelled = false; void getDeviceId().then((id) => { if (!cancelled) setDeviceId(id); }).catch((error: Error) => toast.error(error.message)); return () => { cancelled = true; }; }, []);
-  const controllerQuery = api.device.getControllerState.useQuery({ sessionId, deviceId: deviceId ?? "00000000-0000-0000-0000-000000000000" }, { enabled: isAuthenticated && !!deviceId });
-  const handoffMutation = api.device.handoff.useMutation({ onSuccess: () => { toast.success("Controller handed off"); void controllerQuery.refetch(); void query.refetch(); }, onError: (error) => toast.error(error.message) });
-  // A device must be registered before it can receive control.
-  const { mutateAsync: registerDevice, isPending: isRegistering } = api.device.register.useMutation({ onError: (error) => toast.error(error.message) });
-  const isActive = session?.status === "Active";
-  useEffect(() => { if (isAuthenticated && isActive && deviceId) void registerDevice({ deviceId }).catch(() => undefined); }, [deviceId, isActive, isAuthenticated, registerDevice]);
-  const replaceMutation = api.device.replaceLostDevice.useMutation({ onSuccess: () => { toast.success("This device now controls the workout"); void controllerQuery.refetch(); void query.refetch(); }, onError: (error) => toast.error(error.message) });
+  const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
 
-  const initialSnapshot = useMemo<OfflineWorkoutSnapshot<SessionWithExercises> | null>(() => session && deviceId ? { sessionId, revision: session.revision, controllerEpoch: session.controllerEpoch, controllerDeviceId: session.controllerDeviceId ?? deviceId, status: session.status, data: session, updatedAt: Date.now() } : null, [deviceId, session, sessionId]);
-  const sendQueuedCommand = useCallback(async (entry: OutboxEntry): Promise<SyncResponse<SessionWithExercises>> => {
-    const response = await commandMutation.mutateAsync(entry.envelope);
-    const refreshed = await query.refetch();
-    if (["Finish", "End", "Discard"].includes(entry.envelope.command.type)) {
-      await Promise.all([
-        utils.session.getCurrent.invalidate(),
-        utils.session.getHistory.invalidate(),
-      ]);
-    }
-    const next = refreshed.data as SessionWithExercises | undefined;
-    return { revision: response.result.revision, snapshot: next && { sessionId, revision: response.result.revision, controllerEpoch: response.result.controllerEpoch, controllerDeviceId: entry.envelope.deviceId, status: response.result.status, data: next, updatedAt: Date.now() } };
-  }, [commandMutation, query, sessionId, utils.session.getCurrent, utils.session.getHistory]);
-  const active = useActiveWorkout<SessionWithExercises>({ sessionId, initialSnapshot, sendCommand: sendQueuedCommand, optimisticUpdate: applyOptimisticWorkoutCommand });
-  const { refetch: refetchSession } = query;
-  const { refetch: refetchController } = controllerQuery;
-  const conflicted = active.syncState === "sync-conflicted";
-  useEffect(() => { if (conflicted) { void refetchSession(); void refetchController(); } }, [conflicted, refetchController, refetchSession]);
-  const serverEnded = session != null && session.status !== "Active";
-  const workout = serverEnded ? session : active.snapshot?.data ?? session;
-  const status = serverEnded ? session?.status : active.snapshot?.status ?? workout?.status;
-  const readOnly = active.isReadOnly || status !== "Active" || !controllerQuery.data || controllerQuery.data.controllerState === "ReadOnly" || active.snapshot?.controllerEpoch !== controllerQuery.data.controllerEpoch;
+  const workout = "workout" in view ? view.workout : undefined;
+  const readOnly = view.type !== "controlling" || control.state !== "idle";
   const exercises = useMemo<ChecklistExercise[]>(() => workout?.occurrences.map((occurrence) => ({ id: occurrence.id, exerciseName: occurrence.exerciseName, mode: occurrence.mode, repsMin: occurrence.repsMin, repsMax: occurrence.repsMax, targetSeconds: occurrence.targetSeconds, sets: occurrence.sets.map((set) => ({ id: set.id, setNumber: set.setNumber, status: set.status, completedAt: set.completedAt, actualReps: set.actualReps, actualSeconds: set.actualSeconds, externalLoadKg: set.externalLoadKg, rpe: set.rpe })) })) ?? [], [workout]);
-  const flatSets = useMemo(() => exercises.flatMap((exercise) => exercise.sets.map((set) => ({ exercise, set }))), [exercises]);
-  const currentCandidates = flatSets.map(({ exercise, set }) => ({ id: set.id, exerciseOccurrenceId: exercise.id, status: set.status ?? "Pending", completedAt: set.completedAt }));
-  const current = flatSets.find(({ set }) => set.id === findCurrentSet(currentCandidates)?.id);
-  const latestCompletedSetId = findLatestCompletedSet(currentCandidates)?.id;
-  const canSkipCurrent = flatSets.filter(({ set }) => set.status === "Pending").length > 1;
-  const [selectedSelection, setSelectedSelection] = useState<ChecklistSelection | null>(null);
-  const handleChecklistSelection = useCallback((selection: ChecklistSelection) => {
-    setSelectedSelection((previous) => previous?.exerciseId === selection.exerciseId && previous.setId === selection.setId ? previous : selection);
-  }, []);
-  useEffect(() => {
-    if (!selectedSelection) return;
-    if (!flatSets.some(({ exercise, set }) => exercise.id === selectedSelection.exerciseId && set.id === selectedSelection.setId)) {
-      setSelectedSelection(null);
-    }
-  }, [flatSets, selectedSelection]);
-  const selected = selectedSelection ? flatSets.find(({ exercise, set }) => exercise.id === selectedSelection.exerciseId && set.id === selectedSelection.setId) ?? current : current;
-  const selectedOccurrence = workout?.occurrences.find((occurrence) => occurrence.id === selected?.exercise.id);
+  const flatSets = useMemo(() => workout?.occurrences.flatMap((occurrence) => occurrence.sets.map((set) => ({ id: set.id, exerciseOccurrenceId: occurrence.id, status: set.status, completedAt: set.completedAt, set, occurrence }))) ?? [], [workout]);
+  const currentId = findCurrentSet(flatSets)?.id;
+  const latestCompletedSetId = findLatestCompletedSet(flatSets)?.id;
+  const pendingCount = flatSets.filter(({ status }) => status === "Pending").length;
+  const completedSets = flatSets.filter(({ status }) => status === "Completed").length;
+  const selected = resolveSelection(flatSets, selectedSetId);
+  const selectedOccurrence = selected?.occurrence;
   const priorQueryInput = useMemo(() => ({
     templateId: workout?.templateId ?? "00000000-0000-0000-0000-000000000000",
     exerciseId: selectedOccurrence?.exerciseId ?? "00000000-0000-0000-0000-000000000000",
     mode: selectedOccurrence?.mode === "Duration" ? "Duration" as const : "Reps" as const,
     setNumber: selected?.set.setNumber ?? 1,
   }), [selected?.set.setNumber, selectedOccurrence?.exerciseId, selectedOccurrence?.mode, workout?.templateId]);
-  const selectedHasResult = selectedOccurrence?.mode === "Duration" ? selected?.set.actualSeconds != null : selected?.set.actualReps != null;
-  const priorQueryEnabled = isAuthenticated && !!workout?.templateId && !!selectedOccurrence && !!selected && selected?.set.status !== "Completed" && !selectedHasResult;
+  const priorQueryEnabled = isAuthenticated && !!workout?.templateId && !!selected && selected.status !== "Completed";
   const priorQuery = api.session.getPriorSetValues.useQuery(priorQueryInput, { enabled: priorQueryEnabled });
-  const allSets = flatSets.length;
-  const completedSets = flatSets.filter(({ set }) => set.status === "Completed").length;
-  const rest = workout?.rest;
 
-  if (authStatus === "loading") return <div className="container mx-auto p-6">Loading…</div>;
-  if (!isAuthenticated) return <div className="container mx-auto flex min-h-[400px] items-center justify-center p-6"><Card className="max-w-md"><CardContent className="space-y-4 pt-6 text-center"><LogIn className="mx-auto" /><h2 className="text-xl font-semibold">Sign in required</h2><p className="text-sm text-muted-foreground">Sign in to view this workout.</p><Button onClick={() => signIn()}>Sign in</Button></CardContent></Card></div>;
-  if (!workout) return <div className="container mx-auto p-6"><p>Loading workout…</p></div>;
+  if (view.type === "loading") return <div className="container mx-auto p-6">Loading workout…</div>;
+  if (view.type === "signed-out") return <div className="container mx-auto flex min-h-[400px] items-center justify-center p-6"><Card className="max-w-md"><CardContent className="space-y-4 pt-6 text-center"><LogIn className="mx-auto" /><h2 className="text-xl font-semibold">Sign in required</h2><p className="text-sm text-muted-foreground">Sign in to view this workout.</p><Button onClick={() => signIn()}>Sign in</Button></CardContent></Card></div>;
+  if (view.type === "unavailable") return <div className="container mx-auto space-y-3 p-6"><p role="alert">Unable to load this workout: {view.message}</p><Button variant="outline" asChild><Link href="/sessions">Back to workouts</Link></Button></div>;
 
-  const completeSet = (setId: string, result: SetResult) => {
-    const finalSet = flatSets.filter(({ set }) => set.status === "Pending").length === 1;
-    if (finalSet && !window.confirm("Complete this workout?")) return false;
-    if (finalSet) void active.finish({ type: "Finish", sessionSetId: setId, result });
-    else void active.completeSet({ type: "CompleteSet", sessionSetId: setId, result });
-    return true;
-  };
-  const completeChecklistSet = (setId: string, result: SetChecklistResult) => {
-    const source = flatSets.find(({ set }) => set.id === setId);
+  const completeSet = async (setId: string, result: SetChecklistResult) => {
+    const source = flatSets.find(({ id }) => id === setId);
     if (!source || readOnly) return false;
-    const normalized = normalizeSetResult(source.exercise.mode, result);
-    if (source.set.id === current?.set.id) return completeSet(setId, normalized);
-    void active.queueCommand({ type: "SaveSet", sessionSetId: setId, result: normalized });
-    return true;
+    const command = { sessionSetId: setId, result: normalizeSetResult(source.set.mode, result) };
+    if (source.status !== "Pending" || pendingCount > 1) return change({ type: "SaveSet", ...command });
+    return window.confirm("Complete this workout?") && change({ type: "Finish", ...command });
   };
-  const uncompleteChecklistSet = (setId: string) => {
-    if (!readOnly) void active.undoSet({ type: "Undo", sessionSetId: setId });
+  const saveSet = async (setId: string, result: SetChecklistResult) => {
+    const source = flatSets.find(({ id }) => id === setId);
+    if (!source || readOnly) return false;
+    return change({ type: "EditCompletedSet", sessionSetId: setId, result: normalizeSetResult(source.set.mode, result) });
   };
-  const saveChecklistSet = (setId: string, result: SetChecklistResult) => {
-    const source = flatSets.find(({ set }) => set.id === setId);
-    if (!source || readOnly || source.set.status !== "Completed") return;
-    void active.queueCommand({ type: "EditCompletedSet", sessionSetId: setId, result: normalizeSetResult(source.exercise.mode, result) });
+  const skipSet = (setId: string) => {
+    // Follow the Current set to wherever it moves.
+    setSelectedSetId(null);
+    void change({ type: "SkipSet", sessionSetId: setId });
   };
-  const ended = serverEnded;
+  const useServer = async () => {
+    if (await takeServerVersion()) return;
+    toast.info("The server no longer has this workout. A copy stays on this device.");
+    router.replace("/sessions");
+  };
+
+  const ended = view.type === "ended";
+  const status = view.type === "blocked" ? "Sync-conflicted" : view.type === "ending" ? "Sync-pending" : view.workout.status;
+  const failing = sync.type === "queued" && sync.reason === "failing";
+  // Before a conflict is resolved, only the server knows who has control.
+  const controller = server && server.controllerEpoch > view.controllerEpoch ? server : view;
+  const canMoveControl = !!deviceId && !ended && view.type !== "ending" && !(server && isEnded(server.status));
   return <main className="container mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
     {ended && <Button variant="ghost" size="sm" asChild className="-ml-3 w-fit"><Link href="/progress"><ArrowLeft />Back to history</Link></Button>}
-    <WorkoutHeader name={workout.templateName} status={status ?? workout.status} completedSets={completedSets} totalSets={allSets} startedAt={String(workout.startTime)} />
-    {!ended && conflicted && active.snapshot && initialSnapshot && <SyncConflictDialog sessionId={sessionId} snapshot={active.snapshot} serverSnapshot={initialSnapshot} onResolved={async () => { await active.refresh(); await query.refetch(); }} />}
-    {!ended && <WorkoutActions onDeviceControl={deviceId ? () => setControllerOpen(true) : undefined} canUndo={!readOnly && completedSets > 0} onUndo={readOnly ? undefined : () => { if (latestCompletedSetId) void active.undoSet({ type: "Undo", sessionSetId: latestCompletedSetId }); }} onEnd={readOnly ? undefined : () => void active.end()} onDiscard={readOnly ? undefined : () => void active.discard()} />}
-    {!ended && deviceId && <ControllerControls open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={controllerQuery.data?.controllerState ?? "ReadOnly"} controllerDeviceId={controllerQuery.data?.controllerDeviceId ?? workout.controllerDeviceId} controllerEpoch={controllerQuery.data?.controllerEpoch ?? workout.controllerEpoch} acknowledgedRevision={controllerQuery.data?.revision ?? workout.revision} pendingOperationCount={active.outbox.length} disabled={handoffMutation.isPending || replaceMutation.isPending || isRegistering} onHandoff={(nextDeviceId) => handoffMutation.mutate({ sessionId, currentDeviceId: deviceId, nextDeviceId, controllerEpoch: controllerQuery.data?.controllerEpoch ?? workout.controllerEpoch, acknowledgedRevision: controllerQuery.data?.revision ?? workout.revision, pendingOperationCount: active.outbox.length })} onReplaceLostDevice={() => { if (window.confirm("Replace the lost controller? Unsynced changes may be lost.")) void registerDevice({ deviceId }).then(() => replaceMutation.mutate({ sessionId, nextDeviceId: deviceId, controllerEpoch: controllerQuery.data?.controllerEpoch ?? workout.controllerEpoch, confirmUnsyncedDataLoss: true })).catch(() => undefined); }} />}
-    {rest && !readOnly && <RestTimer startedAt={rest.startedAt} dueAt={rest.dueAt} onSkip={() => void active.queueCommand({ type: "SkipRest" })} />}
-    <Card><CardHeader><CardTitle>Exercises</CardTitle></CardHeader><CardContent><WorkoutChecklist exercises={exercises} prior={priorQuery.data} priorSelection={selected ? { exerciseId: selected.exercise.id, setId: selected.set.id } : null} readOnly={readOnly} onSelectionChange={handleChecklistSelection} onCompleteSet={completeChecklistSet} onUncompleteSet={uncompleteChecklistSet} onSkipSet={!readOnly && canSkipCurrent ? (setId) => void active.skipSet({ type: "SkipSet", sessionSetId: setId }) : undefined} onSaveSet={saveChecklistSet} /></CardContent></Card>
-    {!ended && selectedOccurrence && selected && <PreviousSessionValues templateId={workout.templateId} exerciseId={selectedOccurrence.exerciseId} mode={selectedOccurrence.mode} setNumber={selected.set.setNumber} prior={priorQuery.data ?? null} />}
+    <WorkoutHeader name={view.workout.templateName} status={status} completedSets={completedSets} totalSets={flatSets.length} startedAt={String(view.workout.startTime)} />
+    {(view.type === "blocked" || failing) && <SyncConflictDialog sessionId={sessionId} block={sync.type === "blocked" ? sync.block : null} onUseServerVersion={useServer} />}
+    {sync.type === "storage-error" && <p role="alert" className="text-sm text-destructive">Changes can&apos;t be saved on this device: {sync.message}</p>}
+    {sync.type === "queued" && auth === "unauthenticated" && sync.reason === "signed-out" && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><p className="text-sm">Sign in to sync {sync.count} {sync.count === 1 ? "change" : "changes"}.</p><Button size="sm" onClick={() => signIn()}><LogIn />Sign in</Button></CardContent></Card>}
+    {!ended && <WorkoutActions onDeviceControl={canMoveControl ? () => setControllerOpen(true) : undefined} canUndo={!readOnly && completedSets > 0} onUndo={readOnly ? undefined : () => { if (latestCompletedSetId) void change({ type: "Undo", sessionSetId: latestCompletedSetId }); }} onEnd={readOnly ? undefined : () => void change({ type: "End" })} onDiscard={readOnly ? undefined : () => void change({ type: "Discard" })} />}
+    {canMoveControl && <ControllerControls open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={controller.controllerDeviceId === deviceId ? "Controlling" : "ReadOnly"} controllerDeviceId={controller.controllerDeviceId} controllerEpoch={controller.controllerEpoch} acknowledgedRevision={controller.revision} pendingOperationCount={local?.queue.length ?? 0} disabled={control.state !== "idle"} onHandoff={(nextDeviceId) => void control.handOff(nextDeviceId)} onReplaceLostDevice={() => { if (window.confirm("Replace the lost controller? Unsynced changes may be lost.")) void control.takeOver(); }} />}
+    {view.workout.rest && !readOnly && <RestTimer startedAt={view.workout.rest.startedAt} dueAt={view.workout.rest.dueAt} onSkip={() => void change({ type: "SkipRest" })} />}
+    <Card><CardHeader><CardTitle>Exercises</CardTitle></CardHeader><CardContent><WorkoutChecklist exercises={exercises} prior={priorQueryEnabled ? priorQuery.data : undefined} selectedSetId={selectedSetId} onSelectSet={setSelectedSetId} readOnly={readOnly} onCompleteSet={completeSet} onUncompleteSet={(setId) => void change({ type: "Undo", sessionSetId: setId })} onSkipSet={!readOnly && currentId && pendingCount > 1 ? skipSet : undefined} onSaveSet={saveSet} /></CardContent></Card>
+    {!ended && selectedOccurrence && selected && <PreviousSessionValues templateId={view.workout.templateId} exerciseId={selectedOccurrence.exerciseId} mode={selectedOccurrence.mode} setNumber={selected.set.setNumber} prior={priorQuery.data ?? null} />}
   </main>;
 }

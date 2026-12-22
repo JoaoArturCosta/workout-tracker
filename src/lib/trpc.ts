@@ -1,5 +1,5 @@
 import { createTRPCReact } from "@trpc/react-query";
-import { httpBatchLink, loggerLink } from "@trpc/client";
+import { httpBatchLink, httpLink, loggerLink, splitLink } from "@trpc/client";
 import { type inferRouterInputs, type inferRouterOutputs } from "@trpc/server";
 
 import { type AppRouter } from "@/server/api/root";
@@ -20,8 +20,11 @@ export const trpcClient = api.createClient({
         process.env.NODE_ENV === "development" ||
         (opts.direction === "down" && opts.result instanceof Error),
     }),
-    httpBatchLink({
-      url: `${getBaseUrl()}/api/trpc`,
+    // Queued workout commands go alone, so a slow query can't hold them up.
+    splitLink({
+      condition: (op) => op.context.skipBatch === true,
+      true: httpLink({ url: `${getBaseUrl()}/api/trpc` }),
+      false: httpBatchLink({ url: `${getBaseUrl()}/api/trpc` }),
     }),
   ],
 });

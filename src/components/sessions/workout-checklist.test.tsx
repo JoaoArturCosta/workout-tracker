@@ -1,8 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { WorkoutChecklist, type ChecklistExercise } from "./workout-checklist";
+import { useState } from "react";
+
+import { WorkoutChecklist as ControlledChecklist, type ChecklistExercise, type WorkoutChecklistProps } from "./workout-checklist";
+
+/** Keeps the selection, like the workout page. */
+function WorkoutChecklist({ onSelectSet, ...props }: Omit<WorkoutChecklistProps, "selectedSetId" | "onSelectSet"> & { onSelectSet?: (setId: string) => void }) {
+  const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
+  return <ControlledChecklist {...props} selectedSetId={selectedSetId} onSelectSet={(setId) => { setSelectedSetId(setId); onSelectSet?.(setId); }} />;
+}
 
 function exercise(id: string, exerciseName: string, statuses: Array<"Pending" | "Completed" | "Skipped">): ChecklistExercise {
   return {
@@ -162,31 +170,31 @@ describe("WorkoutChecklist", () => {
 
   it("propagates a set selection across exercises", async () => {
     const user = userEvent.setup();
-    const onSelectionChange = vi.fn();
-    render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending", "Pending"]), exercise("row", "Row", ["Completed", "Pending"])]} onSelectionChange={onSelectionChange} />);
+    const onSelectSet = vi.fn();
+    render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending", "Pending"]), exercise("row", "Row", ["Completed", "Pending"])]} onSelectSet={onSelectSet} />);
 
     await user.click(screen.getByRole("button", { name: "Row" }));
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ exerciseId: "row", setId: "row-set-2" });
+    expect(onSelectSet).toHaveBeenLastCalledWith("row-set-2");
 
     const selectedRow = screen.getByTestId("set-row-2");
     await user.click(within(selectedRow).getByRole("button", { name: /Set 2 Reps Target 7-10/ }));
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ exerciseId: "row", setId: "row-set-2" });
+    expect(onSelectSet).toHaveBeenLastCalledWith("row-set-2");
 
     await user.click(within(screen.getByTestId("set-row-1")).getByRole("button", { name: /Set 1 Reps Target 7-10/ }));
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ exerciseId: "row", setId: "row-set-1" });
+    expect(onSelectSet).toHaveBeenLastCalledWith("row-set-1");
   });
 
   it("falls back to the current set when the selected exercise disappears", async () => {
     const user = userEvent.setup();
-    const onSelectionChange = vi.fn();
+    const onSelectSet = vi.fn();
     const initial = [exercise("squat", "Squat", ["Pending"]), exercise("row", "Row", ["Pending", "Pending"])] satisfies ChecklistExercise[];
-    const { rerender } = render(<WorkoutChecklist exercises={initial} onSelectionChange={onSelectionChange} />);
+    const { rerender } = render(<WorkoutChecklist exercises={initial} onSelectSet={onSelectSet} />);
 
     await user.click(screen.getByRole("button", { name: "Row" }));
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ exerciseId: "row", setId: "row-set-1" });
+    expect(onSelectSet).toHaveBeenLastCalledWith("row-set-1");
 
-    rerender(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending"])]} onSelectionChange={onSelectionChange} />);
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ exerciseId: "squat", setId: "squat-set-1" });
+    rerender(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending"])]} onSelectSet={onSelectSet} />);
+    expect(screen.getByRole("button", { name: "Squat" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not enable completion without a completion handler", () => {
@@ -197,7 +205,7 @@ describe("WorkoutChecklist", () => {
 
   it("completes from the keyboard and focuses the next set", async () => {
     const user = userEvent.setup();
-    const onCompleteSet = vi.fn();
+    const onCompleteSet = vi.fn(async () => true);
     render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending", "Pending"])]} onCompleteSet={onCompleteSet} />);
 
     const firstRow = screen.getByTestId("set-row-1");
@@ -216,7 +224,7 @@ describe("WorkoutChecklist", () => {
 
   it("stays on the set when completion is cancelled", async () => {
     const user = userEvent.setup();
-    const onCompleteSet = vi.fn(() => false);
+    const onCompleteSet = vi.fn(async () => false);
     render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending", "Pending"])]} onCompleteSet={onCompleteSet} />);
 
     await user.type(screen.getByLabelText("Reps"), "8");
@@ -224,6 +232,25 @@ describe("WorkoutChecklist", () => {
 
     expect(screen.getByTestId("set-row-1")).toHaveAttribute("data-selected", "true");
     expect(screen.getByTestId("set-row-2")).not.toHaveAttribute("data-selected");
+  });
+
+  it("comes back to a set that could not be saved, with its values", async () => {
+    const user = userEvent.setup();
+    let fail: (saved: boolean) => void;
+    const onCompleteSet = vi.fn(() => new Promise<boolean>((resolve) => { fail = resolve; }));
+    render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending", "Pending"])]} onCompleteSet={onCompleteSet} />);
+
+    await user.type(screen.getByLabelText("Reps"), "8");
+    await user.keyboard("{Enter}");
+    // Moves on during the tap, so a phone keeps its keyboard open.
+    expect(screen.getByTestId("set-row-2")).toHaveAttribute("data-selected", "true");
+
+    await act(async () => fail(false));
+    expect(screen.getByTestId("set-row-1")).toHaveAttribute("data-selected", "true");
+    expect(screen.getByLabelText("Reps")).toHaveValue(8);
+
+    await user.click(screen.getByRole("checkbox", { name: "Complete Squat set 1" }));
+    expect(onCompleteSet).toHaveBeenCalledTimes(2);
   });
 
   it("uncompletes a checked set", async () => {

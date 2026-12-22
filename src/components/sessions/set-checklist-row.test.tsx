@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { SetChecklistRow } from "./set-checklist-row";
+import { SetChecklistRow, type SetChecklistResult } from "./set-checklist-row";
 
 const baseProps = {
   setId: "set-1",
@@ -18,7 +18,7 @@ const baseProps = {
 describe("SetChecklistRow", () => {
   it("completes a set from its checkbox", async () => {
     const user = userEvent.setup();
-    const onComplete = vi.fn();
+    const onComplete = vi.fn(async () => true);
 
     render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
 
@@ -33,7 +33,7 @@ describe("SetChecklistRow", () => {
 
   it("allows completion to be retried after confirmation is cancelled", async () => {
     const user = userEvent.setup();
-    const onComplete = vi.fn(() => false);
+    const onComplete = vi.fn(async () => false);
     render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
 
     const checkbox = screen.getByRole("checkbox", { name: "Complete Squat set 1" });
@@ -69,7 +69,7 @@ describe("SetChecklistRow", () => {
 
   it("moves through the inputs and completes from the keyboard", async () => {
     const user = userEvent.setup();
-    const onComplete = vi.fn();
+    const onComplete = vi.fn(async () => true);
 
     render(<SetChecklistRow {...baseProps} selected onComplete={onComplete} />);
 
@@ -105,7 +105,7 @@ describe("SetChecklistRow", () => {
 
   it("prefills an unsaved set from prior values without saving on blur", async () => {
     const user = userEvent.setup();
-    const onSave = vi.fn();
+    const onSave = vi.fn(async () => true);
 
     render(<SetChecklistRow {...baseProps} selected externalLoadKg={0} onSave={onSave} prior={{ externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: 8 }} />);
 
@@ -125,7 +125,7 @@ describe("SetChecklistRow", () => {
 
   it("keeps typed values when prior values arrive later", async () => {
     const user = userEvent.setup();
-    const onSave = vi.fn();
+    const onSave = vi.fn(async () => true);
     const { rerender } = render(<SetChecklistRow {...baseProps} selected onSave={onSave} />);
 
     await user.type(screen.getByLabelText("Weight"), "40");
@@ -143,31 +143,58 @@ describe("SetChecklistRow", () => {
     expect(screen.getByLabelText("Reps")).toHaveValue(9);
   });
 
-  it("does not submit twice until source values update", async () => {
+  it("saves an edited result once, on leaving the field", async () => {
     const user = userEvent.setup();
-    const onSave = vi.fn();
-
-    const { rerender } = render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={8} onSave={onSave} />);
+    const onSave = vi.fn(async () => true);
+    render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={8} onSave={onSave} />);
 
     await user.clear(screen.getByLabelText("Reps"));
     await user.type(screen.getByLabelText("Reps"), "9");
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByLabelText("RPE"));
     await user.tab();
-    expect(onSave).toHaveBeenCalledOnce();
 
-    await user.clear(screen.getByLabelText("Reps"));
-    await user.type(screen.getByLabelText("Reps"), "10");
-    await user.tab();
     expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave).toHaveBeenCalledWith({ externalLoadKg: 0, actualReps: 9, rpe: null });
+  });
 
-    rerender(<SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={9} onSave={onSave} />);
-    await user.clear(screen.getByLabelText("Reps"));
-    await user.type(screen.getByLabelText("Reps"), "10");
+  it("can save the same value again after a failure", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => false);
+    render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={8} onSave={onSave} />);
+
+    const reps = screen.getByLabelText("Reps");
+    await user.clear(reps);
+    await user.type(reps, "9");
     await user.tab();
+    expect(reps).toHaveValue(9);
+
+    // Leaving any field of the row tries again.
+    await user.click(reps);
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps and saves what is typed while an earlier value saves", async () => {
+    const user = userEvent.setup();
+    const pending: Array<(saved: boolean) => void> = [];
+    const onSave = vi.fn<(result: SetChecklistResult) => Promise<boolean>>(() => new Promise<boolean>((resolve) => pending.push(resolve)));
+    render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={8} onSave={onSave} />);
+
+    const reps = screen.getByLabelText("Reps");
+    await user.clear(reps);
+    await user.type(reps, "9");
+    await user.tab();
+    await user.clear(reps);
+    await user.type(reps, "10");
+    await act(async () => pending[0](true));
+    expect(reps).toHaveValue(10);
+
+    await user.tab();
+    expect(onSave).toHaveBeenLastCalledWith({ externalLoadKg: 0, actualReps: 10, rpe: null });
+  });
+
   it("keeps non-current rows editable only when selected", () => {
-    const onSave = vi.fn();
+    const onSave = vi.fn(async () => true);
     const { rerender } = render(<SetChecklistRow {...baseProps} current={false} />);
     expect(screen.queryByTestId("set-inline-editor")).not.toBeInTheDocument();
     expect(screen.getByText("Waiting")).toBeInTheDocument();
@@ -182,7 +209,7 @@ describe("SetChecklistRow", () => {
 
   it("completes a selected non-current pending row", async () => {
     const user = userEvent.setup();
-    const onComplete = vi.fn();
+    const onComplete = vi.fn(async () => true);
 
     render(<SetChecklistRow {...baseProps} current={false} selected onComplete={onComplete} />);
 
@@ -234,7 +261,7 @@ describe("SetChecklistRow", () => {
   it("does not select the row when using its controls", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const onComplete = vi.fn();
+    const onComplete = vi.fn(async () => true);
 
     render(<SetChecklistRow {...baseProps} actualReps={8} onSelect={onSelect} onComplete={onComplete} />);
 

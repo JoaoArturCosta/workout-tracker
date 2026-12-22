@@ -1,37 +1,12 @@
 /**
- * Client-only records used by the offline workout store.
+ * Records the offline workout store keeps in IndexedDB (version 1).
  *
- * These records are deliberately independent from the server ORM types. The
- * server can change its response shape without invalidating data already
- * queued on a device. Commands use the shared server envelope so online and
- * offline writes cannot drift.
+ * Phones hold records written by older versions, and an old tab can keep
+ * writing them after a deploy, so every change here must stay additive and
+ * old values must stay readable.
  */
-
-import type { CommandEnvelope, WorkoutCommand } from "@/lib/workouts/contracts";
-
-export type { CommandEnvelope, WorkoutCommand };
-
-export type LocalWorkoutStatus =
-  | "Active"
-  | "Completed"
-  | "Partial"
-  | "Discarded"
-  | "Sync-pending"
-  | "Sync-conflicted";
-
-export type SyncState =
-  | "online"
-  | "offline"
-  | "syncing"
-  | "sync-pending"
-  | "sync-conflicted";
-
-export type SyncErrorCode =
-  | "NETWORK_ERROR"
-  | "STALE_REVISION"
-  | "STALE_CONTROLLER"
-  | "VALIDATION_ERROR"
-  | "UNKNOWN_ERROR";
+import type { SessionWithExercises } from "@/lib/types";
+import type { CommandEnvelope, WorkoutStatus } from "@/lib/workouts/contracts";
 
 export interface DeviceRecord {
   /** The single stable identity used by controller writes. */
@@ -41,25 +16,27 @@ export interface DeviceRecord {
   updatedAt: number;
 }
 
-export interface OfflineWorkoutSnapshot<TData = unknown> {
+/**
+ * One workout as this device sees it: the server's copy with every queued
+ * command already applied. `revision`, `controllerEpoch` and
+ * `controllerDeviceId` here are the authority; the copies inside `data` are
+ * only as fresh as the last server read.
+ */
+export interface OfflineWorkoutSnapshot {
   sessionId: string;
-  /** Last server revision represented by this snapshot. */
+  /** Last revision the server acknowledged. */
   revision: number;
   controllerEpoch: number;
-  controllerDeviceId: string;
-  status: LocalWorkoutStatus;
-  data: TData;
-  /** Current rest/timer state, if one exists. */
-  rest?: RestTimestamp | null;
+  controllerDeviceId: string | null;
+  /** Older versions also stored "Sync-pending" and "Sync-conflicted". */
+  status: WorkoutStatus | "Sync-pending" | "Sync-conflicted";
+  data: SessionWithExercises;
+  /**
+   * Set by versions whose acknowledgements never touch `data`. Without it, a
+   * queue may hold commands that `data` no longer shows.
+   */
+  chained?: true;
   updatedAt: number;
-}
-
-export interface RestTimestamp {
-  restId?: string;
-  startedAt: number;
-  dueAt: number;
-  /** Invalidated rests must not be sent as late alerts after reconnect. */
-  invalidatedAt?: number;
 }
 
 export interface OutboxEntry {
@@ -68,71 +45,58 @@ export interface OutboxEntry {
   sessionId: string;
   controllerEpoch: number;
   controllerDeviceId: string;
+  /** Older versions stored a different value here; read the envelope's. */
   expectedRevision: number;
   envelope: CommandEnvelope;
   sequence: number;
   createdAt: number;
   attempts: number;
   lastAttemptAt?: number;
+  /** Attempts the server answered with an error of its own (5xx). */
+  serverFailures?: number;
 }
 
+/**
+ * Written only when the server refuses a command. Older versions also stored
+ * their transient sync states here; those are ignored.
+ */
 export interface SyncMetadata {
   sessionId: string;
-  state: SyncState;
+  state: "sync-conflicted" | "online" | "offline" | "syncing" | "sync-pending";
   lastAcknowledgedRevision: number;
-  errorCode?: SyncErrorCode;
+  errorCode?: string;
   errorMessage?: string;
-  retryAt?: number;
+  operationId?: string;
   updatedAt: number;
 }
 
-export interface TimerTimestamp {
-  /** IndexedDB key: `${sessionId}:${name}`. */
-  id: string;
-  sessionId: string;
-  name: string;
-  startedAt?: number;
-  dueAt?: number;
-  invalidatedAt?: number;
-  updatedAt: number;
-}
-
-export interface RecoveryArchive<TData = unknown> {
-  /** One archive is retained for each session until explicit deletion. */
-  sessionId: string;
+export interface RecoveryCopy {
   archivedAt: number;
   reason: string;
-  snapshot: OfflineWorkoutSnapshot<TData> | null;
-  outbox: Array<OutboxEntry>;
-  /** A stable, human-readable export payload generated at archive time. */
+  snapshot: OfflineWorkoutSnapshot | null;
+  outbox: OutboxEntry[];
+}
+
+/** Everything given up for the server version of one workout. */
+export interface RecoveryArchive extends RecoveryCopy {
+  sessionId: string;
+  /** Copies from later conflicts on the same workout, oldest first. */
+  later?: RecoveryCopy[];
   exportText: string;
 }
 
-export interface CommandReceipt<TSnapshot = unknown> {
-  operationId: string;
-  revision: number;
-  snapshot?: OfflineWorkoutSnapshot<TSnapshot> | TSnapshot | null;
+/** Why the server refuses the first queued command. */
+export interface Block {
+  /** "stale": another device or a newer revision won. "rejected": invalid. */
+  kind: "stale" | "rejected";
+  code: string;
+  message: string;
 }
 
-export interface SyncResponse<TSnapshot = unknown> {
-  receipt?: CommandReceipt<TSnapshot>;
-  revision?: number;
-  snapshot?: OfflineWorkoutSnapshot<TSnapshot> | TSnapshot | null;
-  /** Server errors should use one of the stable conflict codes. */
-  errorCode?: SyncErrorCode | string;
-  errorMessage?: string;
-}
-
-export interface SyncConflictError extends Error {
-  code: "STALE_REVISION" | "STALE_CONTROLLER";
-}
-
-export function isTerminalStatus(status: LocalWorkoutStatus): boolean {
-  return (
-    status === "Completed" ||
-    status === "Partial" ||
-    status === "Discarded" ||
-    status === "Sync-pending" ||
-    status === "Sync-conflicted"
-  );
+/** One consistent read of everything stored for a workout. */
+export interface LocalWorkout {
+  snapshot: OfflineWorkoutSnapshot | null;
+  /** Commands the server has not acknowledged, in order. */
+  queue: OutboxEntry[];
+  block: Block | null;
 }
