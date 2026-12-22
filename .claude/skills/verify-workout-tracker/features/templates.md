@@ -1,0 +1,86 @@
+# Workout templates
+
+An athlete builds reusable workouts from ordered exercises, each in Reps or Duration mode, then edits, copies or archives them.
+
+## Sub-features
+
+- `tpl-create` creates a template with an exercise from the library.
+- `tpl-edit` adds an exercise, reorders, and switches one to Duration.
+- `tpl-duplicate` copies a template to the next day.
+- `tpl-archive` hides a template from the list and from new workouts.
+- `tpl-restore` brings an archived template back.
+
+## How to get to it (user POV)
+
+- `Templates` in the nav.
+- Home, `Create Template` or `View All`.
+
+## Driving it with agent-browser
+
+Preconditions:
+
+- Baseline state. No template is named `Verify Pull Day`.
+
+- **Create.** Choose `Create template`, name it, add `Pull-ups`, and submit. The toast reads `Template created` and the card appears under Day 1.
+
+  ```bash
+  ab open $BASE/templates; ab wait --text "Verify Push Day"
+  ab find role button click --name "Create template"; ab wait '#template-name'
+  ab fill '#template-name' "Verify Pull Day"
+  ab find role button click --name "Add exercise"
+  ab find placeholder "Search exercises..." fill "Pull-ups"
+  ab wait --fn "[...document.querySelectorAll('[role=dialog] h4')].map(e=>e.textContent).join()==='Pull-ups'"
+  ab click 'xpath=//h4[.="Pull-ups"]'; ab wait --text "1. Pull-ups"
+  ab wait --fn "document.querySelectorAll('[role=dialog]').length===1"
+  ab find role button click --name "Create template" --exact; ab wait --text "Template created"
+  ab wait --fn "document.querySelectorAll('[role=dialog]').length===0"
+  ab wait --text "Verify Pull Day"
+  ```
+
+- **Edit.** Open `Edit`, add `Side Plank`, move it up, switch it to Duration with a 40 s target, and save. The toast reads `Template updated`. Stored order is Side Plank (Duration, 40), then Pull-ups (Reps).
+
+  ```bash
+  CARD='xpath=//*[@data-slot="card"][.//*[text()="Verify Pull Day"]]'
+  ab click "$CARD//button[@aria-label=\"Edit\"]"; ab wait --text "1. Pull-ups"
+  ab find role button click --name "Add exercise"
+  ab find placeholder "Search exercises..." fill "Side Plank"
+  ab wait --fn "[...document.querySelectorAll('[role=dialog] h4')].map(e=>e.textContent).join()==='Side Plank'"
+  ab click 'xpath=//h4[.="Side Plank"]'; ab wait --text "2. Side Plank"
+  ab wait --fn "document.querySelectorAll('[role=dialog]').length===1"
+  ab click 'xpath=(//button[@aria-label="Move exercise up"])[2]'; ab wait --text "1. Side Plank"
+  ab click 'xpath=(//label[.="Mode"]/following-sibling::button)[1]'
+  ab find role option click --name "Duration"; ab wait 'input[name="exercises.0.targetSeconds"]'
+  ab fill 'input[name="exercises.0.targetSeconds"]' 40; ab screenshot "$EVIDENCE/tpl-edit.png"
+  ab find role button click --name "Save changes"; ab wait --text "Template updated"
+  ab wait --fn "document.querySelectorAll('[role=dialog]').length===0"
+  $V sql "select te.order_index, e.name, te.mode, te.target_seconds from template_exercises te join exercises e on e.id = te.exercise_id join workout_templates t on t.id = te.template_id where t.name = 'Verify Pull Day' order by 1" | tee "$EVIDENCE/tpl-edit-db.txt"
+  ```
+
+- **Duplicate.** Choose `Duplicate`, then the `Day 2` tab. `Verify Pull Day (Copy)` is there.
+
+  ```bash
+  ab wait --text "40 sec"; ab click "$CARD//button[@aria-label=\"Duplicate\"]"; ab wait --text "Template duplicated"
+  ab find role tab click --name "Day 2"; ab wait --text "Verify Pull Day (Copy)"
+  ```
+
+- **Archive.** Choose `Archive` on the copy. Day 2 reads `No templates for Day 2.` and the row has an archive date.
+
+  ```bash
+  ab click 'xpath=//*[@data-slot="card"][.//*[text()="Verify Pull Day (Copy)"]]//button[@aria-label="Archive"]'
+  ab wait --text "No templates for Day 2."; ab screenshot "$EVIDENCE/tpl-archive.png"
+  $V sql "select name, archived_at is not null as archived from workout_templates order by 1" | tee "$EVIDENCE/tpl-archive-db.txt"
+  ```
+
+- **Restore. Known failure.** Look for a `Restore` button on Day 2. None exists: the list never shows archived templates, so there is no way to restore one. Expected when fixed: a count of `1`.
+
+  ```bash
+  ab get count '[aria-label="Restore"]'
+  ```
+
+## Gotchas
+
+- The exercise picker opens over the template dialog. Wait until one dialog remains before clicking behind it.
+- Picker search is debounced. Wait for the filtered result, not for its name, which may already be on screen.
+- Number fields in the exercise card have no accessible names. Use `input[name="exercises.<index>.<field>"]`: `sets`, `repsMin`, `repsMax`, `targetSeconds`, `restTimeSeconds`, `rpeTarget`.
+- In a short viewport the dialog clips its buttons and clicks fail as "covered". `login` sets 1280x1000.
+- The seed lists `Romanian Deadlift` twice, under back and legs.

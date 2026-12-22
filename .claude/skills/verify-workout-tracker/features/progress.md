@@ -1,0 +1,60 @@
+# Progress and history
+
+An athlete reviews ended workouts, totals and per-exercise figures, and logs body weight. Reps and Duration results stay separate.
+
+## Sub-features
+
+- `prog-totals` counts ended workouts, Duration sets and seconds.
+- `prog-history` lists ended workouts and opens one read-only.
+- `prog-analytics` shows estimated 1RM and volume for a Reps exercise.
+- `prog-weight` logs body weight and shows it on Home.
+
+## How to get to it (user POV)
+
+- `Progress` in the nav, or Home, `View Progress`.
+- `Back to history` on an ended workout.
+- `Workout history` in the sessions list, for `prog-history` only.
+
+## Driving it with agent-browser
+
+Preconditions:
+
+- Exactly one ended workout with Bench Press 62.5 kg x 8 and Planks 45 s. Run `log-workout.md` through **Finish** on a fresh instance.
+
+- **Totals.** Open Progress. It shows 1 ended workout, 1 Duration set and 45 seconds, and the history card reads `500 kg Reps volume` and `1 Duration sets · 45s`.
+
+  ```bash
+  ab open $BASE/progress; ab wait --text "500 kg Reps volume"; ab wait --text "1 Duration sets · 45s"
+  ab screenshot "$EVIDENCE/prog-totals.png"; ab snapshot > "$EVIDENCE/prog-totals.aria.txt"
+  ```
+
+- **Analytics.** Choose `Bench Press`. `Load × reps volume` reads `500 kg` and an estimated 1RM appears.
+
+  ```bash
+  ab click 'xpath=//button[@role="combobox"][.="Choose an exercise"]'
+  ab find role option click --name "Bench Press" --exact
+  ab wait --text "Estimated 1RM"; ab wait --text "Load × reps volume"; ab screenshot "$EVIDENCE/prog-analytics.png"
+  ```
+
+- **Open history.** Choose the history card. The workout opens with `Back to history`, no `Workout options`, and disabled checkboxes.
+
+  ```bash
+  ab find role link click --name "View Verify Push Day session details"; ab wait --text "Back to history"
+  ab wait --fn "!document.querySelector('[data-testid=workout-actions]') && [...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
+  ab screenshot "$EVIDENCE/prog-history.png"
+  ```
+
+- **Body weight.** Enter 80.5 and choose `Log`. The toast reads `Body weight logged`, and Home shows `80.50 kg`.
+
+  ```bash
+  ab open $BASE/progress; ab wait '#body-weight'; ab fill '#body-weight' 80.5
+  ab find role button click --name "Log" --exact; ab wait --text "Body weight logged"
+  ab open $BASE/; ab wait --text "80.50 kg"; ab screenshot "$EVIDENCE/prog-weight.png"
+  $V sql "select weight, unit from body_weight_logs" | tee "$EVIDENCE/prog-weight-db.txt"
+  ```
+
+## Gotchas
+
+- The `Weight` label exists here and on the workout page. Use `#body-weight` here.
+- Pages cache results for minutes. Use `ab open`, not a nav link, to see fresh totals.
+- The week/month/year picker does not filter the history list.

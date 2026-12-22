@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Disposable Workout Tracker instance for verification. Usage: see SKILL.md.
+#   verify.sh up | doctor | env | login [session] | sql "<query>" | expect "<query>" "<value>" | down
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
+HERE="$ROOT/.claude/skills/verify-workout-tracker/scripts"
+SLOT="${VERIFY_SLOT:-0}"
+[[ "$SLOT" =~ ^[0-9]{1,2}$ ]] || { echo "VERIFY_SLOT must be 0-99" >&2; exit 2; }
+SLOT=$((10#$SLOT))
+PORT=$((3400 + SLOT)); PG_PORT=$((55400 + SLOT)); QSTASH_PORT=$((56400 + SLOT))
+BASE="http://localhost:$PORT"
+STATE="${TMPDIR:-/tmp}"; STATE="${STATE%/}/verify-workout-tracker-$SLOT"
+RUN="$(cat "$STATE/run" 2>/dev/null || true)"
+EVIDENCE="$ROOT/.verify/evidence/${RUN:-none}"
+USER_ID=11111111-1111-4111-8111-111111111111
+COOKIE=next-auth.session-token
+export LC_ALL=C
+
+# Process env wins over .env.local, so these always replace the real values.
+export DATABASE_URL="postgresql://postgres@127.0.0.1:$PG_PORT/workout_verify"
+export NEXTAUTH_URL="$BASE" NEXTAUTH_SECRET=verify-only-secret
+export GOOGLE_CLIENT_ID=verify GOOGLE_CLIENT_SECRET=verify NEXT_TELEMETRY_DISABLED=1
+# Rest periods are only stored when every alert key is set. QSTASH_URL points at
+# the local stub, so no publish leaves this machine.
+export QSTASH_URL="http://127.0.0.1:$QSTASH_PORT" QSTASH_TOKEN=verify
+export QSTASH_CURRENT_SIGNING_KEY=verify QSTASH_NEXT_SIGNING_KEY=verify
+export APP_URL=https://verify.invalid VAPID_SUBJECT=mailto:verify@verify.invalid
+unset NODE_ENV QSTASH_REGION QSTASH_DEV
+
+die() { echo "FAIL: $*" >&2; exit 1; }
+port_pid() { lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1 || true; }
+sql() { psql -X -q -v ON_ERROR_STOP=1 "$DATABASE_URL" "$@"; }
+owned() { [[ -f "$STATE/root" && "$(cat "$STATE/root")" == "$ROOT" ]]; }
+# Each server runs as its own process group; NAME.pid records the group id.
+listener_is_ours() { # name port
+  local pid; pid="$(port_pid "$2")"
+  [[ -n "$pid" && -f "$STATE/$1.pid" ]] &&
+    [[ "$(ps -o pgid= -p "$pid" | tr -d ' ')" == "$(cat "$STATE/$1.pid")" ]]
+}
+stop_group() { # name command-pattern
+  [[ -f "$STATE/$1.pid" ]] || return 0
+  local pg; pg="$(cat "$STATE/$1.pid")"
+  # Match the command too, in case the id was reused by an unrelated process.
+  ps -axo pgid=,command= | awk -v g="$pg" '$1==g' | grep -q "$2" || return 0
+  kill -TERM -- "-$pg" 2>/dev/null || true
+  for _ in $(seq 50); do kill -0 -- "-$pg" 2>/dev/null || return 0; sleep 0.1; done
+  kill -KILL -- "-$pg" 2>/dev/null || true
+}
+db_is_ours() {
+  [[ -d "$STATE/pg" ]] && [[ "$(sql -Atc 'show data_directory' 2>/dev/null)" -ef "$STATE/pg" ]]
+}
+token() {
+  (cd "$ROOT" && node -e '
+    require("next-auth/jwt").encode({ secret: process.env.NEXTAUTH_SECRET,
+      token: { sub: process.argv[1], userId: process.argv[1], name: "Vera Verify", email: "vera@verify.invalid" } })
+      .then((t) => process.stdout.write(t))' "$USER_ID")
+}
+
+teardown() {
+  owned || { echo "nothing to clean for slot $SLOT in this checkout"; return 0; }
+  local b
+  for b in "wt-verify-$SLOT" "wt-verify-$SLOT-b"; do agent-browser --session "$b" close >/dev/null 2>&1 || true; done
+  stop_group app 'next'
+  stop_group qstash 'qstash-stub'
+  if [[ -f "$STATE/pg/postmaster.pid" ]]; then pg_ctl -D "$STATE/pg" -m immediate -w stop >/dev/null; fi
+  cp "$STATE"/*.log "$EVIDENCE"/ 2>/dev/null || true
+  rm -rf "$STATE"
+  echo "cleaned slot $SLOT; evidence and logs kept in $EVIDENCE"
+}
+
+up() {
+  for t in node initdb pg_ctl psql curl lsof; do command -v "$t" >/dev/null || die "missing tool: $t"; done
+  [[ -d "$ROOT/node_modules/next" ]] || die "dependencies missing; run: npm ci"
+  [[ ! -e "$STATE" ]] || die "$STATE exists; run doctor to reuse it or down to remove it"
+  [[ -z "$(port_pid "$PORT")" ]] || die "port $PORT is in use; set VERIFY_SLOT"
+  [[ -z "$(port_pid "$QSTASH_PORT")" ]] || die "port $QSTASH_PORT is in use; set VERIFY_SLOT"
+  [[ -z "$(port_pid "$PG_PORT")" ]] || die "port $PG_PORT is in use; set VERIFY_SLOT"
+  # Two dev servers in one checkout corrupt the shared .next directory.
+  local pid
+  for pid in $(pgrep -f 'next-server|next/dist/bin/next|next dev' || true); do
+    if lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | grep -qx "n$ROOT"; then
+      die "Next.js (pid $pid) already runs in this checkout; use another worktree"
+    fi
+  done
+
+  RUN="$(date +%Y%m%d-%H%M%S)-slot$SLOT"; EVIDENCE="$ROOT/.verify/evidence/$RUN"
+  mkdir -p "$STATE" "$EVIDENCE"
+  echo "$RUN" > "$STATE/run"
+  echo "$ROOT" > "$STATE/root"
+  trap 'code=$?; if [[ $code -ne 0 ]]; then echo "launch failed" >&2; teardown >&2; fi' EXIT
+
+  local vapid; vapid="$(cd "$ROOT" && node -p 'const k=require("web-push").generateVAPIDKeys();k.publicKey+" "+k.privateKey')"
+  export NEXT_PUBLIC_VAPID_PUBLIC_KEY="${vapid% *}" VAPID_PRIVATE_KEY="${vapid#* }"
+  # Next boots while the database is prepared; it opens no connection until a request.
+  set -m
+  (cd "$ROOT" && exec node node_modules/next/dist/bin/next dev --turbopack -p "$PORT") > "$STATE/app.log" 2>&1 < /dev/null &
+  echo $! > "$STATE/app.pid"
+  node "$HERE/qstash-stub.mjs" "$QSTASH_PORT" "$STATE/qstash.log" > "$STATE/qstash-stub.log" 2>&1 < /dev/null &
+  echo $! > "$STATE/qstash.pid"
+  set +m
+
+  initdb -D "$STATE/pg" -U postgres --auth=trust --no-sync -E UTF8 --locale=C > "$STATE/initdb.log"
+  pg_ctl -D "$STATE/pg" -l "$STATE/postgres.log" -w \
+    -o "-p $PG_PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off" start >/dev/null
+  # Supabase provides these roles; migration 0005 revokes grants from them.
+  psql -X -q -v ON_ERROR_STOP=1 "postgresql://postgres@127.0.0.1:$PG_PORT/postgres" \
+    -c 'CREATE ROLE anon' -c 'CREATE ROLE authenticated' -c 'CREATE DATABASE workout_verify'
+  (cd "$ROOT" && npm run db:migrate && npm run db:seed) > "$STATE/migrate.log" 2>&1 || { tail -20 "$STATE/migrate.log" >&2; die "migrate/seed failed"; }
+  sql -f "$HERE/seed.sql"
+
+  for _ in $(seq 120); do
+    grep -q 'Ready in' "$STATE/app.log" && break
+    kill -0 "$(cat "$STATE/app.pid")" 2>/dev/null || { tail -20 "$STATE/app.log" >&2; die "next dev exited"; }
+    sleep 0.5
+  done
+  # Compile the routes now so the first browser visit does not time out.
+  local pids=() p
+  for p in / /templates /sessions /progress /sessions/warmup /api/auth/session; do
+    curl -fsS -m 90 -o /dev/null "$BASE$p" & pids+=($!)
+  done
+  for p in "${pids[@]}"; do wait "$p" || die "a route failed to compile; see app.log"; done
+  doctor
+}
+
+doctor() {
+  local bad=0 body
+  check() { if [[ "$2" == ok ]]; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
+  check "slot $SLOT state belongs to $ROOT" "$(owned && echo ok || echo no)"
+  check "app on $BASE was started by this run" "$(listener_is_ours app "$PORT" && echo ok || echo no)"
+  check "QStash stub on $QSTASH_PORT was started by this run" "$(listener_is_ours qstash "$QSTASH_PORT" && echo ok || echo no)"
+  check "postgres on $PG_PORT uses $STATE/pg" "$(db_is_ours && echo ok || echo no)"
+  check "all $(ls "$ROOT"/drizzle/*.sql | wc -l | tr -d ' ') migrations applied" \
+    "$([[ "$(sql -Atc 'select count(*) from drizzle.__drizzle_migrations' 2>/dev/null)" == "$(ls "$ROOT"/drizzle/*.sql | wc -l | tr -d ' ')" ]] && echo ok || echo no)"
+  body="$(curl -fsS -m 60 -H "Cookie: $COOKIE=$(token)" "$BASE/api/trpc/template.getAll?input=%7B%7D" 2>/dev/null || true)"
+  check "signed-in API returns data from the fixture database" "$([[ "$body" == *'"result"'*'22222222-2222-4222-8222-222222222222'* ]] && echo ok || echo no)"
+  echo "evidence $EVIDENCE"
+  echo "head  $(git -C "$ROOT" rev-parse --short HEAD)$([[ -z "$(git -C "$ROOT" status --porcelain)" ]] || echo ' + uncommitted changes')"
+  [[ $bad == 0 ]] || die "instance is not worth driving"
+  echo "READY $BASE"
+}
+
+login() {
+  local session="${1:-wt-verify-$SLOT}"
+  listener_is_ours app "$PORT" || die "app is not running for this slot"
+  agent-browser --session "$session" cookies set "$COOKIE" "$(token)" --url "$BASE" --httpOnly --sameSite Lax >/dev/null
+  # Tall enough that dialog buttons are not clipped by their scroll container.
+  agent-browser --session "$session" set viewport 1280 1000 >/dev/null
+  agent-browser --session "$session" open "$BASE/sessions"
+  agent-browser --session "$session" wait --text "Verify Push Day"
+}
+
+# Poll until a one-value query returns the expected value (10 s), then let the
+# page apply the refetch that follows a save.
+expect_row() {
+  db_is_ours || die "fixture database is not running"
+  local got
+  for _ in $(seq 50); do
+    got="$(sql -Atc "$1")"
+    if [[ "$got" == "$2" ]]; then sleep 0.5; echo "stored: $got"; return 0; fi
+    sleep 0.2
+  done
+  die "expected '$2', stored '$got': $1"
+}
+
+case "${1:-}" in
+  up) up ;;
+  doctor) doctor ;;
+  env)
+    [[ -n "$RUN" ]] || die "no instance for slot $SLOT; run up"
+    printf 'export BASE=%q AB_SESSION=%q EVIDENCE=%q APP_LOG=%q QSTASH_LOG=%q VERIFY_SLOT=%q\nV=%q\n' \
+      "$BASE" "wt-verify-$SLOT" "$EVIDENCE" "$STATE/app.log" "$STATE/qstash.log" "$SLOT" "$HERE/verify.sh"
+    echo 'ab() { agent-browser --session "$AB_SESSION" "$@"; }' ;;
+  login) login "${2:-}" ;;
+  sql) db_is_ours || die "fixture database is not running"; sql -c "${2:?query required}" ;;
+  expect) expect_row "${2:?query required}" "${3?expected value required}" ;;
+  down) teardown ;;
+  *) sed -n '2,3p' "$0"; exit 2 ;;
+esac
