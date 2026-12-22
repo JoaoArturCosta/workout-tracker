@@ -11,6 +11,7 @@ import type {
   SyncMetadata,
 } from "./models";
 import { applyToWorkout } from "./optimistic";
+import { announceChange } from "./tabs";
 
 /**
  * Every state change of a stored workout. Each function is one transaction,
@@ -90,6 +91,15 @@ async function read(
   };
 }
 
+/** Run one change of a stored workout, then tell the other tabs. */
+async function change(
+  sessionId: string,
+  run: (tx: OfflineTransaction) => Promise<unknown>
+): Promise<void> {
+  await transact(WORKOUT_STORES, run);
+  announceChange(sessionId);
+}
+
 type Stored = OfflineWorkoutSnapshot | null | undefined;
 
 /** Null for copies from older versions, until `adoptServer` claims them. */
@@ -149,11 +159,23 @@ export async function listUnsyncedWorkouts(
     }));
 }
 
-/** Workouts with queued commands that no account has claimed yet. */
-export const listUnclaimedWorkouts = async (): Promise<string[]> =>
-  (await listQueued())
-    .filter(({ snapshot }) => !ownerOf(snapshot))
-    .map(({ sessionId }) => sessionId);
+/**
+ * Workouts no account has claimed yet that are still needed: they are Active
+ * or have queued commands.
+ */
+export async function listUnclaimedWorkouts(): Promise<string[]> {
+  const queued = await listQueued();
+  const snapshots = await transact(WORKOUT_STORES, (tx) =>
+    tx.objectStore("snapshots").getAll()
+  );
+  const active = snapshots
+    .filter(({ data }) => data?.status === "Active")
+    .map((snapshot) => ({ sessionId: snapshot.sessionId, snapshot }));
+  const unclaimed = [...queued, ...active].filter(
+    ({ snapshot }) => !ownerOf(snapshot)
+  );
+  return [...new Set(unclaimed.map(({ sessionId }) => sessionId))];
+}
 
 /**
  * Apply a command to the stored workout and queue it. Throws, saving nothing,
@@ -165,7 +187,7 @@ export function enqueue(
   command: WorkoutCommand,
   now = new Date()
 ): Promise<void> {
-  return transact(WORKOUT_STORES, async (tx) => {
+  return change(sessionId, async (tx) => {
     const { snapshot, queue, block } = await read(tx, sessionId);
     if (!snapshot) throw new LocalWorkoutError("The workout has not loaded");
     if (block) {
@@ -237,7 +259,7 @@ function settleHead(
   entry: OutboxEntry,
   write: (tx: OfflineTransaction, local: LocalWorkout) => Promise<unknown>
 ): Promise<void> {
-  return transact(WORKOUT_STORES, async (tx) => {
+  return change(entry.sessionId, async (tx) => {
     const local = await read(tx, entry.sessionId);
     if (local.queue[0]?.operationId === entry.operationId) {
       await write(tx, local);
@@ -287,24 +309,28 @@ export function recordServerFailure(entry: OutboxEntry) {
  * The server returns a workout only to its owner, so a read also claims a copy
  * that has none. True if it did.
  */
-export function adoptServer(server: SessionWithExercises): Promise<boolean> {
-  return transact(WORKOUT_STORES, async (tx) => {
+export async function adoptServer(
+  server: SessionWithExercises
+): Promise<boolean> {
+  const { claimed, changed } = await transact(WORKOUT_STORES, async (tx) => {
     const { snapshot, queue } = await read(tx, server.id);
     if (queue.length > 0 || (snapshot && snapshot.revision > server.revision)) {
-      if (ownerOf(snapshot)) return false;
+      if (ownerOf(snapshot)) return { claimed: false, changed: false };
       const copy = snapshot ?? { ...toSnapshot(server), chained: undefined };
       await tx.objectStore("snapshots").put({
         ...copy,
         data: { ...(copy.data ?? server), userId: server.userId },
       });
-      return true;
+      return { claimed: true, changed: true };
     }
     await Promise.all([
       tx.objectStore("snapshots").put(toSnapshot(server)),
       tx.objectStore("syncMetadata").delete(server.id),
     ]);
-    return false;
+    return { claimed: false, changed: snapshot?.revision !== server.revision };
   });
+  if (changed) announceChange(server.id);
+  return claimed;
 }
 
 /**
@@ -316,7 +342,7 @@ export function resolveWithServer(
   sessionId: string,
   server: SessionWithExercises | null
 ): Promise<void> {
-  return transact(WORKOUT_STORES, async (tx) => {
+  return change(sessionId, async (tx) => {
     const local = await read(tx, sessionId);
     if (!local.block && !isFailing(local)) {
       // Resolved in another tab, or the server accepted the command after all.

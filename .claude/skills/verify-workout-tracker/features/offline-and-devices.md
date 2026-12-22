@@ -100,16 +100,15 @@ Preconditions:
   $V expect "select status || ' ' || controller_epoch from workout_sessions order by start_time desc limit 1" "Partial 2" | tee "$EVIDENCE/dev-after-takeover-db.txt"
   ```
 
-- **Hand off.** Start a new workout on the first device and open it on the second. The first device types the second one's ID and chooses `Hand off`. The first becomes read-only. The second can edit within a few seconds, without a reload.
+- **Hand off.** Start a new workout on the first device and open it on the second. The first device picks the second one from the list in `Device control`. The first becomes read-only. The second can edit within a few seconds, without a reload.
 
   ```bash
   ab open $BASE/sessions; ab wait --text "Verify Push Day"; ab click "$START"
   ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'
   b open "$(ab get url)"; b wait '[data-testid=workout-actions]'; b wait 2000
-  B_ID=$($V sql "select device_id from workout_devices where id <> (select controller_device_id from workout_sessions where status = 'Active')" | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}')
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
-  ab wait '[data-testid=controller-controls]'; ab find label "Next device UUID" fill "$B_ID"
-  ab find role button click --name "Hand off"; ab wait --text "Controller handed off"; ab press Escape
+  ab wait '[data-testid=controller-controls] li button'; ab screenshot "$EVIDENCE/dev-handoff-list.png"
+  ab click '[data-testid=controller-controls] li button'; ab wait --text "Controller handed off"; ab press Escape
   ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
   b wait '[role=checkbox]:not([disabled])'; b screenshot "$EVIDENCE/dev-handoff.png"
   $V expect "select controller_epoch from workout_sessions where status = 'Active'" 2 | tee "$EVIDENCE/dev-handoff-db.txt"

@@ -47,7 +47,7 @@ export default function HomePage() {
 
   const { data: recentSession, isLoading: isLoadingSession } =
     api.session.getHistory.useQuery(
-      { limit: 1 },
+      { limit: 3 },
       { enabled: !!session, staleTime: 2 * 60 * 1000 } // Cache for 2 minutes
     );
 
@@ -405,7 +405,7 @@ export default function HomePage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {recentSession.slice(0, 2).map((session: Session) => (
+              {recentSession.map((session: Session) => (
                 <div
                   key={session.id}
                   className="flex items-center justify-between p-4 border rounded-lg"

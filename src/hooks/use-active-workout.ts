@@ -21,6 +21,7 @@ import {
   type DrainOutcome,
   type SyncView,
 } from "@/lib/offline-workouts/sync";
+import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
 import type { SessionWithExercises } from "@/lib/types";
 import type { WorkoutCommand } from "@/lib/workouts/contracts";
@@ -80,9 +81,7 @@ export function useActiveWorkout({
           : false,
     }
   );
-  // The cache can still hold a read made as another account.
-  const server =
-    userId && query.data?.userId !== userId ? undefined : query.data;
+  const server = query.data;
 
   /** Reads may finish out of order; only the latest one counts. */
   const reload = useCallback(async () => {
@@ -145,6 +144,20 @@ export function useActiveWorkout({
     };
     show().catch((error) => setStorageError(messageOf(error)));
   }, [accountKnown, reload, server]);
+
+  // Another tab changed the stored workout, and sends its own changes.
+  useEffect(() => {
+    if (!accountKnown) return;
+    return onOtherTabChange((changedId) => {
+      if (changedId !== sessionId) return;
+      reload()
+        .then(({ snapshot }) => {
+          // Given up there, because the server no longer has it.
+          if (!snapshot) void utils.session.getById.reset({ sessionId });
+        })
+        .catch((error) => setStorageError(messageOf(error)));
+    });
+  }, [accountKnown, reload, sessionId, utils]);
 
   // Send on open and after signing in; then when a connection is likely back.
   useEffect(() => {
@@ -214,6 +227,7 @@ export function useActiveWorkout({
       });
     await resolveWithServer(sessionId, latest);
     if (latest) utils.session.getById.setData({ sessionId }, latest);
+    else void utils.session.getById.reset({ sessionId });
     void utils.session.getCurrent.invalidate();
     void utils.session.getHistory.invalidate();
     await reload();

@@ -1,6 +1,6 @@
 "use client";
 
-import { SessionProvider } from "next-auth/react";
+import { SessionProvider, useSession } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, trpcClient } from "@/lib/trpc";
 import { Toaster } from "@/components/ui/sonner";
@@ -13,6 +13,29 @@ interface ProvidersProps {
 }
 
 export function Providers({ children }: ProvidersProps) {
+  return (
+    <SessionProvider>
+      <ServiceWorkerRegistration />
+      <AccountScope>{children}</AccountScope>
+    </SessionProvider>
+  );
+}
+
+/**
+ * Starts the app over, with an empty query cache, when another account signs
+ * in. Signing out does not: a lost connection looks the same, and must not
+ * interrupt a workout.
+ */
+export function AccountScope({ children }: ProvidersProps) {
+  const userId = useSession().data?.user?.id;
+  const [scope, setScope] = useState({ userId, key: 0 });
+  if (userId && userId !== scope.userId) {
+    setScope({ userId, key: scope.userId ? scope.key + 1 : scope.key });
+  }
+  return <QueryProvider key={scope.key}>{children}</QueryProvider>;
+}
+
+function QueryProvider({ children }: ProvidersProps) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -54,23 +77,20 @@ export function Providers({ children }: ProvidersProps) {
   );
 
   return (
-    <SessionProvider>
-      <ServiceWorkerRegistration />
-      <api.Provider client={trpcClient} queryClient={queryClient}>
-        <QueryClientProvider client={queryClient}>
-          {children}
-          <Toaster
-            position="top-right"
-            expand={true}
-            richColors={true}
-            closeButton={true}
-            toastOptions={{
-              duration: 4000,
-              className: "text-sm",
-            }}
-          />
-        </QueryClientProvider>
-      </api.Provider>
-    </SessionProvider>
+    <api.Provider client={trpcClient} queryClient={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        {children}
+        <Toaster
+          position="top-right"
+          expand={true}
+          richColors={true}
+          closeButton={true}
+          toastOptions={{
+            duration: 4000,
+            className: "text-sm",
+          }}
+        />
+      </QueryClientProvider>
+    </api.Provider>
   );
 }

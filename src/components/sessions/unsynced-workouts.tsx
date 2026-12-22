@@ -10,6 +10,7 @@ import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { drainAll } from "@/lib/offline-workouts/sync";
+import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
 
 /**
@@ -28,25 +29,35 @@ export function UnsyncedWorkouts() {
   useEffect(() => {
     if (!known) return;
     let cancelled = false;
+    const show = async () => {
+      const left = await listUnsyncedWorkouts(userId);
+      if (!cancelled) setWorkouts(left);
+    };
+    const refreshLists = () => {
+      void utils.session.getCurrent.invalidate();
+      void utils.session.getHistory.invalidate();
+    };
     const sync = async () => {
       const saved = await drainAll(
         send,
         (sessionId) => utils.client.session.getById.query({ sessionId }),
         userId
       );
-      if (saved > 0) {
-        void utils.session.getCurrent.invalidate();
-        void utils.session.getHistory.invalidate();
-      }
-      const left = await listUnsyncedWorkouts(userId);
-      if (!cancelled) setWorkouts(left);
+      if (saved > 0) refreshLists();
+      await show();
     };
     // Without local storage there is nothing to send or show.
     const run = () => void sync().catch(() => undefined);
     run();
     window.addEventListener("online", run);
+    // The tab that made a change also sends it.
+    const stopListening = onOtherTabChange(() => {
+      refreshLists();
+      void show().catch(() => undefined);
+    });
     return () => {
       cancelled = true;
+      stopListening();
       window.removeEventListener("online", run);
     };
   }, [known, send, userId, utils]);

@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -96,6 +96,20 @@ export const deviceRouter = createTRPCRouter({
           : null,
       };
     }),
+
+  /** The account's most recently used devices. */
+  list: protectedProcedure.query(({ ctx }) =>
+    ctx.db
+      .select({
+        deviceId: workoutDevices.deviceId,
+        label: workoutDevices.label,
+        lastSeenAt: workoutDevices.lastSeenAt,
+      })
+      .from(workoutDevices)
+      .where(eq(workoutDevices.userId, ctx.session.user.id))
+      .orderBy(desc(workoutDevices.lastSeenAt))
+      .limit(6)
+  ),
 
   getControllerState: protectedProcedure
     .input(

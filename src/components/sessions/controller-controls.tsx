@@ -12,9 +12,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+
+export interface KnownDevice {
+  deviceId: string;
+  label: string | null;
+  lastSeenAt: Date | string;
+}
 
 export interface ControllerControlsProps {
+  /** Null until this device's storage was read. */
+  deviceId: string | null;
+  /** The account's devices, most recent first. Undefined until loaded. */
+  devices: KnownDevice[] | undefined;
+  devicesError?: string | null;
   controllerState: "Controlling" | "ReadOnly";
   controllerDeviceId: string | null;
   controllerEpoch: number;
@@ -28,10 +38,22 @@ export interface ControllerControlsProps {
   disabled?: boolean;
 }
 
-export function ControllerControls({ controllerState, controllerDeviceId, controllerEpoch, acknowledgedRevision, pendingOperationCount, onHandoff, onReplaceLostDevice, open, onOpenChange, hideTrigger = false, disabled = false }: ControllerControlsProps) {
-  const [nextDeviceId, setNextDeviceId] = useState("");
+const nameOf = (device: KnownDevice | undefined) =>
+  device?.label ?? "Unnamed device";
+
+function lastSeen(at: Date | string): string {
+  const minutes = Math.floor((Date.now() - new Date(at).getTime()) / 60_000);
+  if (minutes < 1) return "Opened just now";
+  if (minutes < 60) return `Opened ${minutes} min ago`;
+  if (minutes < 24 * 60) return `Opened ${Math.floor(minutes / 60)} h ago`;
+  return `Opened ${new Date(at).toLocaleDateString()}`;
+}
+
+export function ControllerControls({ deviceId, devices, devicesError, controllerState, controllerDeviceId, controllerEpoch, acknowledgedRevision, pendingOperationCount, onHandoff, onReplaceLostDevice, open, onOpenChange, hideTrigger = false, disabled = false }: ControllerControlsProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const controlling = controllerState === "Controlling";
+  const others = devices?.filter((device) => device.deviceId !== deviceId);
+  const controller = devices?.find((device) => device.deviceId === controllerDeviceId);
   const dialogOpen = open ?? uncontrolledOpen;
   const setDialogOpen = (nextOpen: boolean) => {
     if (open === undefined) setUncontrolledOpen(nextOpen);
@@ -59,13 +81,22 @@ export function ControllerControls({ controllerState, controllerDeviceId, contro
           </DialogDescription>
         </DialogHeader>
         {controlling ? (
-          <div className="flex gap-2">
-            <Input value={nextDeviceId} onChange={(event) => setNextDeviceId(event.target.value)} placeholder="Next device UUID" aria-label="Next device UUID" />
-            <Button variant="outline" disabled={disabled || !nextDeviceId} onClick={() => { onHandoff(nextDeviceId); setNextDeviceId(""); }}>Hand off</Button>
+          <div className="grid gap-3">
+            {!others && <p className="text-sm text-muted-foreground" role={devicesError ? "alert" : "status"}>{devicesError ? "Your devices can't be loaded. Check the connection." : "Looking for your devices…"}</p>}
+            {others && others.length > 0 && <ul className="grid gap-2" aria-label="Your other devices">
+              {others.map((device) => <li key={device.deviceId} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{nameOf(device)}</p>
+                  <p className="text-xs text-muted-foreground">{lastSeen(device.lastSeenAt)}</p>
+                </div>
+                <Button variant="outline" size="sm" disabled={disabled} aria-label={`Hand off to ${nameOf(device)}`} onClick={() => onHandoff(device.deviceId)}>Hand off</Button>
+              </li>)}
+            </ul>}
+            {others && <p className="text-xs text-muted-foreground">{others.length > 0 ? "Not listed? Open this workout on that device." : "Open this workout on the other device and it appears here."}</p>}
           </div>
         ) : (
           <div className="grid gap-2">
-            {controllerDeviceId && <p className="text-xs text-muted-foreground">Controller device: {controllerDeviceId}</p>}
+            {controllerDeviceId && <p className="text-xs text-muted-foreground">Controlled by {nameOf(controller)}</p>}
             <Button variant="destructive" disabled={disabled} onClick={onReplaceLostDevice}>Replace lost device</Button>
           </div>
         )}

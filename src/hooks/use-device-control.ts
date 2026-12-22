@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { describeDevice } from "@/lib/device-label";
 import { readLocalWorkout } from "@/lib/offline-workouts/store";
 import { api } from "@/lib/trpc";
 
@@ -28,7 +29,7 @@ export function useDeviceControl({
   useEffect(() => {
     if (!register || !deviceId) return;
     client.device.register
-      .mutate({ deviceId })
+      .mutate({ deviceId, label: describeDevice(navigator) })
       .catch((error: Error) => toast.error(error.message));
   }, [client, deviceId, register]);
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { findCurrentSet, resolveSelection } from "@/lib/workouts/current-set";
-import { Check } from "lucide-react";
+import { Check, SkipForward } from "lucide-react";
 import { SetChecklistRow, type ChecklistSetStatus, type SetChecklistResult } from "@/components/sessions/set-checklist-row";
 import { Button } from "@/components/ui/button";
 import { ItemGroup } from "@/components/ui/item";
@@ -47,6 +47,10 @@ function isExerciseComplete(exercise: ChecklistExercise) {
   return exercise.sets.length > 0 && exercise.sets.every((set) => set.status !== "Pending");
 }
 
+function isExerciseSkipped(exercise: ChecklistExercise) {
+  return exercise.sets.length > 0 && exercise.sets.every((set) => set.status === "Skipped");
+}
+
 function getPreferredSetId(exercise: ChecklistExercise) {
   return exercise.sets.find((set) => set.status === "Pending")?.id ?? exercise.sets[0]?.id ?? null;
 }
@@ -65,7 +69,7 @@ export function WorkoutChecklist({ exercises, prior, selectedSetId, onSelectSet,
 
   const selectedSets = selectedExercise?.sets ?? [];
   const selectedComplete = selectedExercise ? isExerciseComplete(selectedExercise) : false;
-  const completedSetCount = selectedSets.filter((set) => set.status !== "Pending").length;
+  const completedSetCount = selectedSets.filter((set) => set.status === "Completed").length;
   const currentSet = selectedSets.find((set) => set.status === "Pending") ?? selectedSets[selectedSets.length - 1];
 
   const selectRow = (setId: string, focusInput = false) => {
@@ -98,6 +102,7 @@ export function WorkoutChecklist({ exercises, prior, selectedSetId, onSelectSet,
     >
       {exercises.map((exercise) => {
         const complete = isExerciseComplete(exercise);
+        const skipped = isExerciseSkipped(exercise);
         const selected = exercise.id === selectedExercise?.id;
 
         return <div
@@ -109,7 +114,7 @@ export function WorkoutChecklist({ exercises, prior, selectedSetId, onSelectSet,
             type="button"
             variant={selected ? "default" : "outline"}
             aria-pressed={selected}
-            aria-label={`${exercise.exerciseName}${complete ? " (complete)" : ""}`}
+            aria-label={`${exercise.exerciseName}${skipped ? " (skipped)" : complete ? " (complete)" : ""}`}
             title={exercise.exerciseName}
             onClick={() => {
               const setId = getPreferredSetId(exercise);
@@ -121,8 +126,8 @@ export function WorkoutChecklist({ exercises, prior, selectedSetId, onSelectSet,
               {exercise.exerciseName}
             </span>
             {complete && <span className="mt-1 inline-flex items-center gap-1 text-xs" data-testid={`exercise-complete-${exercise.id}`}>
-              <Check data-icon="inline-start" aria-hidden="true" />
-              <span className="sr-only">Complete</span>
+              {skipped ? <SkipForward data-icon="inline-start" aria-hidden="true" /> : <Check data-icon="inline-start" aria-hidden="true" />}
+              <span className="sr-only">{skipped ? "Skipped" : "Complete"}</span>
             </span>}
           </Button>
         </div>;
@@ -134,7 +139,7 @@ export function WorkoutChecklist({ exercises, prior, selectedSetId, onSelectSet,
         <div className="min-w-0">
           <h3 id={`exercise-heading-${selectedExercise.id}`} className="text-lg font-semibold">{selectedExercise.exerciseName}</h3>
           <p className="text-sm text-muted-foreground">
-            {selectedComplete ? `${completedSetCount} of ${selectedSets.length} sets complete` : `Set ${currentSet?.setNumber ?? 0} of ${selectedSets.length}`}
+            {selectedComplete && completedSetCount === 0 ? "All sets skipped" : selectedComplete ? `${completedSetCount} of ${selectedSets.length} sets complete` : `Set ${currentSet?.setNumber ?? 0} of ${selectedSets.length}`}
           </p>
         </div>
       </div>

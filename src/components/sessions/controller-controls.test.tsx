@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ControllerControls } from "./controller-controls";
 
+const devices = [
+  { deviceId: "device-1", label: "Mac · Chrome", lastSeenAt: new Date() },
+  { deviceId: "device-2", label: "iPhone · Safari", lastSeenAt: new Date(Date.now() - 5 * 60_000) },
+];
 const props = {
+  deviceId: "device-1",
+  devices,
   controllerDeviceId: "device-2",
   controllerEpoch: 1,
   acknowledgedRevision: 4,
@@ -26,17 +32,31 @@ describe("ControllerControls", () => {
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("ReadOnly")).toBeInTheDocument();
+    expect(screen.getByText("Controlled by iPhone · Safari")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Replace lost device" })).toBeInTheDocument();
   });
 
-  it("shows handoff controls for the controlling device", async () => {
+  it("hands off to one of the athlete's other devices", async () => {
     const user = userEvent.setup();
 
-    render(<ControllerControls {...props} controllerState="Controlling" />);
+    const onHandoff = vi.fn();
+    render(<ControllerControls {...props} onHandoff={onHandoff} controllerState="Controlling" />);
     await user.click(screen.getByRole("button", { name: /device control/i }));
 
-    expect(screen.getByRole("textbox", { name: "Next device UUID" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hand off" })).toBeDisabled();
+    expect(screen.getByText("Opened 5 min ago")).toBeInTheDocument();
+    expect(screen.queryByText("Mac · Chrome")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hand off to iPhone · Safari" }));
+    expect(onHandoff).toHaveBeenCalledWith("device-2");
+  });
+
+  it("explains how to add a device when there is no other one", () => {
+    render(<ControllerControls {...props} devices={devices.slice(0, 1)} controllerState="Controlling" open />);
+    expect(screen.getByText(/Open this workout on the other device/)).toBeInTheDocument();
+  });
+
+  it("says when the devices can't be loaded", () => {
+    render(<ControllerControls {...props} devices={undefined} devicesError="Offline" controllerState="Controlling" open />);
+    expect(screen.getByRole("alert")).toHaveTextContent("can't be loaded");
   });
 
   it("supports a controlled dialog without a visible trigger", () => {

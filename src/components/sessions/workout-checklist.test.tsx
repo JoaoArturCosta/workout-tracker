@@ -111,6 +111,12 @@ describe("WorkoutChecklist", () => {
     expect(screen.getByRole("checkbox", { name: "Complete Row set 1" })).toBeDisabled();
   });
 
+  it("does not call an exercise complete when every set was skipped", () => {
+    render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Skipped", "Skipped"])]} />);
+    expect(screen.getByRole("button", { name: "Squat (skipped)" })).toBeInTheDocument();
+    expect(screen.getByText("All sets skipped")).toBeInTheDocument();
+  });
+
   it("moves Current to the exercise completed most recently", () => {
     // Squat set 1 done earlier; Row set 1 completed out of order later —
     // Current follows Row's remaining set instead of global order.
