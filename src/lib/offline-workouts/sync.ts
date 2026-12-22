@@ -1,10 +1,14 @@
+import type { SessionWithExercises } from "@/lib/types";
 import type { CommandEnvelope } from "@/lib/workouts/contracts";
 import type { Block, LocalWorkout } from "./models";
 import {
   acknowledge,
+  adoptServer,
   beginAttempt,
   block,
   isFailing,
+  listUnclaimedWorkouts,
+  listUnsyncedWorkouts,
   recordServerFailure,
 } from "./store";
 
@@ -97,6 +101,32 @@ export function drainOutbox(
     }
   })();
   return drain.promise;
+}
+
+/**
+ * Send everything this account has queued on this device. Returns how many
+ * commands the server saved.
+ */
+export async function drainAll(
+  send: CommandSender,
+  /** Read a workout as the signed-in account. Rejects if it is not theirs. */
+  load: (sessionId: string) => Promise<SessionWithExercises>,
+  userId: string | null
+): Promise<number> {
+  if (userId) {
+    const unclaimed = await listUnclaimedWorkouts();
+    await Promise.all(
+      unclaimed.map(async (sessionId) => {
+        const workout = await load(sessionId).catch(() => null);
+        if (workout) await adoptServer(workout);
+      })
+    );
+  }
+  const queued = await listUnsyncedWorkouts(userId);
+  const results = await Promise.all(
+    queued.map(({ sessionId }) => drainOutbox(sessionId, send, userId))
+  );
+  return results.reduce((sum, { acknowledged }) => sum + acknowledged, 0);
 }
 
 async function sendAll(

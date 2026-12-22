@@ -90,50 +90,70 @@ async function read(
   };
 }
 
-/**
- * Whether the stored workout belongs to another account than the signed-in
- * one. Unknown, so false, while signed out or for copies from older versions.
- */
-const isForeign = (
-  snapshot: OfflineWorkoutSnapshot | null | undefined,
-  userId: string | null
-): boolean => {
-  const owner = snapshot?.data?.userId;
-  return !!owner && !!userId && owner !== userId;
-};
+type Stored = OfflineWorkoutSnapshot | null | undefined;
 
-/** Another account's workout reads as absent. It stays stored for its owner. */
+/** Null for copies from older versions, until `adoptServer` claims them. */
+const ownerOf = (snapshot: Stored): string | null =>
+  snapshot?.data?.userId ?? null;
+
+/**
+ * Whether the signed-in account may not use the stored workout: it belongs to
+ * another one, or nobody has claimed it yet. Signed out or offline there is
+ * no account to compare with, and the device's own workouts stay usable.
+ */
+const isForeign = (snapshot: Stored, userId: string | null): boolean =>
+  !!userId && ownerOf(snapshot) !== userId;
+
+/** A foreign workout reads as absent. It stays stored for its owner. */
 export function readLocalWorkout(
   sessionId: string,
   userId: string | null
 ): Promise<LocalWorkout> {
   return transact(WORKOUT_STORES, async (tx) => {
     const local = await read(tx, sessionId);
-    return isForeign(local.snapshot, userId)
+    // After giving up a workout the server lost, only its archive is left.
+    const stored =
+      local.snapshot ??
+      (await tx.objectStore("recovery").get(sessionId))?.snapshot;
+    return isForeign(stored, userId)
       ? { snapshot: null, queue: [], block: null, archived: false }
       : local;
   });
 }
 
-/** This account's workouts with commands the server has not acknowledged. */
-export function listUnsyncedWorkouts(
-  userId: string | null
-): Promise<Array<{ sessionId: string; name: string }>> {
-  return transact(WORKOUT_STORES, async (tx) => {
+const listQueued = () =>
+  transact(WORKOUT_STORES, async (tx) => {
     const entries = await tx.objectStore("outbox").getAll();
     const sessionIds = [...new Set(entries.map((entry) => entry.sessionId))];
     const snapshots = await Promise.all(
       sessionIds.map((id) => tx.objectStore("snapshots").get(id))
     );
-    return sessionIds
-      .map((sessionId, index) => ({ sessionId, snapshot: snapshots[index] }))
-      .filter(({ snapshot }) => !isForeign(snapshot, userId))
-      .map(({ sessionId, snapshot }) => ({
-        sessionId,
-        name: snapshot?.data?.templateName ?? "Workout",
-      }));
+    return sessionIds.map((sessionId, index) => ({
+      sessionId,
+      snapshot: snapshots[index],
+    }));
   });
+
+/**
+ * This account's workouts with commands the server has not acknowledged, or
+ * every account's for null.
+ */
+export async function listUnsyncedWorkouts(
+  userId: string | null
+): Promise<Array<{ sessionId: string; name: string }>> {
+  return (await listQueued())
+    .filter(({ snapshot }) => !isForeign(snapshot, userId))
+    .map(({ sessionId, snapshot }) => ({
+      sessionId,
+      name: snapshot?.data?.templateName ?? "Workout",
+    }));
 }
+
+/** Workouts with queued commands that no account has claimed yet. */
+export const listUnclaimedWorkouts = async (): Promise<string[]> =>
+  (await listQueued())
+    .filter(({ snapshot }) => !ownerOf(snapshot))
+    .map(({ sessionId }) => sessionId);
 
 /**
  * Apply a command to the stored workout and queue it. Throws, saving nothing,
@@ -262,16 +282,28 @@ export function recordServerFailure(entry: OutboxEntry) {
   );
 }
 
-/** Store a server read, unless local work or a newer read is there already. */
-export function adoptServer(server: SessionWithExercises): Promise<void> {
+/**
+ * Store a server read, unless local work or a newer read is there already.
+ * The server returns a workout only to its owner, so a read also claims a copy
+ * that has none. True if it did.
+ */
+export function adoptServer(server: SessionWithExercises): Promise<boolean> {
   return transact(WORKOUT_STORES, async (tx) => {
     const { snapshot, queue } = await read(tx, server.id);
-    if (queue.length > 0) return;
-    if (snapshot && snapshot.revision > server.revision) return;
+    if (queue.length > 0 || (snapshot && snapshot.revision > server.revision)) {
+      if (ownerOf(snapshot)) return false;
+      const copy = snapshot ?? { ...toSnapshot(server), chained: undefined };
+      await tx.objectStore("snapshots").put({
+        ...copy,
+        data: { ...(copy.data ?? server), userId: server.userId },
+      });
+      return true;
+    }
     await Promise.all([
       tx.objectStore("snapshots").put(toSnapshot(server)),
       tx.objectStore("syncMetadata").delete(server.id),
     ]);
+    return false;
   });
 }
 

@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
-import { drainOutbox } from "@/lib/offline-workouts/sync";
+import { drainAll } from "@/lib/offline-workouts/sync";
 import { api } from "@/lib/trpc";
 
 /**
@@ -29,29 +29,17 @@ export function UnsyncedWorkouts() {
     if (!known) return;
     let cancelled = false;
     const sync = async () => {
-      const queued = await listUnsyncedWorkouts(userId);
-      if (queued.length === 0) {
-        if (!cancelled) setWorkouts([]);
-        return;
-      }
-      const results = await Promise.all(
-        queued.map(({ sessionId }) => drainOutbox(sessionId, send, userId))
+      const saved = await drainAll(
+        send,
+        (sessionId) => utils.client.session.getById.query({ sessionId }),
+        userId
       );
-      if (results.some(({ acknowledged }) => acknowledged > 0)) {
+      if (saved > 0) {
         void utils.session.getCurrent.invalidate();
         void utils.session.getHistory.invalidate();
       }
-      // Signed in, yet refused as if not: work from an older version, which
-      // did not store its account, that belongs to another one.
-      const hidden = new Set(
-        queued
-          .filter((_, i) => userId && results[i].outcome === "signed-out")
-          .map(({ sessionId }) => sessionId)
-      );
       const left = await listUnsyncedWorkouts(userId);
-      if (!cancelled) {
-        setWorkouts(left.filter(({ sessionId }) => !hidden.has(sessionId)));
-      }
+      if (!cancelled) setWorkouts(left);
     };
     // Without local storage there is nothing to send or show.
     const run = () => void sync().catch(() => undefined);

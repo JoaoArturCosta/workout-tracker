@@ -80,7 +80,9 @@ export function useActiveWorkout({
           : false,
     }
   );
-  const server = query.data;
+  // The cache can still hold a read made as another account.
+  const server =
+    userId && query.data?.userId !== userId ? undefined : query.data;
 
   /** Reads may finish out of order; only the latest one counts. */
   const reload = useCallback(async () => {
@@ -132,17 +134,24 @@ export function useActiveWorkout({
     return () => { open.current = false; };
   }, []);
 
-  // Store each server read, then show what is stored.
+  // Store each server read, then show what is stored. Until the account is
+  // known, what is stored could be someone else's.
   useEffect(() => {
-    const stored = server ? adoptServer(server) : Promise.resolve();
-    stored.then(reload).catch((error) => setStorageError(messageOf(error)));
-  }, [reload, server]);
+    if (!accountKnown) return;
+    const show = async () => {
+      const claimed = server ? await adoptServer(server) : false;
+      await reload();
+      if (claimed) void drainRef.current();
+    };
+    show().catch((error) => setStorageError(messageOf(error)));
+  }, [accountKnown, reload, server]);
 
   // Send on open and after signing in; then when a connection is likely back.
   useEffect(() => {
     if (accountKnown) void drain();
   }, [accountKnown, authenticated, drain]);
   useEffect(() => {
+    if (!accountKnown) return;
     const retryNow = () => {
       if (document.visibilityState === "visible") void drain();
     };
@@ -153,7 +162,7 @@ export function useActiveWorkout({
       document.removeEventListener("visibilitychange", retryNow);
       window.clearTimeout(retryTimer.current);
     };
-  }, [drain]);
+  }, [accountKnown, drain]);
 
   const refresh = useCallback(async () => {
     const latest = await utils.client.session.getById.query({ sessionId });
@@ -191,7 +200,10 @@ export function useActiveWorkout({
     const latest = await utils.client.session.getById
       .query({ sessionId })
       .catch(async (error: { data?: { httpStatus?: number } }) => {
-        if (error.data?.httpStatus !== 404) throw error;
+        if (!error.data) {
+          throw new Error("Can't reach the server. Try again when connected.");
+        }
+        if (error.data.httpStatus !== 404) throw error;
         // For another account's workout this only means "not yours". Ask who
         // is signed in now; another tab may have changed it.
         const session = await getSession();

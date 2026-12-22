@@ -212,6 +212,7 @@ describe("a refused command", () => {
       archived: true,
     });
     expect((await readArchive())?.outbox).toHaveLength(1);
+    expect((await readLocalWorkout(SESSION_ID, USER_B)).archived).toBe(false);
   });
 
   it("is not given up when nothing is wrong", async () => {

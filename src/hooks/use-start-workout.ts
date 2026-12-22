@@ -8,7 +8,7 @@ import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
-import { drainOutbox } from "@/lib/offline-workouts/sync";
+import { drainAll } from "@/lib/offline-workouts/sync";
 import { api } from "@/lib/trpc";
 
 type State =
@@ -30,15 +30,17 @@ export function useStartWorkout() {
     try {
       // Starting ends the Active workout on the server. Send what is queued
       // here first, or those sets could never be saved.
-      const queued = await listUnsyncedWorkouts(userId);
-      await Promise.all(
-        queued.map(({ sessionId }) => drainOutbox(sessionId, send, userId))
+      await drainAll(
+        send,
+        (sessionId) => utils.client.session.getById.query({ sessionId }),
+        userId
       );
       const current = await utils.session.getCurrent.fetch(undefined, {
         staleTime: 0,
       });
       if (current) {
-        const unsynced = await listUnsyncedWorkouts(userId);
+        // The server says this one is ours, so whatever is queued for it is too.
+        const unsynced = await listUnsyncedWorkouts(null);
         if (unsynced.some(({ sessionId }) => sessionId === current.id)) {
           toast.error(
             `${current.templateName} has changes that did not sync. Open it before starting another workout.`

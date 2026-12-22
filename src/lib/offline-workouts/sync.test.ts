@@ -9,11 +9,13 @@ import {
   SESSION_ID,
   statuses,
   USER_A,
+  USER_B,
 } from "./fixtures";
 import * as store from "./store";
 import {
   classifyFailure,
   deriveSyncView,
+  drainAll,
   drainOutbox,
   retryDelay,
 } from "./sync";
@@ -133,26 +135,49 @@ describe("drainOutbox", () => {
     expect((await read()).block).toBeNull();
   });
 
+  const unowned = { ...serverWorkout(), userId: undefined as never };
+
   it.each([
-    ["the server sees another account", apiError(401), serverWorkout()],
+    ["the server sees another account", apiError(401), serverWorkout(), USER_A],
     [
       "an unowned workout from an older version is not found",
       apiError(404, "WORKOUT_NOT_FOUND"),
-      { ...serverWorkout(), userId: undefined as never },
+      unowned,
+      null,
     ],
-  ])("waits for the owner when %s", async (_name, error, workout) => {
+  ])("waits for the owner when %s", async (_name, error, workout, userId) => {
     await store.adoptServer(workout);
     await change(1);
     // This tab still believes its own account is signed in.
     const send = vi.fn().mockRejectedValueOnce(error).mockImplementation(accept);
-    await expect(drainOutbox(SESSION_ID, send, USER_A)).resolves.toMatchObject({
+    await expect(drainOutbox(SESSION_ID, send, userId)).resolves.toMatchObject({
       outcome: "signed-out",
     });
     expect(send.mock.calls[0][0].accountId).toBe(workout.userId);
-    expect(await read()).toMatchObject({ block: null, queue: [{}] });
+    expect(await store.readLocalWorkout(SESSION_ID, userId)).toMatchObject({ block: null, queue: [{}] });
 
-    await drainOutbox(SESSION_ID, send, USER_A);
-    expect((await read()).queue).toEqual([]);
+    await drainOutbox(SESSION_ID, send, userId);
+    expect((await store.readLocalWorkout(SESSION_ID, userId)).queue).toEqual([]);
+  });
+
+  it("sends an unowned workout only for the account that can read it", async () => {
+    await store.adoptServer(unowned);
+    await change(1);
+    const send = vi.fn(accept);
+    const notFound = vi.fn().mockRejectedValue(apiError(404, "NOT_FOUND"));
+
+    await expect(drainAll(send, notFound, USER_B)).resolves.toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    expect(await store.listUnsyncedWorkouts(USER_B)).toEqual([]);
+    expect(await store.readLocalWorkout(SESSION_ID, USER_B)).toMatchObject({
+      snapshot: null,
+      queue: [],
+    });
+
+    const load = vi.fn().mockResolvedValue(serverWorkout());
+    await expect(drainAll(send, load, USER_A)).resolves.toBe(1);
+    expect(await read()).toMatchObject({ queue: [], block: null });
+    expect((await read()).snapshot?.data.userId).toBe(USER_A);
   });
 
   it("tells the server how long ago the change was made", async () => {
