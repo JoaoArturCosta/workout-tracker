@@ -23,14 +23,16 @@ type AnyRecord = Record<string, any>;
 
 export function EditTemplateForm({ templateId, onSuccess }: { templateId: string; onSuccess: () => void }) {
   const templateApi = api.template as any;
-  const { data: template } = templateApi.getById.useQuery({ id: templateId });
-  const { register, control, handleSubmit, watch, setValue, reset, formState: { errors, isSubmitting } } = useForm<FormData>({ resolver: zodResolver(FormSchema), defaultValues: { name: "", dayNumber: 1, exercises: [] } });
+  // Not cached after closing, so opening again never starts from old values.
+  const { data: template } = templateApi.getById.useQuery({ id: templateId }, { gcTime: 0 });
+  const { register, control, handleSubmit, watch, setValue, reset, formState: { errors, isDirty, isSubmitting } } = useForm<FormData>({ resolver: zodResolver(FormSchema), defaultValues: { name: "", dayNumber: 1, exercises: [] } });
   const { fields, append, remove, move } = useFieldArray({ control, name: "exercises" });
   const { data: allExercises = [] } = api.exercise.getAll.useQuery({});
   const mutation = templateApi.update.useMutation({ onSuccess: () => { toast.success("Template updated"); onSuccess(); }, onError: (error: Error) => toast.error(error.message) });
 
   useEffect(() => {
-    if (!template) return;
+    // A background refetch must not wipe what is being typed.
+    if (!template || isDirty) return;
     const data = template as AnyRecord;
     const rows = (data.template_exercises ?? data.templateExercises ?? []).map((row: AnyRecord, index: number) => ({
       exerciseId: row.exerciseId ?? row.exercise_id,
@@ -44,7 +46,7 @@ export function EditTemplateForm({ templateId, onSuccess }: { templateId: string
       restTimeSeconds: row.restTimeSeconds ?? row.rest_time_seconds ?? 120,
     }));
     reset({ name: data.name ?? "", dayNumber: Number(data.dayNumber ?? data.day_number ?? 1), exercises: rows });
-  }, [template, reset]);
+  }, [template, isDirty, reset]);
 
   const addExercise = (exercise: { id: string }) => append({ exerciseId: exercise.id, orderIndex: fields.length, sets: 3, mode: "Reps", repsMin: 8, repsMax: 12, targetSeconds: null, rpeTarget: null, restTimeSeconds: 120 });
 

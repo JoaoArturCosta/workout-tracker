@@ -105,10 +105,10 @@ export function ExerciseSelectionDialog({
   onExerciseSelect,
   title = "Add Exercise",
 }: ExerciseSelectionDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"closed" | "search" | "create">("closed");
+  const isCreating = view === "create";
   const [searchTerm, setSearchTerm] = useState("");
   const [muscleGroupFilter, setMuscleGroupFilter] = useState<string>("all");
-  const [isCreating, setIsCreating] = useState(false);
   const [selectedMuscleGroup, setSelectedMuscleGroup] = useState<string>("");
 
   // Edit mode state
@@ -171,16 +171,7 @@ export function ExerciseSelectionDialog({
       // Show success message
       toast.success("Exercise created and added successfully!");
 
-      // Give a moment for the exercise to be added, then close and reset
-      setTimeout(() => {
-        setOpen(false);
-
-        // Reset form and state
-        resetForm();
-        setSelectedMuscleGroup("");
-        setIsCreating(false);
-        setSearchTerm("");
-      }, 100);
+      close();
 
       // Invalidate queries to refresh exercise list
       utils.exercise.getAll.invalidate();
@@ -310,12 +301,12 @@ export function ExerciseSelectionDialog({
   };
 
   const handleCreateExercise = () => {
-    setIsCreating(true);
+    setView("create");
     setValue("name", searchTerm);
   };
 
   const handleBackToSearch = () => {
-    setIsCreating(false);
+    setView("search");
     resetForm();
     setSelectedMuscleGroup("");
   };
@@ -356,22 +347,25 @@ export function ExerciseSelectionDialog({
     setEditForm({ name: "", muscleGroup: "", equipment: "" });
   };
 
-  const handleDialogOpenChange = (newOpen: boolean) => {
-    setOpen(newOpen);
-    if (!newOpen) {
-      // Reset state when dialog closes
-      setSearchTerm("");
-      setMuscleGroupFilter("all");
-      setIsCreating(false);
-      resetForm();
-      setSelectedMuscleGroup("");
-      setEditingExerciseId(null);
-      setEditForm({ name: "", muscleGroup: "", equipment: "" });
-    }
+  const close = () => {
+    setView("closed");
+    setSearchTerm("");
+    setMuscleGroupFilter("all");
+    resetForm();
+    setSelectedMuscleGroup("");
+    handleCancelEdit();
+  };
+
+  const select = (exercise: Exercise) => {
+    onExerciseSelect(exercise);
+    close();
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
+    <Dialog
+      open={view !== "closed"}
+      onOpenChange={(open) => (open ? setView("search") : close())}
+    >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="w-[95vw] max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
         <DialogHeader>
@@ -435,10 +429,8 @@ export function ExerciseSelectionDialog({
                       {potentialDuplicates.map((exercise) => (
                         <button
                           key={exercise.id}
-                          onClick={() => {
-                            onExerciseSelect(exercise);
-                            setOpen(false);
-                          }}
+                          type="button"
+                          onClick={() => select(exercise)}
                           className="text-sm text-amber-700 hover:text-amber-900 block"
                         >
                           • {exercise.name}
@@ -580,10 +572,7 @@ export function ExerciseSelectionDialog({
                             // View mode
                             <div
                               className="flex justify-between items-center"
-                              onClick={() => {
-                                onExerciseSelect(exercise);
-                                setOpen(false);
-                              }}
+                              onClick={() => select(exercise)}
                             >
                               <div className="flex-1 min-w-0">
                                 <h4 className="font-medium truncate">
@@ -654,7 +643,12 @@ export function ExerciseSelectionDialog({
           ) : (
             /* Create Exercise Form */
             <form
-              onSubmit={handleSubmit(onSubmit)}
+              onSubmit={(event) => {
+                // React also passes this event to the template form around
+                // the dialog, which would save the template.
+                event.stopPropagation();
+                void handleSubmit(onSubmit)(event);
+              }}
               className="space-y-4 flex-1 overflow-y-auto"
             >
               <div className="space-y-2">
