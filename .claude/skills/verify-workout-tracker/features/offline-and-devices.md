@@ -100,13 +100,13 @@ Preconditions:
   $V expect "select status || ' ' || controller_epoch from workout_sessions order by start_time desc limit 1" "Partial 2" | tee "$EVIDENCE/dev-after-takeover-db.txt"
   ```
 
-- **Hand off.** Start a new workout on the first device and open it on the second. The first device types the second one's ID and chooses `Hand off`. The first becomes read-only. The second can edit within about 15 s, without a reload.
+- **Hand off.** Start a new workout on the first device and open it on the second. The first device types the second one's ID and chooses `Hand off`. The first becomes read-only. The second can edit within a few seconds, without a reload.
 
   ```bash
   ab open $BASE/sessions; ab wait --text "Verify Push Day"; ab click "$START"
   ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'
   b open "$(ab get url)"; b wait '[data-testid=workout-actions]'; b wait 2000
-  B_ID=$($V sql "select id from workout_devices where id <> (select controller_device_id from workout_sessions where status = 'Active')" | tr -d '[:space:]')
+  B_ID=$($V sql "select device_id from workout_devices where id <> (select controller_device_id from workout_sessions where status = 'Active')" | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}')
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
   ab wait '[data-testid=controller-controls]'; ab find label "Next device UUID" fill "$B_ID"
   ab find role button click --name "Hand off"; ab wait --text "Controller handed off"; ab press Escape
@@ -125,7 +125,9 @@ Preconditions:
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
   ab wait '[data-testid=controller-controls] button:not([disabled])'
   ab find role button click --name "Replace lost device"; ab dialog accept
-  ab wait --text "This device now controls the workout"; ab press Escape; ab wait '[role=checkbox]:not([disabled])'
+  ab wait --text "This device now controls the workout"; ab press Escape
+  ab screenshot "$EVIDENCE/dev-ended-takeover.png"; ab wait --fn "!document.querySelector('[role=dialog]')"
+  ab wait '[role=checkbox]:not([disabled])'
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Complete"; ab dialog accept
   ab wait --text "Back to history"
   b set offline off; b wait '[data-testid=sync-conflict-dialog]'; b screenshot "$EVIDENCE/dev-ended-conflict.png"
