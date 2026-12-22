@@ -1,28 +1,19 @@
-import {
-  WorkoutTransitionError,
-  applyWorkoutTransition,
-  type SetStatus,
-  type WorkoutState,
-  type WorkoutStatus,
-} from "./state-machine";
 import type {
   CommandEnvelope,
   SetResult,
   WorkoutCommand,
-  WorkoutMode,
+  WorkoutStatus,
 } from "@/lib/workouts/contracts";
+import {
+  WorkoutTransitionError,
+  applyWorkoutCommand,
+  isEnded,
+  type WorkoutStateSet,
+} from "@/lib/workouts/state-machine";
 
 export type CommandSetResult = SetResult;
 
-export type CommandSet = {
-  id: string;
-  /** Exercise occurrence id: sets of one exercise share a group. */
-  exerciseOccurrenceId: string;
-  mode: WorkoutMode;
-  status: SetStatus;
-  completedAt: Date | null;
-  result: CommandSetResult | null;
-};
+export type CommandSet = WorkoutStateSet;
 
 export type CommandWorkout = {
   id: string;
@@ -122,149 +113,13 @@ export class WorkoutCommandError extends Error {
   }
 }
 
-const toState = (workout: CommandWorkout): WorkoutState => ({
-  status: workout.status,
-  sets: workout.sets.map(({ id, exerciseOccurrenceId, status, completedAt }) => ({
-    id,
-    exerciseOccurrenceId,
-    status,
-    completedAt,
-  })),
-});
-
-const applyState = (
-  workout: CommandWorkout,
-  state: WorkoutState
-): CommandWorkout => ({
-  ...workout,
-  status: state.status,
-  sets: state.sets.map((set) => {
-    const prior = workout.sets.find((candidate) => candidate.id === set.id);
-    if (!prior) {
-      throw new WorkoutCommandError(
-        "INVALID_TRANSITION",
-        "Transition returned an unknown set"
-      );
-    }
-    return {
-      ...prior,
-      status: set.status,
-      completedAt: set.completedAt,
-      result: set.status === "Completed" ? prior.result : null,
-    };
-  }),
-});
-
-const replaceResult = (
-  workout: CommandWorkout,
-  setId: string,
-  result: CommandSetResult
-): CommandWorkout => {
-  const set = workout.sets.find((candidate) => candidate.id === setId);
-  if (!set || set.mode !== result.mode) {
-    throw new WorkoutCommandError(
-      "INVALID_TRANSITION",
-      "Set result mode does not match the frozen workout plan",
-      "RESULT_MODE_MISMATCH"
-    );
-  }
-  return {
-    ...workout,
-    sets: workout.sets.map((candidate) =>
-      candidate.id === setId ? { ...candidate, result } : candidate
-    ),
-  };
-};
-
 const applyCommand = (
   workout: CommandWorkout,
   command: WorkoutCommand,
   now: Date
 ): CommandWorkout => {
   try {
-    switch (command.type) {
-      case "SaveSet": {
-        const transitioned = applyState(
-          workout,
-          applyWorkoutTransition(toState(workout), {
-            type: "SaveSet",
-            setId: command.sessionSetId,
-            completedAt: now,
-          })
-        );
-        return replaceResult(
-          transitioned,
-          command.sessionSetId,
-          command.result
-        );
-      }
-      case "CompleteSet":
-      case "Finish": {
-        const transitioned = applyState(
-          workout,
-          applyWorkoutTransition(toState(workout), {
-            type:
-              command.type === "CompleteSet" ? "CompleteCurrent" : "Finish",
-            setId: command.sessionSetId,
-            completedAt: now,
-          })
-        );
-        return replaceResult(
-          transitioned,
-          command.sessionSetId,
-          command.result
-        );
-      }
-      case "SkipSet":
-      case "RestoreSet":
-      case "Undo":
-        return applyState(
-          workout,
-          applyWorkoutTransition(toState(workout), {
-            type:
-              command.type === "SkipSet"
-                ? "SkipCurrent"
-                : command.type === "RestoreSet"
-                  ? "Restore"
-                  : "UndoCompletion",
-            setId: command.sessionSetId,
-          })
-        );
-      case "End":
-      case "Discard":
-        return applyState(
-          workout,
-          applyWorkoutTransition(toState(workout), {
-            type: command.type === "End" ? "EndEarly" : "Discard",
-          })
-        );
-      case "EditCompletedSet": {
-        if (workout.status !== "Active") {
-          throw new WorkoutTransitionError(
-            "WORKOUT_ENDED",
-            "Ended workouts cannot change"
-          );
-        }
-        const set = workout.sets.find(
-          (candidate) => candidate.id === command.sessionSetId
-        );
-        if (!set || set.status !== "Completed") {
-          throw new WorkoutTransitionError(
-            "SET_NOT_COMPLETED",
-            "Only a completed set can be edited"
-          );
-        }
-        return replaceResult(workout, command.sessionSetId, command.result);
-      }
-      case "SkipRest":
-        if (workout.status !== "Active") {
-          throw new WorkoutTransitionError(
-            "WORKOUT_ENDED",
-            "Ended workouts cannot change"
-          );
-        }
-        return workout;
-    }
+    return applyWorkoutCommand(workout, command, now);
   } catch (error) {
     if (error instanceof WorkoutTransitionError) {
       throw new WorkoutCommandError(
@@ -343,7 +198,7 @@ export const executeWorkoutCommand = async ({
     }
 
     const transitioned = applyCommand(before, envelope.command, now);
-    const ended = before.status === "Active" && transitioned.status !== "Active";
+    const ended = !isEnded(before.status) && isEnded(transitioned.status);
     const after = {
       ...transitioned,
       revision: before.revision + 1,

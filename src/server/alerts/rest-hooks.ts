@@ -3,11 +3,12 @@ import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import { restPeriods } from "@/lib/db/schema";
+import { findCurrentSet } from "@/lib/workouts/current-set";
+import { isEnded, restAfterCommand } from "@/lib/workouts/state-machine";
 import type {
   WorkoutCommandHooks,
   WorkoutCommandTransaction,
 } from "@/server/workouts/command-service";
-import { getCurrentSet } from "@/server/workouts/state-machine";
 import type {
   ControllerHooks,
 } from "@/server/workouts/controller-service";
@@ -48,15 +49,18 @@ export function createRestAlertCommandHooks(
 ): WorkoutCommandHooks {
   const hooks: WorkoutCommandHooks = {
     async afterTransition(tx, context) {
-      if (context.command.type === "EditCompletedSet") {
-        return undefined;
-      }
+      const rule = restAfterCommand(context.command);
+      if (rule === "keep") return undefined;
 
       await tx.cancelScheduledRest(context.after.id, context.now);
-      if (context.command.type !== "CompleteSet" && context.command.type !== "SaveSet") {
+      if (
+        rule === "cancel" ||
+        isEnded(context.after.status) ||
+        !("sessionSetId" in context.command)
+      ) {
         return undefined;
       }
-      const currentSet = getCurrentSet({ status: context.after.status, sets: context.after.sets });
+      const currentSet = findCurrentSet(context.after.sets);
       if (!currentSet) {
         return undefined;
       }

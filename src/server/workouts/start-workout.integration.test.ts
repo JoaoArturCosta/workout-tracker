@@ -179,7 +179,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         .select({ status: sessionSets.status })
         .from(sessionSets)
         .where(eq(sessionSets.id, ids.pendingSet));
-      expect(pendingSet.status).toBe("Pending");
+      expect(pendingSet.status).toBe("Skipped");
 
       const [rest] = await db
         .select({ status: restPeriods.status, cancelledAt: restPeriods.cancelledAt })

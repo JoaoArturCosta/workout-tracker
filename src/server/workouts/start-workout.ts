@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
@@ -164,6 +164,23 @@ export const startWorkout = async ({
           .update(workoutSessions)
           .set(ending)
           .where(eq(workoutSessions.id, activeWorkout.id));
+
+        // Like every other way to end a workout, leave no set Pending.
+        await tx
+          .update(sessionSets)
+          .set({ status: "Skipped" })
+          .where(
+            and(
+              eq(sessionSets.status, "Pending"),
+              inArray(
+                sessionSets.sessionExerciseId,
+                tx
+                  .select({ id: sessionExercises.id })
+                  .from(sessionExercises)
+                  .where(eq(sessionExercises.sessionId, activeWorkout.id))
+              )
+            )
+          );
 
         await tx
           .update(restPeriods)

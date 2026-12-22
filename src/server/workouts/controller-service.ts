@@ -1,4 +1,4 @@
-import type { WorkoutStatus } from "./state-machine";
+import type { WorkoutStatus } from "@/lib/workouts/contracts";
 
 export type ControllerWorkout = {
   id: string;
