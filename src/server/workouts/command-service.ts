@@ -382,7 +382,14 @@ export const executeWorkoutCommand = async ({
     hooks.afterCommit &&
     transactionResult.receipt.postCommitEffect !== undefined
   ) {
-    await hooks.afterCommit(transactionResult.receipt.postCommitEffect);
+    try {
+      await hooks.afterCommit(transactionResult.receipt.postCommitEffect);
+    } catch (error) {
+      // The first failure makes the client retry. After that the command is
+      // saved, so an alert outage must not hold up the rest of the workout.
+      if (!transactionResult.replayed) throw error;
+      console.error("Post-commit work failed again on replay", error);
+    }
   }
 
   return {

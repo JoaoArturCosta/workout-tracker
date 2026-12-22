@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   WorkoutCommandError,
@@ -423,5 +423,30 @@ describe("executeWorkoutCommand", () => {
       "commit",
       "after-commit",
     ]);
+  });
+
+  it("returns the saved result when post-commit work also fails on replay", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const request = {
+      store: new MemoryStore(workout()),
+      userId: "user-1",
+      envelope,
+      hooks: {
+        afterTransition: async () => ({ restId: "rest-1" }),
+        afterCommit: async () => {
+          throw new Error("QStash is down");
+        },
+      },
+    };
+
+    await expect(executeWorkoutCommand(request)).rejects.toThrow(
+      "QStash is down"
+    );
+    const replay = await executeWorkoutCommand(request);
+
+    expect(replay.replayed).toBe(true);
+    expect(replay.result.revision).toBe(1);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 });

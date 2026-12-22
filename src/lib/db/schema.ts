@@ -307,8 +307,11 @@ export const sessionSets = pgTable(
     mode: workoutModeEnum("mode").notNull().default("Reps"),
     weight: decimal("weight", { precision: 5, scale: 2 }).notNull(),
     reps: integer("reps").notNull(),
-    externalLoadKg: decimal("external_load_kg", { precision: 7, scale: 3 })
-      .$type<number>()
+    externalLoadKg: decimal("external_load_kg", {
+      precision: 7,
+      scale: 3,
+      mode: "number",
+    })
       .notNull()
       .default(0),
     actualReps: integer("actual_reps"),

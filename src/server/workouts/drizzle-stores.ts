@@ -31,6 +31,11 @@ const hydrateResult = (result: CommandResult): CommandResult => ({
   sets: result.sets.map((set) => ({
     ...set,
     completedAt: set.completedAt ? new Date(set.completedAt) : null,
+    // Receipts stored before loads were read as numbers hold decimal strings.
+    result: set.result && {
+      ...set.result,
+      externalLoadKg: Number(set.result.externalLoadKg),
+    },
   })),
 });
 

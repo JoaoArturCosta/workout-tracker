@@ -3,10 +3,10 @@ import {
   desc,
   eq,
   gte,
+  isNotNull,
   isNull,
   lt,
   lte,
-  sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -102,22 +102,7 @@ export function createRestDispatchRepository(
               eq(currentExercise.sessionId, workoutSessions.id),
               eq(pushSubscriptions.installed, true),
               isNull(pushSubscriptions.revokedAt),
-              sql`${pushSubscriptions.readinessPassedAt} IS NOT NULL`,
-              sql`NOT EXISTS (
-                SELECT 1
-                FROM ${sessionSets} AS earlier_set
-                INNER JOIN ${sessionExercises} AS earlier_exercise
-                  ON earlier_exercise.id = earlier_set.session_exercise_id
-                WHERE earlier_exercise.session_id = ${workoutSessions.id}
-                  AND earlier_set.status = 'Pending'
-                  AND (
-                    earlier_exercise.order_index < ${currentExercise.orderIndex}
-                    OR (
-                      earlier_exercise.order_index = ${currentExercise.orderIndex}
-                      AND earlier_set.set_number < ${currentSet.setNumber}
-                    )
-                  )
-              )`
+              isNotNull(pushSubscriptions.readinessPassedAt)
             )
           )
           .orderBy(desc(pushSubscriptions.updatedAt))
