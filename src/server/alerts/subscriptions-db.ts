@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
@@ -10,6 +10,7 @@ import type {
   ReplaceSubscriptionInput,
   SubscriptionRepository,
 } from "./subscriptions";
+import { isActive, isRowReady, revocation } from "./subscription-state";
 
 export function createSubscriptionRepository(
   db: Database
@@ -52,11 +53,11 @@ export function createSubscriptionRepository(
           );
         await tx
           .update(pushSubscriptions)
-          .set({ revokedAt: now, readinessPassedAt: null, updatedAt: now })
+          .set(revocation(now))
           .where(
             and(
               eq(pushSubscriptions.deviceId, device.id),
-              isNull(pushSubscriptions.revokedAt),
+              isActive(),
               ...(sameEndpoint
                 ? [ne(pushSubscriptions.id, sameEndpoint.id)]
                 : [])
@@ -91,7 +92,7 @@ export function createSubscriptionRepository(
             });
           return {
             id: saved.id,
-            ready: saved.installed && saved.readinessPassedAt !== null,
+            ready: isRowReady(saved),
           };
         }
 
@@ -113,14 +114,14 @@ export function createSubscriptionRepository(
     async revokeOwned(userId, subscriptionId, now) {
       const revoked = await db
         .update(pushSubscriptions)
-        .set({ revokedAt: now, readinessPassedAt: null, updatedAt: now })
+        .set(revocation(now))
         .from(workoutDevices)
         .where(
           and(
             eq(pushSubscriptions.id, subscriptionId),
             eq(pushSubscriptions.deviceId, workoutDevices.id),
             eq(workoutDevices.userId, userId),
-            isNull(pushSubscriptions.revokedAt)
+            isActive()
           )
         )
         .returning({ id: pushSubscriptions.id });
@@ -130,11 +131,11 @@ export function createSubscriptionRepository(
     async revoke(subscriptionId, now) {
       const revoked = await db
         .update(pushSubscriptions)
-        .set({ revokedAt: now, readinessPassedAt: null, updatedAt: now })
+        .set(revocation(now))
         .where(
           and(
             eq(pushSubscriptions.id, subscriptionId),
-            isNull(pushSubscriptions.revokedAt)
+            isActive()
           )
         )
         .returning({ id: pushSubscriptions.id });
@@ -157,7 +158,7 @@ export function createSubscriptionRepository(
           and(
             eq(workoutDevices.userId, input.userId),
             eq(workoutDevices.deviceId, input.deviceId),
-            isNull(pushSubscriptions.revokedAt)
+            isActive()
           )
         )
         .orderBy(desc(pushSubscriptions.updatedAt))
@@ -167,8 +168,7 @@ export function createSubscriptionRepository(
         subscriptionId: subscription?.id ?? null,
         installed: subscription?.installed ?? false,
         backgroundAlertReady:
-          subscription?.installed === true &&
-          subscription.readinessPassedAt !== null,
+          subscription !== undefined && isRowReady(subscription),
       };
     },
   };

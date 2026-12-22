@@ -1,4 +1,4 @@
-import { and, count, eq, gte, isNull } from "drizzle-orm";
+import { and, count, eq, gte } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
@@ -11,6 +11,7 @@ import type {
   ReadinessAttempt,
   ReadinessRepository,
 } from "./readiness-service";
+import { isActive } from "./subscription-state";
 
 export function createReadinessRepository(
   db: Database
@@ -45,7 +46,7 @@ export function createReadinessRepository(
             eq(pushSubscriptions.id, attempt.subscriptionId),
             eq(pushSubscriptions.deviceId, attempt.deviceId),
             eq(workoutDevices.userId, attempt.userId),
-            isNull(pushSubscriptions.revokedAt)
+            isActive()
           )
         )
         .limit(1);
@@ -91,7 +92,8 @@ export function createReadinessRepository(
           })
           .from(readinessAttempts)
           .where(eq(readinessAttempts.id, input.attemptId))
-          .limit(1);
+          .limit(1)
+          .for("update");
         if (
           !attempt ||
           attempt.nonce !== input.nonce ||
@@ -119,36 +121,32 @@ export function createReadinessRepository(
           return false;
         }
 
-        const passed = await tx
+        // The test passes only together with the subscription it was for.
+        const ready = attempt.subscriptionId
+          ? await tx
+              .update(pushSubscriptions)
+              .set({
+                readinessPassedAt: input.occurredAt,
+                updatedAt: input.occurredAt,
+              })
+              .where(
+                and(
+                  eq(pushSubscriptions.id, attempt.subscriptionId),
+                  eq(pushSubscriptions.installed, true),
+                  isActive()
+                )
+              )
+              .returning({ id: pushSubscriptions.id })
+          : [];
+        const passed = ready.length === 1;
+        await tx
           .update(readinessAttempts)
-          .set({ status: "Passed", acknowledgedAt: input.occurredAt })
-          .where(
-            and(
-              eq(readinessAttempts.id, attempt.id),
-              eq(readinessAttempts.status, "Pending")
-            )
-          )
-          .returning({ id: readinessAttempts.id });
-        if (passed.length !== 1 || !attempt.subscriptionId) {
-          return false;
-        }
-
-        const readySubscriptions = await tx
-          .update(pushSubscriptions)
           .set({
-            readinessPassedAt: input.occurredAt,
-            updatedAt: input.occurredAt,
+            status: passed ? "Passed" : "Failed",
+            acknowledgedAt: input.occurredAt,
           })
-          .where(
-            and(
-              eq(pushSubscriptions.id, attempt.subscriptionId),
-              eq(pushSubscriptions.installed, true),
-              isNull(pushSubscriptions.revokedAt)
-            )
-          )
-          .returning({ id: pushSubscriptions.id });
-
-        return readySubscriptions.length === 1;
+          .where(eq(readinessAttempts.id, attempt.id));
+        return passed;
       });
     },
 
@@ -212,9 +210,9 @@ export function createReadinessRepository(
               eq(readinessAttempts.status, "Pending")
             )
           );
-        return "Failed";
+        return "Expired";
       }
-      return attempt.status === "Expired" ? "Failed" : attempt.status;
+      return attempt.status;
     },
   };
 }

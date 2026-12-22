@@ -1,15 +1,12 @@
 import type { RouterOutputs } from "@/lib/trpc";
 export type {
   CommandEnvelope,
-  ControllerState,
   DurationSetResult,
   ExerciseMode,
   RepSetResult,
   RestStatus,
   SetResult,
   SetStatus,
-  SyncError,
-  SyncErrorCode,
   TemplateOccurrence,
   WorkoutCommand,
   WorkoutMode,

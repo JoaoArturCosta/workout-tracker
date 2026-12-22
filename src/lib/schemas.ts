@@ -1,15 +1,12 @@
 import { z } from "zod";
 import {
   CommandEnvelopeSchema,
-  ControllerStateEnum,
   DurationSetResultSchema,
   ExerciseModeEnum,
   RepSetResultSchema,
   RestStatusEnum,
   SetResultSchema,
   SetStatusEnum,
-  SyncErrorCodeEnum,
-  SyncErrorSchema,
   TemplateOccurrenceSchema,
   WorkoutCommandEnvelopeSchema,
   WorkoutModeEnum,
@@ -19,15 +16,12 @@ import {
 
 export {
   CommandEnvelopeSchema,
-  ControllerStateEnum,
   DurationSetResultSchema,
   ExerciseModeEnum,
   RepSetResultSchema,
   RestStatusEnum,
   SetResultSchema,
   SetStatusEnum,
-  SyncErrorCodeEnum,
-  SyncErrorSchema,
   TemplateOccurrenceSchema,
   WorkoutCommandEnvelopeSchema,
   WorkoutModeEnum,
@@ -304,4 +298,3 @@ export type SetStatus = z.infer<typeof SetStatusEnum>;
 export type WorkoutMode = z.infer<typeof WorkoutModeEnum>;
 export type SetResult = z.infer<typeof SetResultSchema>;
 export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>;
-export type SyncError = z.infer<typeof SyncErrorSchema>;

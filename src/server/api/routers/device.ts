@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -15,6 +15,7 @@ import {
 import { createReadinessRepository } from "@/server/alerts/readiness-db";
 import { createReadinessService } from "@/server/alerts/readiness-service";
 import { createAlertRuntime } from "@/server/alerts/runtime";
+import { isActive } from "@/server/alerts/subscription-state";
 import { createSubscriptionRepository } from "@/server/alerts/subscriptions-db";
 import { createSubscriptionService } from "@/server/alerts/subscriptions";
 import { restAlertControllerHooks } from "@/server/alerts/rest-hooks";
@@ -273,7 +274,7 @@ export const deviceRouter = createTRPCRouter({
             eq(workoutDevices.userId, ctx.session.user.id),
             eq(workoutDevices.deviceId, input.deviceId),
             eq(pushSubscriptions.id, input.subscriptionId),
-            isNull(pushSubscriptions.revokedAt)
+            isActive()
           )
         )
         .limit(1);

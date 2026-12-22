@@ -138,12 +138,12 @@ export function WorkoutAlertSetup({
               await status.refetch();
               return "Ready";
             }
-            if (result.status === "Failed") {
-              return "Failed";
+            if (result.status === "Failed" || result.status === "Expired") {
+              return result.status;
             }
             await wait(500);
           }
-          return "Failed";
+          return "Expired";
         }}
         onSkip={() => undefined}
       />

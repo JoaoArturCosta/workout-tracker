@@ -24,7 +24,7 @@ interface AlertSetupCardProps {
     installed: boolean;
     workerVersion: string;
   }): Promise<{ subscriptionId: string }>;
-  onRunReadiness(subscriptionId: string): Promise<"Ready" | "Failed">;
+  onRunReadiness(subscriptionId: string): Promise<"Ready" | "Failed" | "Expired">;
   onSkip(): void;
 }
 
@@ -66,7 +66,11 @@ export function AlertSetupCard({
       });
       const result = await onRunReadiness(saved.subscriptionId);
       if (result !== "Ready") {
-        throw new Error("The test alert was not shown within 15 seconds.");
+        throw new Error(
+          result === "Expired"
+            ? "The test alert was not shown within 15 seconds."
+            : "The test alert could not be sent."
+        );
       }
       setLocalState("Ready");
     } catch (setupError) {

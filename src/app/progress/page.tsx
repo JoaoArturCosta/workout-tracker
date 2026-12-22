@@ -31,7 +31,7 @@ export default function ProgressPage() {
   const oneRmQuery = progressApi.getOneRM.useQuery({ exerciseId }, { enabled: !!exerciseId });
   const durationQuery = progressApi.getDurationSummary?.useQuery?.({ timeframe });
   const logWeight = progressApi.logBodyWeight.useMutation({ onSuccess: () => { setBodyWeight(""); toast.success("Body weight logged"); }, onError: (error: Error) => toast.error(error.message) });
-  const history = ((historyQuery.data ?? []) as AnyRecord[]).filter((item) => (item.status ?? (item.completed ? "Completed" : "Partial")) !== "Discarded");
+  const history = ((historyQuery.data ?? []) as AnyRecord[]).filter((item) => item.status !== "Discarded");
   const records = (recordsQuery.data ?? []) as AnyRecord[];
   const volume = (volumeQuery.data ?? []) as AnyRecord[];
   const duration = (durationQuery?.data ?? {}) as AnyRecord;

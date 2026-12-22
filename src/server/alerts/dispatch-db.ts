@@ -3,8 +3,6 @@ import {
   desc,
   eq,
   gte,
-  isNotNull,
-  isNull,
   lt,
   lte,
 } from "drizzle-orm";
@@ -23,6 +21,7 @@ import type {
   CurrentRestAlert,
   RestDispatchRepository,
 } from "./dispatch-service";
+import { isActive, isReady, revocation } from "./subscription-state";
 import { getPushProviderDetail } from "./web-push";
 
 const currentSet = alias(sessionSets, "rest_current_set");
@@ -100,9 +99,7 @@ export function createRestDispatchRepository(
               ),
               eq(currentSet.status, "Pending"),
               eq(currentExercise.sessionId, workoutSessions.id),
-              eq(pushSubscriptions.installed, true),
-              isNull(pushSubscriptions.revokedAt),
-              isNotNull(pushSubscriptions.readinessPassedAt)
+              isReady()
             )
           )
           .orderBy(desc(pushSubscriptions.updatedAt))
@@ -157,8 +154,8 @@ export function createRestDispatchRepository(
     async pruneSubscription(subscriptionId, now) {
       await db
         .update(pushSubscriptions)
-        .set({ revokedAt: now, readinessPassedAt: null, updatedAt: now })
-        .where(eq(pushSubscriptions.id, subscriptionId));
+        .set(revocation(now))
+        .where(and(eq(pushSubscriptions.id, subscriptionId), isActive()));
     },
   };
 }

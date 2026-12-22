@@ -1,12 +1,10 @@
+import type { readinessStatusEnum } from "@/lib/db/schema";
 import type { ReadinessPushPayload } from "./contracts";
 
 const READINESS_WINDOW_MS = 15_000;
 
 export type ReadinessAttemptStatus =
-  | "Pending"
-  | "Dispatched"
-  | "Passed"
-  | "Failed";
+  (typeof readinessStatusEnum.enumValues)[number];
 
 export interface ReadinessAttempt {
   id: string;
@@ -104,7 +102,7 @@ export function createReadinessService(dependencies: ReadinessDependencies) {
         return { ...attempt, status: "Failed" };
       }
 
-      return { ...attempt, expiresAt, status: "Dispatched" };
+      return { ...attempt, expiresAt };
     },
 
     acknowledge(input: {
