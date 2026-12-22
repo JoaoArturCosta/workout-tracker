@@ -133,13 +133,26 @@ describe("drainOutbox", () => {
     expect((await read()).block).toBeNull();
   });
 
-  it("waits for the owner when the account is not known to own it", async () => {
+  it.each([
+    ["the server sees another account", apiError(401), serverWorkout()],
+    [
+      "an unowned workout from an older version is not found",
+      apiError(404, "WORKOUT_NOT_FOUND"),
+      { ...serverWorkout(), userId: undefined as never },
+    ],
+  ])("waits for the owner when %s", async (_name, error, workout) => {
+    await store.adoptServer(workout);
     await change(1);
-    const send = vi.fn().mockRejectedValue(apiError(404, "WORKOUT_NOT_FOUND"));
-    await expect(drainOutbox(SESSION_ID, send, null)).resolves.toMatchObject({
+    // This tab still believes its own account is signed in.
+    const send = vi.fn().mockRejectedValueOnce(error).mockImplementation(accept);
+    await expect(drainOutbox(SESSION_ID, send, USER_A)).resolves.toMatchObject({
       outcome: "signed-out",
     });
+    expect(send.mock.calls[0][0].accountId).toBe(workout.userId);
     expect(await read()).toMatchObject({ block: null, queue: [{}] });
+
+    await drainOutbox(SESSION_ID, send, USER_A);
+    expect((await read()).queue).toEqual([]);
   });
 
   it("tells the server how long ago the change was made", async () => {

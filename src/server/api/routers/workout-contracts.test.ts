@@ -56,6 +56,24 @@ describe("workout router contracts", () => {
     );
   });
 
+  it("refuses a command queued by another account", async () => {
+    const caller = sessionRouter.createCaller(createTestContext({ db }));
+
+    await expect(
+      caller.command({
+        operationId: "11111111-1111-4111-8111-111111111111",
+        sessionId: "22222222-2222-4222-8222-222222222222",
+        deviceId: "33333333-3333-4333-8333-333333333333",
+        controllerEpoch: 1,
+        expectedRevision: 0,
+        accountId: "another-account",
+        command: { type: "End" },
+      })
+    ).rejects.toEqual(
+      expect.objectContaining<Partial<TRPCError>>({ code: "UNAUTHORIZED" })
+    );
+  });
+
   it("requires explicit lost-device data-loss confirmation", async () => {
     const caller = deviceRouter.createCaller(createTestContext({ db }));
 

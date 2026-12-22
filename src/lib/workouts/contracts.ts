@@ -130,6 +130,11 @@ export const CommandEnvelopeSchema = z
      * right even when that clock is wrong, unlike a time.
      */
     ageMs: WholeNumber.nonnegative().optional(),
+    /**
+     * The account the workout belongs to. The browser may have signed in to
+     * another one since this was queued.
+     */
+    accountId: z.string().optional(),
   })
   .strict();
 

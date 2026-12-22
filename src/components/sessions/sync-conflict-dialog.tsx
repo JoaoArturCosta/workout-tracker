@@ -46,7 +46,7 @@ export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: Syn
 
   return (
     <Card className="border-destructive" data-testid="sync-conflict-dialog">
-      <CardHeader><CardTitle>Sync conflict</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{block ? "Sync conflict" : "Sync problem"}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">{explain(block)} Review or export the local copy before using the server version.</p>
         <div className="flex flex-wrap gap-2">

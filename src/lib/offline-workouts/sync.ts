@@ -5,8 +5,6 @@ import {
   beginAttempt,
   block,
   isFailing,
-  isOwnedBy,
-  readLocalWorkout,
   recordServerFailure,
 } from "./store";
 
@@ -125,11 +123,11 @@ async function sendAll(
     } catch (error) {
       const failure = classifyFailure(error);
       if (failure.type === "blocked") {
-        // The server hides other accounts' workouts. Unless this one is known
-        // to be ours, wait for its owner to sign in.
+        // The server checks a command's account first, so "not found" is final
+        // for one that names it. Older versions did not: that workout may be
+        // another account's, so wait for its owner to sign in.
         const hidden = failure.block.code === "WORKOUT_NOT_FOUND";
-        const local = hidden && (await readLocalWorkout(sessionId, null));
-        if (local && !isOwnedBy(local, userId)) {
+        if (hidden && !entry.envelope.accountId) {
           return { outcome: "signed-out", acknowledged };
         }
         await block(entry, failure.block);

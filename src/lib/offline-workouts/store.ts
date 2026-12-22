@@ -102,12 +102,6 @@ const isForeign = (
   return !!owner && !!userId && owner !== userId;
 };
 
-/** Whether the server must know this workout for the signed-in account. */
-export const isOwnedBy = (
-  { snapshot }: LocalWorkout,
-  userId: string | null
-): boolean => !!userId && snapshot?.data?.userId === userId;
-
 /** Another account's workout reads as absent. It stays stored for its owner. */
 export function readLocalWorkout(
   sessionId: string,
@@ -181,6 +175,7 @@ export function enqueue(
           controllerEpoch: snapshot.controllerEpoch,
           expectedRevision,
           command,
+          accountId: snapshot.data.userId,
         },
         sequence: tail ? tail.sequence + 1 : 0,
         createdAt: now.getTime(),
@@ -319,18 +314,24 @@ export function exportLocalWorkout(sessionId: string): Promise<string> {
   return transact(WORKOUT_STORES, async (tx) => {
     const local = await read(tx, sessionId);
     const archive = await tx.objectStore("recovery").get(sessionId);
+    // Without queued changes the live copy is just the server's.
+    const live = archive && local.queue.length === 0 ? [] : [toCopy(local)];
     return formatExport(sessionId, [
-      toCopy(local),
+      ...live,
       ...(archive ? archiveCopies(archive) : []),
     ]);
   });
 }
 
-const toCopy = ({ snapshot, queue, block }: LocalWorkout): RecoveryCopy => ({
+const toCopy = (local: LocalWorkout): RecoveryCopy => ({
   archivedAt: Date.now(),
-  reason: block ? `${block.code}: ${block.message}` : "server-failing",
-  snapshot,
-  outbox: queue,
+  reason: local.block
+    ? `${local.block.code}: ${local.block.message}`
+    : isFailing(local)
+      ? "server-failing"
+      : "not synced yet",
+  snapshot: local.snapshot,
+  outbox: local.queue,
 });
 
 const archiveCopies = ({

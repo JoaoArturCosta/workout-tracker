@@ -14,5 +14,5 @@ These points replace the matching sentences above.
 - **Several tabs may send the same queue.** The operation ID makes a repeat harmless on the server, and a tab ignores the result of a command that another tab already settled.
 - **Where unsynced work shows.** Home and the workout list send leftover changes and link to any workout that still has some.
 - **Each send carries the age of its change,** measured on the device's own clock. The server dates completion, end and rest from it, and schedules no rest that is already over.
-- **A stored workout belongs to one account.** Another account in the same browser neither sees nor sends it. It waits for its owner.
+- **A stored workout belongs to one account.** Another account in the same browser neither sees nor sends it. It waits for its owner. Each queued command names its account, and the server refuses it under any other one, because the account can change in another tab. That refusal is not a conflict.
 - **An archive can always be exported** from its workout's page, also after the conflict is resolved.

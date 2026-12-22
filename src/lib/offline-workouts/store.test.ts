@@ -194,7 +194,10 @@ describe("a refused command", () => {
     expect(archive?.later).toHaveLength(1);
     expect(archive?.exportText).toContain('"actualReps":11');
     expect(archive?.exportText).toContain('"actualReps":12');
-    expect(await exportLocalWorkout(SESSION_ID)).toContain('"actualReps":11');
+    // Only the archived copies: the live one holds nothing unsynced.
+    const exported = await exportLocalWorkout(SESSION_ID);
+    expect(exported).toContain('"actualReps":11');
+    expect(exported.match(/Workout recovery archive/g)).toHaveLength(2);
   });
 
   it("archives and forgets a workout the server no longer has", async () => {

@@ -17,15 +17,15 @@ import { createTestDatabase } from "@/test/db";
 import { startWorkout } from "./start-workout";
 
 const ids = {
-  user: "30000000-0000-4000-8000-000000000001",
-  template: "30000000-0000-4000-8000-000000000002",
-  templateExercise: "30000000-0000-4000-8000-000000000003",
-  exercise: "30000000-0000-4000-8000-000000000004",
-  oldDevice: "30000000-0000-4000-8000-000000000005",
-  oldSession: "30000000-0000-4000-8000-000000000006",
-  oldOccurrence: "30000000-0000-4000-8000-000000000007",
-  completedSet: "30000000-0000-4000-8000-000000000008",
-  pendingSet: "30000000-0000-4000-8000-000000000009",
+  user: "50000000-0000-4000-8000-000000000001",
+  template: "50000000-0000-4000-8000-000000000002",
+  templateExercise: "50000000-0000-4000-8000-000000000003",
+  exercise: "50000000-0000-4000-8000-000000000004",
+  oldDevice: "50000000-0000-4000-8000-000000000005",
+  oldSession: "50000000-0000-4000-8000-000000000006",
+  oldOccurrence: "50000000-0000-4000-8000-000000000007",
+  completedSet: "50000000-0000-4000-8000-000000000008",
+  pendingSet: "50000000-0000-4000-8000-000000000009",
 };
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)(
@@ -148,7 +148,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         db,
         userId: ids.user,
         templateId: ids.template,
-        deviceId: "30000000-0000-4000-8000-000000000010",
+        deviceId: "50000000-0000-4000-8000-000000000010",
         now,
       });
 

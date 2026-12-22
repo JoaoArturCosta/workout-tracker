@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getSession } from "next-auth/react";
 import { toast } from "sonner";
 
-import { useAccountId } from "@/hooks/use-account-id";
+import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useOnline } from "@/hooks/use-online";
 import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import {
   adoptServer,
   enqueue,
-  isOwnedBy,
   readLocalWorkout,
   resolveWithServer,
 } from "@/lib/offline-workouts/store";
@@ -58,7 +58,7 @@ export function useActiveWorkout({
 }): ActiveWorkout {
   const utils = api.useUtils();
   const send = useCommandSender();
-  const userId = useAccountId();
+  const { userId, known: accountKnown } = useAccount();
   const online = useOnline();
   const [local, setLocal] = useState<LocalWorkout | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -139,7 +139,9 @@ export function useActiveWorkout({
   }, [reload, server]);
 
   // Send on open and after signing in; then when a connection is likely back.
-  useEffect(() => { void drain(); }, [authenticated, drain]);
+  useEffect(() => {
+    if (accountKnown) void drain();
+  }, [accountKnown, authenticated, drain]);
   useEffect(() => {
     const retryNow = () => {
       if (document.visibilityState === "visible") void drain();
@@ -186,13 +188,17 @@ export function useActiveWorkout({
   );
 
   const takeServerVersion = useCallback(async () => {
-    const owned = isOwnedBy(await readLocalWorkout(sessionId, null), userId);
     const latest = await utils.client.session.getById
       .query({ sessionId })
-      .catch((error: { data?: { httpStatus?: number } }) => {
-        // For another account's workout this only means "not yours".
-        if (error.data?.httpStatus === 404 && owned) return null;
-        throw error;
+      .catch(async (error: { data?: { httpStatus?: number } }) => {
+        if (error.data?.httpStatus !== 404) throw error;
+        // For another account's workout this only means "not yours". Ask who
+        // is signed in now; another tab may have changed it.
+        const session = await getSession();
+        const { snapshot } = await readLocalWorkout(sessionId, null);
+        const owner = snapshot?.data.userId;
+        if (owner && owner === session?.user.id) return null;
+        throw new Error("Sign in with the account that started this workout");
       });
     await resolveWithServer(sessionId, latest);
     if (latest) utils.session.getById.setData({ sessionId }, latest);
@@ -200,7 +206,7 @@ export function useActiveWorkout({
     void utils.session.getHistory.invalidate();
     await reload();
     return latest !== null;
-  }, [reload, sessionId, userId, utils]);
+  }, [reload, sessionId, utils]);
 
   const sync = deriveSyncView({ local, storageError, online, lastOutcome });
   const blocked = sync.type === "blocked";

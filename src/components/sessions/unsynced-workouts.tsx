@@ -6,7 +6,7 @@ import { CloudOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useAccountId } from "@/hooks/use-account-id";
+import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { drainOutbox } from "@/lib/offline-workouts/sync";
@@ -20,12 +20,13 @@ import { api } from "@/lib/trpc";
 export function UnsyncedWorkouts() {
   const utils = api.useUtils();
   const send = useCommandSender();
-  const userId = useAccountId();
+  const { userId, known } = useAccount();
   const [workouts, setWorkouts] = useState<
     Array<{ sessionId: string; name: string }>
   >([]);
 
   useEffect(() => {
+    if (!known) return;
     let cancelled = false;
     const sync = async () => {
       const queued = await listUnsyncedWorkouts(userId);
@@ -40,8 +41,17 @@ export function UnsyncedWorkouts() {
         void utils.session.getCurrent.invalidate();
         void utils.session.getHistory.invalidate();
       }
+      // Signed in, yet refused as if not: work from an older version, which
+      // did not store its account, that belongs to another one.
+      const hidden = new Set(
+        queued
+          .filter((_, i) => userId && results[i].outcome === "signed-out")
+          .map(({ sessionId }) => sessionId)
+      );
       const left = await listUnsyncedWorkouts(userId);
-      if (!cancelled) setWorkouts(left);
+      if (!cancelled) {
+        setWorkouts(left.filter(({ sessionId }) => !hidden.has(sessionId)));
+      }
     };
     // Without local storage there is nothing to send or show.
     const run = () => void sync().catch(() => undefined);
@@ -51,7 +61,7 @@ export function UnsyncedWorkouts() {
       cancelled = true;
       window.removeEventListener("online", run);
     };
-  }, [send, userId, utils]);
+  }, [known, send, userId, utils]);
 
   if (workouts.length === 0) return null;
   return (

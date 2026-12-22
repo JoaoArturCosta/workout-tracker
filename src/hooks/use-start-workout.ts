@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { useAccountId } from "@/hooks/use-account-id";
+import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
@@ -21,7 +21,7 @@ export function useStartWorkout() {
   const utils = api.useUtils();
   const send = useCommandSender();
   const deviceId = useDeviceId();
-  const userId = useAccountId();
+  const { userId } = useAccount();
   const [state, setState] = useState<State>({ type: "idle" });
 
   const startWorkout = async (templateId: string) => {

@@ -142,6 +142,12 @@ export const sessionRouter = createTRPCRouter({
   command: protectedProcedure
     .input(WorkoutCommandEnvelopeSchema)
     .mutation(async ({ input, ctx }) => {
+      if (input.accountId && input.accountId !== ctx.session.user.id) {
+        throw new TRPCError({
+          code: "UNAUTHORIZED",
+          message: "This change belongs to another account",
+        });
+      }
       try {
         return await executeWorkoutCommand({
           store: createDrizzleWorkoutCommandStore(ctx.db),
