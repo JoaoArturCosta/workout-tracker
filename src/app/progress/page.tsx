@@ -1,7 +1,8 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any -- bridges old and expanded analytics payloads during rollout. */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useOnline } from "@/hooks/use-online";
 import { api } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,10 +20,9 @@ export default function ProgressPage() {
   const exerciseApi = api.exercise as any;
   const [exerciseId, setExerciseId] = useState("");
   const [timeframe, setTimeframe] = useState<"week" | "month" | "year">("month");
-  const [online, setOnline] = useState(true);
+  const online = useOnline();
   const [bodyWeight, setBodyWeight] = useState("");
   const [unit, setUnit] = useState<"kg" | "lbs">("kg");
-  useEffect(() => { const on = () => setOnline(true); const off = () => setOnline(false); setOnline(navigator.onLine); window.addEventListener("online", on); window.addEventListener("offline", off); return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); }; }, []);
 
   const exercisesQuery = exerciseApi.getAll.useQuery({});
   const historyQuery = progressApi.getSessionHistory.useQuery({ limit: 20 });

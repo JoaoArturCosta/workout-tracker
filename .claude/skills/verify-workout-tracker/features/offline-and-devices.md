@@ -24,7 +24,7 @@ Preconditions:
 
 - No Active workout. `$V login "$AB_SESSION-b"` ran for the second device.
 
-- **Complete a set offline.** The row updates and the header reads `1/3 sets`, while the stored revision stays `0`.
+- **Complete a set offline.** The row updates, the header reads `1/3 sets` and the page says `You are offline. 1 change will sync later.`, while the stored revision stays `0`.
 
   ```bash
   b() { agent-browser --session "$AB_SESSION-b" "$@"; }
@@ -34,7 +34,7 @@ Preconditions:
   ab set offline on; ab wait --fn "!navigator.onLine"
   ab find label "Weight" fill 60; ab find label "Reps" fill 10
   ab find role checkbox click --name "Complete Bench Press set 1"; ab wait --text "60 kg · 10 reps"
-  ab screenshot "$EVIDENCE/off-queue.png"
+  ab wait --text "You are offline. 1 change will sync later."; ab screenshot "$EVIDENCE/off-queue.png"
   $V sql "select revision from workout_sessions where status = 'Active'" | tee "$EVIDENCE/off-queue-db.txt"
   ```
 
@@ -76,7 +76,7 @@ Preconditions:
   $V expect "select external_load_kg::float from session_sets where status = 'Completed' order by completed_at desc limit 1" 70
   ```
 
-- **The old device returns.** Reconnect it. A `Sync conflict` card appears, the badge reads `Sync-conflicted`, and the stored `70` is unchanged. A reload keeps the card and does not send the change again. After `Use server version` and its confirm, `Bench Press` shows `70 kg · 7 reps` read-only.
+- **The old device returns.** Reconnect it. A `Sync conflict` card appears, the badge reads `Sync-conflicted`, and the stored `70` is unchanged. A reload keeps the card and does not send the change again. After `Use server version` and its confirm, `Bench Press` shows `70 kg · 7 reps` read-only, and `Export recovery copy` stays available.
 
   ```bash
   ab set offline off; ab wait '[data-testid=sync-conflict-dialog]'; ab wait --text "Sync-conflicted"
@@ -89,7 +89,7 @@ Preconditions:
   ab wait --fn "!document.querySelector('[data-testid=sync-conflict-dialog]')"
   ab find role button click --name "Bench Press"; ab wait --text "70 kg · 7 reps"
   ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
-  ab screenshot "$EVIDENCE/dev-conflict-resolved.png"
+  ab wait --text "Export recovery copy"; ab screenshot "$EVIDENCE/dev-conflict-resolved.png"
   ```
 
 - **End it from the new controller.** `Back to history` appears and the row is `Partial`.
@@ -142,4 +142,4 @@ Preconditions:
 
 - The screen updates before the server answers. Only the stored revision proves a sync.
 - A device is a browser profile. Closing an agent-browser session makes the next one a new device.
-- The app shows no offline badge on the workout page. Confirm with `navigator.onLine`.
+- The workout page mentions being offline only while a change is waiting. Confirm with `navigator.onLine`.

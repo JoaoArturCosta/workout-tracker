@@ -57,7 +57,7 @@ export function useDeviceControl({
     state,
     handOff: (nextDeviceId: string) =>
       run("handing-off", "Controller handed off", async () => {
-        const { snapshot, queue } = await readLocalWorkout(sessionId);
+        const { snapshot, queue } = await readLocalWorkout(sessionId, null);
         if (!snapshot || !deviceId) throw new Error("The workout has not loaded");
         await client.device.handoff.mutate({
           sessionId,

@@ -5,6 +5,8 @@ import {
   beginAttempt,
   block,
   isFailing,
+  isOwnedBy,
+  readLocalWorkout,
   recordServerFailure,
 } from "./store";
 
@@ -68,7 +70,9 @@ const drains = new Map<string, Drain>();
  */
 export function drainOutbox(
   sessionId: string,
-  send: CommandSender
+  send: CommandSender,
+  /** The signed-in account, or null while it is unknown. */
+  userId: string | null
 ): Promise<DrainResult> {
   const running = drains.get(sessionId);
   if (running) {
@@ -84,7 +88,7 @@ export function drainOutbox(
       let outcome: DrainOutcome;
       do {
         drain.again = false;
-        const pass = await sendAll(sessionId, send);
+        const pass = await sendAll(sessionId, send, userId);
         acknowledged += pass.acknowledged;
         outcome = pass.outcome;
       } while (drain.again);
@@ -99,21 +103,35 @@ export function drainOutbox(
 
 async function sendAll(
   sessionId: string,
-  send: CommandSender
+  send: CommandSender,
+  userId: string | null
 ): Promise<DrainResult> {
   let acknowledged = 0;
   for (;;) {
-    const entry = await beginAttempt(sessionId);
+    const entry = await beginAttempt(sessionId, userId);
     if (!entry) return { outcome: "settled", acknowledged };
 
     let revision: number;
     try {
       ({ revision } = await withTimeout((signal) =>
-        send(entry.envelope, signal)
+        send(
+          {
+            ...entry.envelope,
+            ageMs: Math.max(0, Date.now() - entry.createdAt),
+          },
+          signal
+        )
       ));
     } catch (error) {
       const failure = classifyFailure(error);
       if (failure.type === "blocked") {
+        // The server hides other accounts' workouts. Unless this one is known
+        // to be ours, wait for its owner to sign in.
+        const hidden = failure.block.code === "WORKOUT_NOT_FOUND";
+        const local = hidden && (await readLocalWorkout(sessionId, null));
+        if (local && !isOwnedBy(local, userId)) {
+          return { outcome: "signed-out", acknowledged };
+        }
         await block(entry, failure.block);
         return { outcome: "settled", acknowledged };
       }

@@ -1,17 +1,18 @@
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
   exercises,
-  restPeriods,
   sessionExercises,
   sessionSets,
   templateExercises,
   workoutDevices,
   workoutSessions,
   workoutTemplates,
-  type WorkoutSession,
 } from "@/lib/db/schema";
+import { applyWorkoutCommand } from "@/lib/workouts/state-machine";
+import { withEndTime } from "./command-service";
+import { createWorkoutTransaction } from "./drizzle-stores";
 import { getWorkoutSnapshot } from "./queries";
 
 export type StartWorkoutErrorCode =
@@ -31,36 +32,38 @@ export class StartWorkoutError extends Error {
   }
 }
 
-/**
- * End the Active workout when the athlete explicitly starts a replacement. It
- * is Completed only when every planned set was completed, otherwise Partial.
- */
-export const endReplacedWorkout = ({
-  startTime,
-  revision,
-  controllerEpoch,
-  allSetsCompleted,
-  now,
-}: Pick<WorkoutSession, "startTime" | "revision" | "controllerEpoch"> & {
-  allSetsCompleted: boolean;
-  now: Date;
-}) => ({
-  status: allSetsCompleted ? ("Completed" as const) : ("Partial" as const),
-  completed: allSetsCompleted,
-  endTime: now,
-  durationMinutes: Math.max(
-    0,
-    Math.round((now.getTime() - startTime.getTime()) / 60_000)
-  ),
-  revision: revision + 1,
-  controllerEpoch: controllerEpoch + 1,
-});
-
 const isUniqueViolation = (error: unknown) =>
   typeof error === "object" &&
   error !== null &&
   "code" in error &&
   error.code === "23505";
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * End the Active workout when the athlete starts another, by the same rule as
+ * ending it early. The new epoch makes writes still queued for it stale.
+ */
+const endReplacedWorkout = async (
+  tx: Transaction,
+  userId: string,
+  sessionId: string,
+  now: Date
+) => {
+  const store = createWorkoutTransaction(tx);
+  const workout = await store.lockWorkout({ sessionId, userId });
+  if (!workout) return;
+  const ended = applyWorkoutCommand(workout, { type: "End" }, now);
+  await store.saveWorkout({
+    ...withEndTime(ended, now),
+    revision: workout.revision + 1,
+  });
+  await tx
+    .update(workoutSessions)
+    .set({ controllerEpoch: workout.controllerEpoch + 1 })
+    .where(eq(workoutSessions.id, sessionId));
+  await store.cancelScheduledRest(sessionId, now);
+};
 
 export const startWorkout = async ({
   db,
@@ -120,13 +123,8 @@ export const startWorkout = async ({
         );
       }
 
-      const [activeWorkout] = await tx
-        .select({
-          id: workoutSessions.id,
-          startTime: workoutSessions.startTime,
-          revision: workoutSessions.revision,
-          controllerEpoch: workoutSessions.controllerEpoch,
-        })
+      const [active] = await tx
+        .select({ id: workoutSessions.id })
         .from(workoutSessions)
         .where(
           and(
@@ -136,66 +134,7 @@ export const startWorkout = async ({
         )
         .for("update", { of: workoutSessions })
         .limit(1);
-
-      if (activeWorkout) {
-        const [unfinishedSet] = await tx
-          .select({ id: sessionSets.id })
-          .from(sessionSets)
-          .innerJoin(
-            sessionExercises,
-            eq(sessionSets.sessionExerciseId, sessionExercises.id)
-          )
-          .where(
-            and(
-              eq(sessionExercises.sessionId, activeWorkout.id),
-              ne(sessionSets.status, "Completed")
-            )
-          )
-          .limit(1);
-        const ending = endReplacedWorkout({
-          startTime: activeWorkout.startTime,
-          revision: activeWorkout.revision,
-          controllerEpoch: activeWorkout.controllerEpoch,
-          allSetsCompleted: !unfinishedSet,
-          now,
-        });
-
-        await tx
-          .update(workoutSessions)
-          .set(ending)
-          .where(eq(workoutSessions.id, activeWorkout.id));
-
-        // Like every other way to end a workout, leave no set Pending.
-        await tx
-          .update(sessionSets)
-          .set({ status: "Skipped" })
-          .where(
-            and(
-              eq(sessionSets.status, "Pending"),
-              inArray(
-                sessionSets.sessionExerciseId,
-                tx
-                  .select({ id: sessionExercises.id })
-                  .from(sessionExercises)
-                  .where(eq(sessionExercises.sessionId, activeWorkout.id))
-              )
-            )
-          );
-
-        await tx
-          .update(restPeriods)
-          .set({
-            status: "Cancelled",
-            cancelledAt: now,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(restPeriods.sessionId, activeWorkout.id),
-              eq(restPeriods.status, "Scheduled")
-            )
-          );
-      }
+      if (active) await endReplacedWorkout(tx, userId, active.id, now);
 
       const [device] = await tx
         .insert(workoutDevices)

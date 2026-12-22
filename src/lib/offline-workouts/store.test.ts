@@ -10,6 +10,8 @@ import {
   SESSION_ID,
   setId,
   statuses,
+  USER_A,
+  USER_B,
 } from "./fixtures";
 import type { OfflineWorkoutSnapshot, OutboxEntry, SyncMetadata } from "./models";
 import {
@@ -27,7 +29,7 @@ import {
   resolveWithServer,
 } from "./store";
 
-const read = () => readLocalWorkout(SESSION_ID);
+const read = () => readLocalWorkout(SESSION_ID, USER_A);
 const change = (...args: Parameters<typeof complete>) =>
   enqueue(SESSION_ID, DEVICE_A, complete(...args));
 const stale = {
@@ -35,7 +37,7 @@ const stale = {
   code: "STALE_CONTROLLER",
   message: "The Controlling device changed",
 } as const;
-const refuseHead = async () => block((await beginAttempt(SESSION_ID))!, stale);
+const refuseHead = async () => block((await beginAttempt(SESSION_ID, USER_A))!, stale);
 const afterTakeover = (change: Partial<SessionWithExercises> = {}) =>
   serverWorkout({
     revision: 9,
@@ -119,7 +121,7 @@ describe("acknowledging a command", () => {
   it("keeps the changes queued after it", async () => {
     await adoptServer(serverWorkout());
     await change(1);
-    const first = (await beginAttempt(SESSION_ID))!;
+    const first = (await beginAttempt(SESSION_ID, USER_A))!;
     await change(2);
     await acknowledge(first, 4);
 
@@ -132,7 +134,7 @@ describe("acknowledging a command", () => {
   it("does nothing once another tab settled it", async () => {
     await adoptServer(serverWorkout());
     await change(1);
-    const first = (await beginAttempt(SESSION_ID))!;
+    const first = (await beginAttempt(SESSION_ID, USER_A))!;
     await acknowledge(first, 4);
     await change(2);
     await acknowledge(first, 4);
@@ -156,7 +158,7 @@ describe("a refused command", () => {
     const { block: blocked, queue } = await read();
     expect(blocked).toEqual(stale);
     expect(queue).toHaveLength(2);
-    await expect(beginAttempt(SESSION_ID)).resolves.toBeNull();
+    await expect(beginAttempt(SESSION_ID, USER_A)).resolves.toBeNull();
   });
 
   it("archives the local copy before using the server's", async () => {
@@ -169,6 +171,7 @@ describe("a refused command", () => {
       queue: [],
       block: null,
       snapshot: { revision: 9, controllerEpoch: 2 },
+      archived: true,
     });
     const archive = await readArchive();
     expect(archive?.outbox).toHaveLength(1);
@@ -199,7 +202,12 @@ describe("a refused command", () => {
     await change(1);
     await refuseHead();
     await resolveWithServer(SESSION_ID, null);
-    expect(await read()).toEqual({ snapshot: null, queue: [], block: null });
+    expect(await read()).toEqual({
+      snapshot: null,
+      queue: [],
+      block: null,
+      archived: true,
+    });
     expect((await readArchive())?.outbox).toHaveLength(1);
   });
 
@@ -222,12 +230,47 @@ describe("a refused command", () => {
   });
 });
 
+describe("two accounts in one browser", () => {
+  it("hides and keeps the other account's work", async () => {
+    await adoptServer(serverWorkout());
+    await change(1);
+    expect(await listUnsyncedWorkouts(USER_B)).toEqual([]);
+    expect(await readLocalWorkout(SESSION_ID, USER_B)).toMatchObject({
+      snapshot: null,
+      queue: [],
+    });
+    await expect(beginAttempt(SESSION_ID, USER_B)).resolves.toBeNull();
+    expect((await read()).queue).toHaveLength(1);
+  });
+
+  it("keeps it usable while nobody is known to be signed in", async () => {
+    await adoptServer(serverWorkout());
+    await change(1);
+    expect((await readLocalWorkout(SESSION_ID, null)).queue).toHaveLength(1);
+  });
+});
+
+it("ignores a leftover refusal of another command", async () => {
+  await adoptServer(serverWorkout());
+  await transact(["syncMetadata"], (tx) =>
+    tx.objectStore("syncMetadata").put({
+      sessionId: SESSION_ID,
+      state: "sync-conflicted",
+      lastAcknowledgedRevision: 3,
+      operationId: "8f75a333-d22e-41f0-afb5-00f2069cbe24",
+      updatedAt: 1,
+    })
+  );
+  await change(1);
+  expect((await read()).block).toBeNull();
+});
+
 it("offers to give up after the server failed many times", async () => {
   await adoptServer(serverWorkout());
   await change(1);
   for (let i = 0; i < FAILING_AFTER; i += 1) {
     expect(isFailing(await read())).toBe(false);
-    await recordServerFailure((await beginAttempt(SESSION_ID))!);
+    await recordServerFailure((await beginAttempt(SESSION_ID, USER_A))!);
   }
   expect(isFailing(await read())).toBe(true);
   await change(2);
@@ -237,9 +280,9 @@ it("offers to give up after the server failed many times", async () => {
 
 it("lists workouts with unsynced changes", async () => {
   await adoptServer(serverWorkout());
-  expect(await listUnsyncedWorkouts()).toEqual([]);
+  expect(await listUnsyncedWorkouts(USER_A)).toEqual([]);
   await change(1);
-  expect(await listUnsyncedWorkouts()).toEqual([
+  expect(await listUnsyncedWorkouts(USER_A)).toEqual([
     { sessionId: SESSION_ID, name: "Push" },
   ]);
 });
@@ -302,7 +345,7 @@ describe("records written by older versions", () => {
         metadata: { state, errorCode: "NETWORK_ERROR" },
       });
       expect((await read()).block).toBeNull();
-      await expect(beginAttempt(SESSION_ID)).resolves.not.toBeNull();
+      await expect(beginAttempt(SESSION_ID, USER_A)).resolves.not.toBeNull();
     }
   );
 

@@ -13,6 +13,7 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
+import { createRestAlertCommandHooks } from "@/server/alerts/rest-hooks";
 import {
   WorkoutCommandError,
   executeWorkoutCommand,
@@ -176,6 +177,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         })
       );
     });
+
+    it.each([
+      { ageMs: 20_000, rests: ["2026-07-27T12:00:40.000Z"] },
+      { ageMs: 90_000, rests: [] },
+    ])(
+      "dates a change sent $ageMs ms late when it was made",
+      async ({ ageMs, rests }) => {
+        const now = new Date("2026-07-27T12:00:00.000Z");
+        await db
+          .update(workoutSessions)
+          .set({ startTime: new Date("2026-07-27T11:00:00.000Z") })
+          .where(eq(workoutSessions.id, ids.session));
+        await executeWorkoutCommand({
+          store: createDrizzleWorkoutCommandStore(db),
+          userId: ids.user,
+          envelope: { ...command("20000000-0000-4000-8000-000000000009"), ageMs },
+          hooks: createRestAlertCommandHooks(),
+          now,
+        });
+
+        const [set] = await db
+          .select({ completedAt: sessionSets.completedAt })
+          .from(sessionSets)
+          .where(eq(sessionSets.id, ids.firstSet));
+        expect(set.completedAt).toEqual(new Date(now.getTime() - ageMs));
+        // Rest that ended before the change arrived starts no alert.
+        const stored = await db
+          .select({ dueAt: restPeriods.dueAt })
+          .from(restPeriods)
+          .where(eq(restPeriods.sessionId, ids.session));
+        expect(stored.map(({ dueAt }) => dueAt.toISOString())).toEqual(rests);
+      }
+    );
 
     it("persists a saved skipped set as completed", async () => {
       const completedAt = new Date("2026-07-27T12:00:00.000Z");

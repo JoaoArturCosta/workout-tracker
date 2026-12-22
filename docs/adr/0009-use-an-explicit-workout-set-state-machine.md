@@ -10,3 +10,7 @@ These points replace the matching sentences above.
 - Any Pending set can be completed, in any order. Skip Set still applies to the Current set only.
 - Completion times always increase within a workout, even when device clocks disagree, so "latest Completed set" has one answer.
 - One module, `src/lib/workouts/state-machine.ts`, holds these rules. The server and the offline copy on the device both apply commands through it, so they cannot disagree about a result.
+- Undo can return any Completed set to Pending, not only the latest.
+- Saving a result on a Skipped set completes it. When that completes the last planned set, the app asks for confirmation, as it does for Finish.
+- Saving a set that is already Completed is an edit. It does not restart rest.
+- Starting another workout ends the Active one by the same rule as ending early.

@@ -50,16 +50,22 @@ export class WorkoutTransitionError extends Error {
 
 export const isEnded = (status: WorkoutStatus): boolean => status !== "Active";
 
-/** What a command does to the workout's Rest period. */
+/**
+ * What a command does to the workout's Rest period. Only a newly completed set
+ * starts rest: saving a set that `before` already shows as completed is an edit.
+ */
 export const restAfterCommand = (
+  before: WorkoutState,
   command: WorkoutCommand
 ): "keep" | "cancel" | "schedule" => {
   switch (command.type) {
     case "EditCompletedSet":
       return "keep";
     case "CompleteSet":
-    case "SaveSet":
-      return "schedule";
+    case "SaveSet": {
+      const set = before.sets.find(({ id }) => id === command.sessionSetId);
+      return set?.status === "Completed" ? "keep" : "schedule";
+    }
     default:
       return "cancel";
   }
@@ -233,7 +239,9 @@ export const applyWorkoutCommand = <T extends WorkoutState>(
     case "SkipRest":
       return workout;
     case "End":
-      return end(workout, "Partial");
+      return allCompleted(workout)
+        ? { ...workout, status: "Completed" }
+        : end(workout, "Partial");
     case "Discard":
       return end(workout, "Discarded");
   }

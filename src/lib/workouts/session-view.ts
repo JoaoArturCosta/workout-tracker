@@ -19,6 +19,7 @@ export type SessionView =
         | "blocked"
         | "ended";
       workout: SessionWithExercises;
+      /** Who controls it now, as far as this device has heard. */
       controllerDeviceId: string | null;
       controllerEpoch: number;
       revision: number;
@@ -62,11 +63,15 @@ export function deriveSessionView(input: {
       ? { type: "unavailable", message: serverError }
       : { type: "loading" };
   }
+  // With changes queued here the local copy is shown, but only the server
+  // knows whether another device took over meanwhile.
+  const controller =
+    server && server.controllerEpoch > source.controllerEpoch ? server : source;
   const shown = {
     workout: source.data,
-    controllerDeviceId: source.controllerDeviceId,
-    controllerEpoch: source.controllerEpoch,
-    revision: source.revision,
+    controllerDeviceId: controller.controllerDeviceId,
+    controllerEpoch: controller.controllerEpoch,
+    revision: controller.revision,
   };
 
   if (sync.type === "blocked") return { type: "blocked", ...shown };
@@ -78,7 +83,7 @@ export function deriveSessionView(input: {
     // based on the old one.
     source === snapshot &&
     !storageFailed &&
-    snapshot.controllerDeviceId === deviceId &&
-    (server?.controllerEpoch ?? 0) <= snapshot.controllerEpoch;
+    shown.controllerDeviceId === deviceId &&
+    shown.controllerEpoch === snapshot.controllerEpoch;
   return { type: controlling ? "controlling" : "watching", ...shown };
 }

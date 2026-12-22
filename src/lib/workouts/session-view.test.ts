@@ -18,6 +18,7 @@ const local = (
   snapshot: workout && toSnapshot(workout),
   queue: Array.from({ length: queued }, () => ({}) as OutboxEntry),
   block: null,
+  archived: false,
 });
 const queuedView: SyncView = { type: "queued", count: 1, reason: "offline" };
 const blocked: SyncView = {

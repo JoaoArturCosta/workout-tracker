@@ -1,19 +1,16 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useAccountId } from "@/hooks/use-account-id";
 import { useCommandSender } from "@/hooks/use-command-sender";
+import { useOnline } from "@/hooks/use-online";
 import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import {
   adoptServer,
   enqueue,
+  isOwnedBy,
   readLocalWorkout,
   resolveWithServer,
 } from "@/lib/offline-workouts/store";
@@ -28,15 +25,6 @@ import { api } from "@/lib/trpc";
 import type { SessionWithExercises } from "@/lib/types";
 import type { WorkoutCommand } from "@/lib/workouts/contracts";
 import { isEnded } from "@/lib/workouts/state-machine";
-
-const subscribeToConnection = (onChange: () => void) => {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-};
 
 const WATCH_INTERVAL_MS = 5_000;
 
@@ -70,17 +58,15 @@ export function useActiveWorkout({
 }): ActiveWorkout {
   const utils = api.useUtils();
   const send = useCommandSender();
-  const online = useSyncExternalStore(
-    subscribeToConnection,
-    () => navigator.onLine,
-    () => true
-  );
+  const userId = useAccountId();
+  const online = useOnline();
   const [local, setLocal] = useState<LocalWorkout | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [lastOutcome, setLastOutcome] = useState<DrainOutcome | null>(null);
   const reads = useRef(0);
   const failures = useRef(0);
   const retryTimer = useRef<number | undefined>(undefined);
+  const open = useRef(true);
 
   const query = api.session.getById.useQuery(
     { sessionId },
@@ -99,19 +85,19 @@ export function useActiveWorkout({
   /** Reads may finish out of order; only the latest one counts. */
   const reload = useCallback(async () => {
     const read = ++reads.current;
-    const next = await readLocalWorkout(sessionId);
+    const next = await readLocalWorkout(sessionId, userId);
     if (read === reads.current) {
       setLocal(next);
       setStorageError(null);
     }
     return next;
-  }, [sessionId]);
+  }, [sessionId, userId]);
 
   const drain = useCallback(async () => {
     window.clearTimeout(retryTimer.current);
     let outcome: DrainOutcome;
     try {
-      const result = await drainOutbox(sessionId, send);
+      const result = await drainOutbox(sessionId, send, userId);
       outcome = result.outcome;
       const { snapshot, queue, block } = await reload();
       const allSaved = result.acknowledged > 0 && queue.length === 0;
@@ -130,15 +116,21 @@ export function useActiveWorkout({
     failures.current = outcome === "retry" ? failures.current + 1 : 0;
     // Drains can overlap up to here, so replace the other one's timer.
     window.clearTimeout(retryTimer.current);
-    if (outcome === "retry") {
+    if (outcome === "retry" && open.current) {
       retryTimer.current = window.setTimeout(
         () => void drainRef.current(),
         retryDelay(failures.current)
       );
     }
-  }, [reload, send, sessionId, utils]);
+  }, [reload, send, sessionId, userId, utils]);
   const drainRef = useRef(drain);
   useEffect(() => { drainRef.current = drain; }, [drain]);
+
+  // A send can finish after the page closed; it must not schedule another.
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
 
   // Store each server read, then show what is stored.
   useEffect(() => {
@@ -172,7 +164,7 @@ export function useActiveWorkout({
     async (command: WorkoutCommand) => {
       if (!deviceId) return false;
       try {
-        const before = await readLocalWorkout(sessionId);
+        const before = await readLocalWorkout(sessionId, userId);
         const mayMissChanges =
           before.queue.length > 0 && !before.snapshot?.chained;
         if (mayMissChanges && navigator.onLine) {
@@ -190,14 +182,16 @@ export function useActiveWorkout({
       void drain();
       return true;
     },
-    [deviceId, drain, refresh, reload, sessionId]
+    [deviceId, drain, refresh, reload, sessionId, userId]
   );
 
   const takeServerVersion = useCallback(async () => {
+    const owned = isOwnedBy(await readLocalWorkout(sessionId, null), userId);
     const latest = await utils.client.session.getById
       .query({ sessionId })
       .catch((error: { data?: { httpStatus?: number } }) => {
-        if (error.data?.httpStatus === 404) return null;
+        // For another account's workout this only means "not yours".
+        if (error.data?.httpStatus === 404 && owned) return null;
         throw error;
       });
     await resolveWithServer(sessionId, latest);
@@ -206,7 +200,7 @@ export function useActiveWorkout({
     void utils.session.getHistory.invalidate();
     await reload();
     return latest !== null;
-  }, [reload, sessionId, utils]);
+  }, [reload, sessionId, userId, utils]);
 
   const sync = deriveSyncView({ local, storageError, online, lastOutcome });
   const blocked = sync.type === "blocked";

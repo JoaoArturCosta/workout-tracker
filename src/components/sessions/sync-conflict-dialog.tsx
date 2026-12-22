@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Block } from "@/lib/offline-workouts/models";
-import { exportLocalWorkout } from "@/lib/offline-workouts/store";
+import { exportLocalCopy } from "./export-local-copy";
 
 interface SyncConflictDialogProps {
   sessionId: string;
@@ -25,16 +25,6 @@ const explain = (block: Block | null) => {
     ? "The server rejected an offline change, because this workout was changed from another device."
     : `The server rejected an offline change: ${block.message}.`;
 };
-
-async function download(sessionId: string) {
-  const text = await exportLocalWorkout(sessionId);
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `workout-recovery-${sessionId}.txt`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: SyncConflictDialogProps) {
   const [state, setState] = useState<State>({ type: "idle" });
@@ -60,7 +50,7 @@ export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: Syn
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">{explain(block)} Review or export the local copy before using the server version.</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => void run("exporting", () => download(sessionId))}>Export local copy</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void run("exporting", () => exportLocalCopy(sessionId))}>Export local copy</Button>
           <Button disabled={busy} onClick={resolve}>{state.type === "resolving" ? "Loading…" : "Use server version"}</Button>
         </div>
         {state.type === "failed" && <p role="alert" className="text-sm text-destructive">{state.message}</p>}

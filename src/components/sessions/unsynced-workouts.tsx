@@ -6,6 +6,7 @@ import { CloudOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useAccountId } from "@/hooks/use-account-id";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { drainOutbox } from "@/lib/offline-workouts/sync";
@@ -19,6 +20,7 @@ import { api } from "@/lib/trpc";
 export function UnsyncedWorkouts() {
   const utils = api.useUtils();
   const send = useCommandSender();
+  const userId = useAccountId();
   const [workouts, setWorkouts] = useState<
     Array<{ sessionId: string; name: string }>
   >([]);
@@ -26,16 +28,19 @@ export function UnsyncedWorkouts() {
   useEffect(() => {
     let cancelled = false;
     const sync = async () => {
-      const queued = await listUnsyncedWorkouts();
-      if (queued.length === 0) return;
+      const queued = await listUnsyncedWorkouts(userId);
+      if (queued.length === 0) {
+        if (!cancelled) setWorkouts([]);
+        return;
+      }
       const results = await Promise.all(
-        queued.map(({ sessionId }) => drainOutbox(sessionId, send))
+        queued.map(({ sessionId }) => drainOutbox(sessionId, send, userId))
       );
       if (results.some(({ acknowledged }) => acknowledged > 0)) {
         void utils.session.getCurrent.invalidate();
         void utils.session.getHistory.invalidate();
       }
-      const left = await listUnsyncedWorkouts();
+      const left = await listUnsyncedWorkouts(userId);
       if (!cancelled) setWorkouts(left);
     };
     // Without local storage there is nothing to send or show.
@@ -46,7 +51,7 @@ export function UnsyncedWorkouts() {
       cancelled = true;
       window.removeEventListener("online", run);
     };
-  }, [send, utils]);
+  }, [send, userId, utils]);
 
   if (workouts.length === 0) return null;
   return (

@@ -59,22 +59,19 @@ export function applyToWorkout(
   command: WorkoutCommand,
   now: Date
 ): SessionWithExercises {
-  const next = applyWorkoutCommand<WorkoutState>(
-    {
-      status: workout.status,
-      sets: workout.occurrences.flatMap((occurrence) =>
-        occurrence.sets.map((set) => toStateSet(set, occurrence.id))
-      ),
-    },
-    command,
-    now
-  );
+  const before: WorkoutState = {
+    status: workout.status,
+    sets: workout.occurrences.flatMap((occurrence) =>
+      occurrence.sets.map((set) => toStateSet(set, occurrence.id))
+    ),
+  };
+  const next = applyWorkoutCommand(before, command, now);
   const byId = new Map(next.sets.map((set) => [set.id, set]));
 
   return {
     ...workout,
     status: next.status,
-    rest: nextRest(workout, command, next, now),
+    rest: nextRest(workout, before, command, next, now),
     occurrences: workout.occurrences.map((occurrence) => ({
       ...occurrence,
       sets: occurrence.sets.map((set) => fromStateSet(set, byId.get(set.id)!)),
@@ -84,11 +81,12 @@ export function applyToWorkout(
 
 function nextRest(
   workout: SessionWithExercises,
+  before: WorkoutState,
   command: WorkoutCommand,
   next: WorkoutState,
   now: Date
 ): SessionWithExercises["rest"] {
-  const rule = restAfterCommand(command);
+  const rule = restAfterCommand(before, command);
   if (rule === "keep") return workout.rest;
   if (rule === "cancel" || isEnded(next.status) || !("sessionSetId" in command)) {
     return null;

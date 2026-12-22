@@ -56,6 +56,7 @@ function context(
       expectedRevision: 2,
       command,
     },
+    occurredAt: new Date("2026-07-27T11:59:00Z"),
     now: new Date("2026-07-27T12:00:00Z"),
   };
 }
@@ -113,6 +114,7 @@ describe("rest alert workout hooks", () => {
       completedSetId: command.sessionSetId,
       currentSetId: before.sets[1].id,
       controllerEpoch: before.controllerEpoch,
+      startedAt: new Date("2026-07-27T11:59:00Z"),
       now: new Date("2026-07-27T12:00:00Z"),
     });
     expect(publish).toHaveBeenCalledOnce();
@@ -212,6 +214,7 @@ describe("rest alert workout hooks", () => {
       completedSetId: "set-2",
       currentSetId: "set-1",
       controllerEpoch: before.controllerEpoch,
+      startedAt: new Date("2026-07-27T11:59:00Z"),
       now: new Date("2026-07-27T12:00:00Z"),
     });
     expect(effect).toEqual({

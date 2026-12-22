@@ -8,6 +8,7 @@ import {
   serverWorkout,
   SESSION_ID,
   statuses,
+  USER_A,
 } from "./fixtures";
 import * as store from "./store";
 import {
@@ -29,7 +30,7 @@ const gatewayError = (status: number) =>
   });
 
 const change = (n: number) => store.enqueue(SESSION_ID, DEVICE_A, complete(n));
-const read = () => store.readLocalWorkout(SESSION_ID);
+const read = () => store.readLocalWorkout(SESSION_ID, USER_A);
 const accept = async (envelope: CommandEnvelope) => ({
   revision: envelope.expectedRevision + 1,
 });
@@ -45,7 +46,7 @@ describe("drainOutbox", () => {
     await change(1);
     await change(2);
     const send = vi.fn(accept);
-    const drains = [1, 2, 3].map(() => drainOutbox(SESSION_ID, send));
+    const drains = [1, 2, 3].map(() => drainOutbox(SESSION_ID, send, USER_A));
     await expect(Promise.all(drains)).resolves.toContainEqual({
       outcome: "settled",
       acknowledged: 2,
@@ -61,7 +62,7 @@ describe("drainOutbox", () => {
       if (send.mock.calls.length === 1) await change(2);
       return accept(envelope);
     });
-    await drainOutbox(SESSION_ID, send);
+    await drainOutbox(SESSION_ID, send, USER_A);
 
     const { queue, snapshot } = await read();
     expect(send).toHaveBeenCalledTimes(2);
@@ -74,15 +75,15 @@ describe("drainOutbox", () => {
     const send = vi.fn(accept);
     const beginAttempt = store.beginAttempt;
     let joined: Promise<unknown> | undefined;
-    vi.spyOn(store, "beginAttempt").mockImplementation(async (sessionId) => {
-      const entry = await beginAttempt(sessionId);
+    vi.spyOn(store, "beginAttempt").mockImplementation(async (...args) => {
+      const entry = await beginAttempt(...args);
       if (!entry && !joined) {
         await change(2);
-        joined = drainOutbox(SESSION_ID, send);
+        joined = drainOutbox(SESSION_ID, send, USER_A);
       }
       return entry;
     });
-    await drainOutbox(SESSION_ID, send);
+    await drainOutbox(SESSION_ID, send, USER_A);
     expect(send).toHaveBeenCalledTimes(2);
   });
 
@@ -95,8 +96,8 @@ describe("drainOutbox", () => {
     await change(1);
     await change(2);
     const send = vi.fn().mockRejectedValue(apiError(status, code));
-    await drainOutbox(SESSION_ID, send);
-    await drainOutbox(SESSION_ID, send);
+    await drainOutbox(SESSION_ID, send, USER_A);
+    await drainOutbox(SESSION_ID, send, USER_A);
 
     expect(send).toHaveBeenCalledOnce();
     const { block, queue } = await read();
@@ -112,34 +113,57 @@ describe("drainOutbox", () => {
   ])("keeps the command after %s", async (_name, error, serverFailures) => {
     await change(1);
     const send = vi.fn().mockRejectedValueOnce(error).mockImplementation(accept);
-    await expect(drainOutbox(SESSION_ID, send)).resolves.toMatchObject({
+    await expect(drainOutbox(SESSION_ID, send, USER_A)).resolves.toMatchObject({
       outcome: "retry",
     });
     const { block, queue } = await read();
     expect(block).toBeNull();
     expect(queue[0].serverFailures).toBe(serverFailures);
 
-    await drainOutbox(SESSION_ID, send);
+    await drainOutbox(SESSION_ID, send, USER_A);
     expect((await read()).queue).toEqual([]);
   });
 
   it("waits for a sign-in after a 401", async () => {
     await change(1);
     const send = vi.fn().mockRejectedValue(apiError(401));
-    await expect(drainOutbox(SESSION_ID, send)).resolves.toMatchObject({
+    await expect(drainOutbox(SESSION_ID, send, USER_A)).resolves.toMatchObject({
       outcome: "signed-out",
     });
     expect((await read()).block).toBeNull();
   });
 
+  it("waits for the owner when the account is not known to own it", async () => {
+    await change(1);
+    const send = vi.fn().mockRejectedValue(apiError(404, "WORKOUT_NOT_FOUND"));
+    await expect(drainOutbox(SESSION_ID, send, null)).resolves.toMatchObject({
+      outcome: "signed-out",
+    });
+    expect(await read()).toMatchObject({ block: null, queue: [{}] });
+  });
+
+  it("tells the server how long ago the change was made", async () => {
+    await store.enqueue(
+      SESSION_ID,
+      DEVICE_A,
+      complete(1),
+      new Date(Date.now() - 90_000)
+    );
+    const send = vi.fn(accept);
+    await drainOutbox(SESSION_ID, send, USER_A);
+    const { ageMs } = send.mock.calls[0][0];
+    expect(ageMs).toBeGreaterThanOrEqual(90_000);
+    expect(ageMs).toBeLessThan(95_000);
+  });
+
   it("reports a storage failure as itself, not as a conflict", async () => {
     await change(1);
     vi.spyOn(store, "acknowledge").mockRejectedValueOnce(new Error("Disk full"));
-    await expect(drainOutbox(SESSION_ID, vi.fn(accept))).rejects.toThrow("Disk full");
+    await expect(drainOutbox(SESSION_ID, vi.fn(accept), USER_A)).rejects.toThrow("Disk full");
     expect((await read()).block).toBeNull();
 
     // The next drain sends it again; the server answers from its receipt.
-    await drainOutbox(SESSION_ID, vi.fn(accept));
+    await drainOutbox(SESSION_ID, vi.fn(accept), USER_A);
     expect((await read()).queue).toEqual([]);
   });
 
@@ -153,7 +177,7 @@ describe("drainOutbox", () => {
             signal.addEventListener("abort", () => reject(signal.reason));
           })
       );
-      const drain = drainOutbox(SESSION_ID, send);
+      const drain = drainOutbox(SESSION_ID, send, USER_A);
       await vi.waitFor(() => expect(send).toHaveBeenCalled());
       await vi.advanceTimersByTimeAsync(15_000);
       await expect(drain).resolves.toMatchObject({ outcome: "retry" });

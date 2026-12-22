@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { useAccountId } from "@/hooks/use-account-id";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
@@ -20,6 +21,7 @@ export function useStartWorkout() {
   const utils = api.useUtils();
   const send = useCommandSender();
   const deviceId = useDeviceId();
+  const userId = useAccountId();
   const [state, setState] = useState<State>({ type: "idle" });
 
   const startWorkout = async (templateId: string) => {
@@ -28,15 +30,15 @@ export function useStartWorkout() {
     try {
       // Starting ends the Active workout on the server. Send what is queued
       // here first, or those sets could never be saved.
-      const queued = await listUnsyncedWorkouts();
+      const queued = await listUnsyncedWorkouts(userId);
       await Promise.all(
-        queued.map(({ sessionId }) => drainOutbox(sessionId, send))
+        queued.map(({ sessionId }) => drainOutbox(sessionId, send, userId))
       );
       const current = await utils.session.getCurrent.fetch(undefined, {
         staleTime: 0,
       });
       if (current) {
-        const unsynced = await listUnsyncedWorkouts();
+        const unsynced = await listUnsyncedWorkouts(userId);
         if (unsynced.some(({ sessionId }) => sessionId === current.id)) {
           toast.error(
             `${current.templateName} has changes that did not sync. Open it before starting another workout.`

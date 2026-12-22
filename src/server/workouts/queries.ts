@@ -46,6 +46,8 @@ export type WorkoutOccurrenceSnapshot = {
 
 export type WorkoutSnapshot = {
   id: string;
+  /** The owner. A device keeps this copy after the account signs out. */
+  userId: string;
   status: WorkoutStatus;
   revision: number;
   controllerEpoch: number;
@@ -77,6 +79,7 @@ const loadSnapshot = async ({
   const [workout] = await db
     .select({
       id: workoutSessions.id,
+      userId: workoutSessions.userId,
       status: workoutSessions.status,
       revision: workoutSessions.revision,
       controllerEpoch: workoutSessions.controllerEpoch,

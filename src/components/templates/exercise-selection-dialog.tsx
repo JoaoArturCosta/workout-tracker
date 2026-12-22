@@ -53,6 +53,9 @@ interface Exercise {
   createdAt: string;
 }
 
+/** `editing` is the search view with one exercise open for editing. */
+type View = "closed" | "search" | "create" | { editing: string };
+
 interface ExerciseSelectionDialogProps {
   trigger: React.ReactNode;
   onExerciseSelect: (exercise: Exercise) => void;
@@ -105,16 +108,13 @@ export function ExerciseSelectionDialog({
   onExerciseSelect,
   title = "Add Exercise",
 }: ExerciseSelectionDialogProps) {
-  const [view, setView] = useState<"closed" | "search" | "create">("closed");
+  const [view, setView] = useState<View>("closed");
   const isCreating = view === "create";
   const [searchTerm, setSearchTerm] = useState("");
   const [muscleGroupFilter, setMuscleGroupFilter] = useState<string>("all");
   const [selectedMuscleGroup, setSelectedMuscleGroup] = useState<string>("");
 
-  // Edit mode state
-  const [editingExerciseId, setEditingExerciseId] = useState<string | null>(
-    null
-  );
+  const editingExerciseId = typeof view === "object" ? view.editing : null;
   const [editForm, setEditForm] = useState<{
     name: string;
     muscleGroup: string;
@@ -184,7 +184,8 @@ export function ExerciseSelectionDialog({
 
   const updateMutation = api.exercise.update.useMutation({
     onSuccess: () => {
-      setEditingExerciseId(null);
+      // The dialog may have closed while this was saving.
+      setView((now) => (typeof now === "object" ? "search" : now));
       toast.success("Exercise updated successfully!");
 
       // Invalidate queries to refresh exercise list
@@ -321,7 +322,7 @@ export function ExerciseSelectionDialog({
   };
 
   const handleEditExercise = (exercise: Exercise) => {
-    setEditingExerciseId(exercise.id);
+    setView({ editing: exercise.id });
     setEditForm({
       name: exercise.name,
       muscleGroup: exercise.muscleGroup,
@@ -343,7 +344,7 @@ export function ExerciseSelectionDialog({
   };
 
   const handleCancelEdit = () => {
-    setEditingExerciseId(null);
+    setView("search");
     setEditForm({ name: "", muscleGroup: "", equipment: "" });
   };
 
@@ -353,7 +354,6 @@ export function ExerciseSelectionDialog({
     setMuscleGroupFilter("all");
     resetForm();
     setSelectedMuscleGroup("");
-    handleCancelEdit();
   };
 
   const select = (exercise: Exercise) => {

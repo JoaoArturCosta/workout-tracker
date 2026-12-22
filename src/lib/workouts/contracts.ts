@@ -125,6 +125,11 @@ export const CommandEnvelopeSchema = z
     controllerEpoch: WholeNumber.nonnegative(),
     expectedRevision: WholeNumber.nonnegative(),
     command: WorkoutCommandSchema,
+    /**
+     * How long ago the athlete did this, on the device's own clock. An age is
+     * right even when that clock is wrong, unlike a time.
+     */
+    ageMs: WholeNumber.nonnegative().optional(),
   })
   .strict();
 

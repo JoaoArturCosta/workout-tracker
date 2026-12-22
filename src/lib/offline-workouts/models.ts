@@ -99,4 +99,6 @@ export interface LocalWorkout {
   /** Commands the server has not acknowledged, in order. */
   queue: OutboxEntry[];
   block: Block | null;
+  /** A copy given up in an earlier conflict is kept and can be exported. */
+  archived: boolean;
 }

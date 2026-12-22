@@ -2,6 +2,8 @@ import type { SessionWithExercises } from "@/lib/types";
 import type { WorkoutCommand } from "@/lib/workouts/contracts";
 
 /** Test data for the offline store and the session view. */
+export const USER_A = "user-a";
+export const USER_B = "user-b";
 export const SESSION_ID = "220011b7-6a4f-42fa-bb28-abda47f42258";
 export const DEVICE_A = "49e69318-31d0-42bd-96f7-b767710065c2";
 export const DEVICE_B = "2ed6289b-7aad-479b-84e3-f8f9b3fc063b";
@@ -52,6 +54,7 @@ export function serverWorkout(
   });
   return {
     id: SESSION_ID,
+    userId: USER_A,
     templateId: "template",
     templateName: "Push",
     status: "Active",

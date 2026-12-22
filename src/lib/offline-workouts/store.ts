@@ -24,6 +24,7 @@ const WORKOUT_STORES: Parameters<typeof transact>[0] = [
   "snapshots",
   "outbox",
   "syncMetadata",
+  "recovery",
 ];
 
 export class LocalWorkoutError extends Error {
@@ -57,7 +58,9 @@ function readBlock(
 ): Block | null {
   // Only a queued command can be refused; anything else is a leftover.
   if (queue.length === 0) return null;
-  const refused = metadata?.state === "sync-conflicted";
+  const refused =
+    metadata?.state === "sync-conflicted" &&
+    (!metadata.operationId || metadata.operationId === queue[0].operationId);
   if (!refused && snapshot?.status !== "Sync-conflicted") return null;
   const code = (refused && metadata.errorCode) || "STALE_REVISION";
   return {
@@ -72,37 +75,69 @@ async function read(
   tx: OfflineTransaction,
   sessionId: string
 ): Promise<LocalWorkout> {
-  const [snapshot, metadata, queue] = await Promise.all([
+  const [snapshot, metadata, queue, archived] = await Promise.all([
     tx.objectStore("snapshots").get(sessionId),
     tx.objectStore("syncMetadata").get(sessionId),
     tx.objectStore("outbox").index("by-session").getAll(sessionId),
+    tx.objectStore("recovery").getKey(sessionId),
   ]);
   queue.sort((left, right) => left.sequence - right.sequence);
   return {
     snapshot: snapshot ?? null,
     queue,
     block: readBlock(snapshot, metadata, queue),
+    archived: archived !== undefined,
   };
 }
 
-export function readLocalWorkout(sessionId: string): Promise<LocalWorkout> {
-  return transact(WORKOUT_STORES, (tx) => read(tx, sessionId));
+/**
+ * Whether the stored workout belongs to another account than the signed-in
+ * one. Unknown, so false, while signed out or for copies from older versions.
+ */
+const isForeign = (
+  snapshot: OfflineWorkoutSnapshot | null | undefined,
+  userId: string | null
+): boolean => {
+  const owner = snapshot?.data?.userId;
+  return !!owner && !!userId && owner !== userId;
+};
+
+/** Whether the server must know this workout for the signed-in account. */
+export const isOwnedBy = (
+  { snapshot }: LocalWorkout,
+  userId: string | null
+): boolean => !!userId && snapshot?.data?.userId === userId;
+
+/** Another account's workout reads as absent. It stays stored for its owner. */
+export function readLocalWorkout(
+  sessionId: string,
+  userId: string | null
+): Promise<LocalWorkout> {
+  return transact(WORKOUT_STORES, async (tx) => {
+    const local = await read(tx, sessionId);
+    return isForeign(local.snapshot, userId)
+      ? { snapshot: null, queue: [], block: null, archived: false }
+      : local;
+  });
 }
 
-/** Every workout with commands the server has not acknowledged. */
-export function listUnsyncedWorkouts(): Promise<
-  Array<{ sessionId: string; name: string }>
-> {
+/** This account's workouts with commands the server has not acknowledged. */
+export function listUnsyncedWorkouts(
+  userId: string | null
+): Promise<Array<{ sessionId: string; name: string }>> {
   return transact(WORKOUT_STORES, async (tx) => {
     const entries = await tx.objectStore("outbox").getAll();
     const sessionIds = [...new Set(entries.map((entry) => entry.sessionId))];
     const snapshots = await Promise.all(
       sessionIds.map((id) => tx.objectStore("snapshots").get(id))
     );
-    return sessionIds.map((sessionId, index) => ({
-      sessionId,
-      name: snapshots[index]?.data?.templateName ?? "Workout",
-    }));
+    return sessionIds
+      .map((sessionId, index) => ({ sessionId, snapshot: snapshots[index] }))
+      .filter(({ snapshot }) => !isForeign(snapshot, userId))
+      .map(({ sessionId, snapshot }) => ({
+        sessionId,
+        name: snapshot?.data?.templateName ?? "Workout",
+      }));
   });
 }
 
@@ -162,10 +197,13 @@ export function enqueue(
 }
 
 /** Take the first queued command for one send, or null if none may be sent. */
-export function beginAttempt(sessionId: string): Promise<OutboxEntry | null> {
+export function beginAttempt(
+  sessionId: string,
+  userId: string | null
+): Promise<OutboxEntry | null> {
   return transact(WORKOUT_STORES, async (tx) => {
-    const { queue, block } = await read(tx, sessionId);
-    if (block || queue.length === 0) return null;
+    const { snapshot, queue, block } = await read(tx, sessionId);
+    if (block || queue.length === 0 || isForeign(snapshot, userId)) return null;
     const entry = {
       ...queue[0],
       attempts: queue[0].attempts + 1,
@@ -251,7 +289,7 @@ export function resolveWithServer(
   sessionId: string,
   server: SessionWithExercises | null
 ): Promise<void> {
-  return transact([...WORKOUT_STORES, "recovery"], async (tx) => {
+  return transact(WORKOUT_STORES, async (tx) => {
     const local = await read(tx, sessionId);
     if (!local.block && !isFailing(local)) {
       // Resolved in another tab, or the server accepted the command after all.
@@ -278,7 +316,7 @@ export function resolveWithServer(
 
 /** The live local copy and every archived one, as text. Changes nothing. */
 export function exportLocalWorkout(sessionId: string): Promise<string> {
-  return transact([...WORKOUT_STORES, "recovery"], async (tx) => {
+  return transact(WORKOUT_STORES, async (tx) => {
     const local = await read(tx, sessionId);
     const archive = await tx.objectStore("recovery").get(sessionId);
     return formatExport(sessionId, [

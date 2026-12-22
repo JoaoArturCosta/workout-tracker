@@ -15,6 +15,7 @@ import type {
   CommandSet,
   CommandSetResult,
   WorkoutCommandStore,
+  WorkoutCommandTransaction,
 } from "./command-service";
 import type {
   ControllerStore,
@@ -68,241 +69,249 @@ const resultFromRow = ({
         rpe,
       };
 
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/** The command service's reads and writes within an open transaction. */
+export const createWorkoutTransaction = (
+  tx: Transaction
+): WorkoutCommandTransaction => ({
+  findReceipt: async ({ operationId, sessionId, userId }) => {
+    const [row] = await tx
+      .select({ result: operationReceipts.result })
+      .from(operationReceipts)
+      .innerJoin(
+        workoutSessions,
+        eq(operationReceipts.sessionId, workoutSessions.id)
+      )
+      .where(
+        and(
+          eq(operationReceipts.operationId, operationId),
+          eq(operationReceipts.sessionId, sessionId),
+          eq(workoutSessions.userId, userId)
+        )
+      )
+      .limit(1);
+    if (!row) return null;
+    const stored = row.result as JsonReceipt;
+    return {
+      ...stored,
+      result: hydrateResult(stored.result),
+    };
+  },
+  lockWorkout: async ({ sessionId, userId }) => {
+    const [row] = await tx
+      .select({
+        session: workoutSessions,
+        controllerDeviceId: workoutDevices.deviceId,
+      })
+      .from(workoutSessions)
+      .leftJoin(
+        workoutDevices,
+        eq(workoutSessions.controllerDeviceId, workoutDevices.id)
+      )
+      .where(
+        and(
+          eq(workoutSessions.id, sessionId),
+          eq(workoutSessions.userId, userId)
+        )
+      )
+      .for("update", { of: workoutSessions })
+      .limit(1);
+    if (!row) return null;
+
+    const setRows = await tx
+      .select({ set: sessionSets })
+      .from(sessionSets)
+      .innerJoin(
+        sessionExercises,
+        eq(sessionSets.sessionExerciseId, sessionExercises.id)
+      )
+      .where(eq(sessionExercises.sessionId, sessionId))
+      .orderBy(
+        asc(sessionExercises.orderIndex),
+        asc(sessionSets.setNumber)
+      );
+
+    const sets: CommandSet[] = setRows.map(({ set }) => ({
+      id: set.id,
+      exerciseOccurrenceId: set.sessionExerciseId,
+      mode: set.mode,
+      status: set.status,
+      completedAt: set.completedAt,
+      result:
+        set.status === "Completed"
+          ? resultFromRow({
+              mode: set.mode,
+              externalLoadKg: set.externalLoadKg,
+              actualReps: set.actualReps,
+              actualSeconds: set.actualSeconds,
+              rpe: set.rpe,
+            })
+          : null,
+    }));
+
+    return {
+      id: row.session.id,
+      userId: row.session.userId,
+      status: row.session.status,
+      revision: row.session.revision,
+      controllerDeviceId: row.controllerDeviceId,
+      controllerEpoch: row.session.controllerEpoch,
+      startTime: row.session.startTime,
+      endTime: row.session.endTime,
+      durationMinutes: row.session.durationMinutes,
+      sets,
+    };
+  },
+  saveWorkout: async (workout) => {
+    await tx
+      .update(workoutSessions)
+      .set({
+        status: workout.status,
+        revision: workout.revision,
+        endTime: workout.endTime,
+        durationMinutes: workout.durationMinutes,
+        completed: workout.status === "Completed",
+      })
+      .where(eq(workoutSessions.id, workout.id));
+
+    for (const set of workout.sets) {
+      const result = set.result;
+      await tx
+        .update(sessionSets)
+        .set({
+          status: set.status,
+          externalLoadKg: result?.externalLoadKg ?? 0,
+          actualReps:
+            result?.mode === "Reps" ? result.actualReps : null,
+          actualSeconds:
+            result?.mode === "Duration" ? result.actualSeconds : null,
+          rpe: result?.rpe ?? null,
+          completedAt: set.completedAt,
+          completed: set.status === "Completed",
+          weight: String(result?.externalLoadKg ?? 0),
+          reps:
+            result?.mode === "Reps" ? result.actualReps : 0,
+        })
+        .where(eq(sessionSets.id, set.id));
+    }
+  },
+  saveReceipt: async ({
+    operationId,
+    sessionId,
+    controllerEpoch,
+    expectedRevision,
+    commandType,
+    result,
+    postCommitEffect,
+  }) => {
+    await tx.insert(operationReceipts).values({
+      operationId,
+      sessionId,
+      controllerEpoch,
+      expectedRevision,
+      commandType,
+      result: { result, postCommitEffect } satisfies JsonReceipt,
+    });
+  },
+  cancelScheduledRest: async (sessionId, now) => {
+    await tx
+      .update(restPeriods)
+      .set({
+        status: "Cancelled",
+        cancelledAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(restPeriods.sessionId, sessionId),
+          eq(restPeriods.status, "Scheduled")
+        )
+      );
+  },
+  scheduleRest: async ({
+    sessionId,
+    completedSetId,
+    currentSetId,
+    controllerEpoch,
+    startedAt,
+    now,
+  }) => {
+    const [completed] = await tx
+      .select({ restTimeSeconds: sessionExercises.restTimeSeconds })
+      .from(sessionSets)
+      .innerJoin(
+        sessionExercises,
+        eq(sessionSets.sessionExerciseId, sessionExercises.id)
+      )
+      .where(eq(sessionSets.id, completedSetId))
+      .limit(1);
+    const [current] = await tx
+      .select({
+        exerciseName: sessionExercises.exerciseName,
+        setNumber: sessionSets.setNumber,
+        setCount: sessionExercises.setCount,
+        mode: sessionExercises.mode,
+        repsMin: sessionExercises.repsMin,
+        repsMax: sessionExercises.repsMax,
+        targetSeconds: sessionExercises.targetSeconds,
+      })
+      .from(sessionSets)
+      .innerJoin(
+        sessionExercises,
+        eq(sessionSets.sessionExerciseId, sessionExercises.id)
+      )
+      .where(
+        and(
+          eq(sessionSets.id, currentSetId),
+          eq(sessionExercises.sessionId, sessionId),
+          eq(sessionSets.status, "Pending")
+        )
+      )
+      .limit(1);
+    if (!completed || !current) return null;
+
+    const dueAt = new Date(
+      startedAt.getTime() + completed.restTimeSeconds * 1_000
+    );
+    // This rest ended while the device was offline.
+    if (dueAt <= now) return null;
+    const [rest] = await tx
+      .insert(restPeriods)
+      .values({
+        sessionId,
+        completedSetId,
+        currentSetId,
+        status: "Scheduled",
+        dueAt,
+        controllerEpoch,
+        createdAt: startedAt,
+        nextExerciseName: current.exerciseName,
+        nextSetNumber: current.setNumber,
+        nextSetCount: current.setCount,
+        nextMode: current.mode,
+        nextRepsMin: current.repsMin,
+        nextRepsMax: current.repsMax,
+        nextTargetSeconds: current.targetSeconds,
+      })
+      .returning({
+        restId: restPeriods.id,
+        token: restPeriods.token,
+        dueAt: restPeriods.dueAt,
+      });
+    await tx.insert(deliveryEvents).values({
+      restPeriodId: rest.restId,
+      eventType: "Due",
+      occurredAt: rest.dueAt,
+    });
+    return rest;
+  },
+});
+
 export const createDrizzleWorkoutCommandStore = (
   db: Database
 ): WorkoutCommandStore => ({
-  transaction: (run) =>
-    db.transaction(async (tx) =>
-      run({
-        findReceipt: async ({ operationId, sessionId, userId }) => {
-          const [row] = await tx
-            .select({ result: operationReceipts.result })
-            .from(operationReceipts)
-            .innerJoin(
-              workoutSessions,
-              eq(operationReceipts.sessionId, workoutSessions.id)
-            )
-            .where(
-              and(
-                eq(operationReceipts.operationId, operationId),
-                eq(operationReceipts.sessionId, sessionId),
-                eq(workoutSessions.userId, userId)
-              )
-            )
-            .limit(1);
-          if (!row) return null;
-          const stored = row.result as JsonReceipt;
-          return {
-            ...stored,
-            result: hydrateResult(stored.result),
-          };
-        },
-        lockWorkout: async ({ sessionId, userId }) => {
-          const [row] = await tx
-            .select({
-              session: workoutSessions,
-              controllerDeviceId: workoutDevices.deviceId,
-            })
-            .from(workoutSessions)
-            .leftJoin(
-              workoutDevices,
-              eq(workoutSessions.controllerDeviceId, workoutDevices.id)
-            )
-            .where(
-              and(
-                eq(workoutSessions.id, sessionId),
-                eq(workoutSessions.userId, userId)
-              )
-            )
-            .for("update", { of: workoutSessions })
-            .limit(1);
-          if (!row) return null;
-
-          const setRows = await tx
-            .select({ set: sessionSets })
-            .from(sessionSets)
-            .innerJoin(
-              sessionExercises,
-              eq(sessionSets.sessionExerciseId, sessionExercises.id)
-            )
-            .where(eq(sessionExercises.sessionId, sessionId))
-            .orderBy(
-              asc(sessionExercises.orderIndex),
-              asc(sessionSets.setNumber)
-            );
-
-          const sets: CommandSet[] = setRows.map(({ set }) => ({
-            id: set.id,
-            exerciseOccurrenceId: set.sessionExerciseId,
-            mode: set.mode,
-            status: set.status,
-            completedAt: set.completedAt,
-            result:
-              set.status === "Completed"
-                ? resultFromRow({
-                    mode: set.mode,
-                    externalLoadKg: set.externalLoadKg,
-                    actualReps: set.actualReps,
-                    actualSeconds: set.actualSeconds,
-                    rpe: set.rpe,
-                  })
-                : null,
-          }));
-
-          return {
-            id: row.session.id,
-            userId: row.session.userId,
-            status: row.session.status,
-            revision: row.session.revision,
-            controllerDeviceId: row.controllerDeviceId,
-            controllerEpoch: row.session.controllerEpoch,
-            startTime: row.session.startTime,
-            endTime: row.session.endTime,
-            durationMinutes: row.session.durationMinutes,
-            sets,
-          };
-        },
-        saveWorkout: async (workout) => {
-          await tx
-            .update(workoutSessions)
-            .set({
-              status: workout.status,
-              revision: workout.revision,
-              endTime: workout.endTime,
-              durationMinutes: workout.durationMinutes,
-              completed: workout.status === "Completed",
-            })
-            .where(eq(workoutSessions.id, workout.id));
-
-          for (const set of workout.sets) {
-            const result = set.result;
-            await tx
-              .update(sessionSets)
-              .set({
-                status: set.status,
-                externalLoadKg: result?.externalLoadKg ?? 0,
-                actualReps:
-                  result?.mode === "Reps" ? result.actualReps : null,
-                actualSeconds:
-                  result?.mode === "Duration" ? result.actualSeconds : null,
-                rpe: result?.rpe ?? null,
-                completedAt: set.completedAt,
-                completed: set.status === "Completed",
-                weight: String(result?.externalLoadKg ?? 0),
-                reps:
-                  result?.mode === "Reps" ? result.actualReps : 0,
-              })
-              .where(eq(sessionSets.id, set.id));
-          }
-        },
-        saveReceipt: async ({
-          operationId,
-          sessionId,
-          controllerEpoch,
-          expectedRevision,
-          commandType,
-          result,
-          postCommitEffect,
-        }) => {
-          await tx.insert(operationReceipts).values({
-            operationId,
-            sessionId,
-            controllerEpoch,
-            expectedRevision,
-            commandType,
-            result: { result, postCommitEffect } satisfies JsonReceipt,
-          });
-        },
-        cancelScheduledRest: async (sessionId, now) => {
-          await tx
-            .update(restPeriods)
-            .set({
-              status: "Cancelled",
-              cancelledAt: now,
-              updatedAt: now,
-            })
-            .where(
-              and(
-                eq(restPeriods.sessionId, sessionId),
-                eq(restPeriods.status, "Scheduled")
-              )
-            );
-        },
-        scheduleRest: async ({
-          sessionId,
-          completedSetId,
-          currentSetId,
-          controllerEpoch,
-          now,
-        }) => {
-          const [completed] = await tx
-            .select({ restTimeSeconds: sessionExercises.restTimeSeconds })
-            .from(sessionSets)
-            .innerJoin(
-              sessionExercises,
-              eq(sessionSets.sessionExerciseId, sessionExercises.id)
-            )
-            .where(eq(sessionSets.id, completedSetId))
-            .limit(1);
-          const [current] = await tx
-            .select({
-              exerciseName: sessionExercises.exerciseName,
-              setNumber: sessionSets.setNumber,
-              setCount: sessionExercises.setCount,
-              mode: sessionExercises.mode,
-              repsMin: sessionExercises.repsMin,
-              repsMax: sessionExercises.repsMax,
-              targetSeconds: sessionExercises.targetSeconds,
-            })
-            .from(sessionSets)
-            .innerJoin(
-              sessionExercises,
-              eq(sessionSets.sessionExerciseId, sessionExercises.id)
-            )
-            .where(
-              and(
-                eq(sessionSets.id, currentSetId),
-                eq(sessionExercises.sessionId, sessionId),
-                eq(sessionSets.status, "Pending")
-              )
-            )
-            .limit(1);
-          if (!completed || !current) return null;
-
-          const dueAt = new Date(
-            now.getTime() + completed.restTimeSeconds * 1_000
-          );
-          const [rest] = await tx
-            .insert(restPeriods)
-            .values({
-              sessionId,
-              completedSetId,
-              currentSetId,
-              status: "Scheduled",
-              dueAt,
-              controllerEpoch,
-              nextExerciseName: current.exerciseName,
-              nextSetNumber: current.setNumber,
-              nextSetCount: current.setCount,
-              nextMode: current.mode,
-              nextRepsMin: current.repsMin,
-              nextRepsMax: current.repsMax,
-              nextTargetSeconds: current.targetSeconds,
-            })
-            .returning({
-              restId: restPeriods.id,
-              token: restPeriods.token,
-              dueAt: restPeriods.dueAt,
-            });
-          await tx.insert(deliveryEvents).values({
-            restPeriodId: rest.restId,
-            eventType: "Due",
-            occurredAt: rest.dueAt,
-          });
-          return rest;
-        },
-      })
-    ),
+  transaction: (run) => db.transaction((tx) => run(createWorkoutTransaction(tx))),
 });
 
 export const createDrizzleControllerStore = (

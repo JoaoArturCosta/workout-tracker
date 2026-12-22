@@ -49,7 +49,7 @@ export function createRestAlertCommandHooks(
 ): WorkoutCommandHooks {
   const hooks: WorkoutCommandHooks = {
     async afterTransition(tx, context) {
-      const rule = restAfterCommand(context.command);
+      const rule = restAfterCommand(context.before, context.command);
       if (rule === "keep") return undefined;
 
       await tx.cancelScheduledRest(context.after.id, context.now);
@@ -69,6 +69,7 @@ export function createRestAlertCommandHooks(
         completedSetId: context.command.sessionSetId,
         currentSetId: currentSet.id,
         controllerEpoch: context.after.controllerEpoch,
+        startedAt: context.occurredAt,
         now: context.now,
       });
       return rest

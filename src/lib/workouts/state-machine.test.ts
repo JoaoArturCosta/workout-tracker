@@ -242,9 +242,13 @@ describe("ending", () => {
 });
 
 it("schedules rest after a completion, keeps it on edits and cancels it otherwise", () => {
-  expect(restAfterCommand(save("set-1"))).toBe("schedule");
+  const before = activeWorkout(["Completed", "Pending", "Skipped"]);
+  expect(restAfterCommand(before, save("set-2"))).toBe("schedule");
+  expect(restAfterCommand(before, save("set-3"))).toBe("schedule");
+  // A second tab can save a set it still shows as pending.
+  expect(restAfterCommand(before, save("set-1"))).toBe("keep");
   expect(
-    restAfterCommand({ type: "EditCompletedSet", sessionSetId: "set-1", result })
+    restAfterCommand(before, { type: "EditCompletedSet", sessionSetId: "set-1", result })
   ).toBe("keep");
   for (const command of [
     { type: "SkipRest" },
@@ -252,6 +256,6 @@ it("schedules rest after a completion, keeps it on edits and cancels it otherwis
     { type: "Undo", sessionSetId: "set-1" },
     { type: "Finish", sessionSetId: "set-1", result },
   ] as WorkoutCommand[]) {
-    expect(restAfterCommand(command)).toBe("cancel");
+    expect(restAfterCommand(before, command)).toBe("cancel");
   }
 });

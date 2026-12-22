@@ -70,6 +70,7 @@ export type WorkoutCommandTransaction = {
     completedSetId: string;
     currentSetId: string;
     controllerEpoch: number;
+    startedAt: Date;
     now: Date;
   }): Promise<{ restId: string; token: string; dueAt: Date } | null>;
 };
@@ -85,6 +86,8 @@ export type WorkoutCommandHookContext = {
   after: CommandWorkout;
   command: WorkoutCommand;
   envelope: WorkoutCommandEnvelope;
+  /** When the athlete did it, which is before `now` after time offline. */
+  occurredAt: Date;
   now: Date;
 };
 
@@ -131,6 +134,19 @@ const applyCommand = (
     throw error;
   }
 };
+
+/** Close a workout that a command just ended. */
+export const withEndTime = (
+  workout: CommandWorkout,
+  endTime: Date
+): CommandWorkout => ({
+  ...workout,
+  endTime,
+  durationMinutes: Math.max(
+    0,
+    Math.round((endTime.getTime() - workout.startTime.getTime()) / 60_000)
+  ),
+});
 
 const toResult = (workout: CommandWorkout): CommandResult => ({
   sessionId: workout.id,
@@ -197,18 +213,21 @@ export const executeWorkoutCommand = async ({
       );
     }
 
-    const transitioned = applyCommand(before, envelope.command, now);
-    const ended = !isEnded(before.status) && isEnded(transitioned.status);
+    const occurredAt = new Date(
+      Math.min(
+        now.getTime(),
+        Math.max(
+          before.startTime.getTime(),
+          now.getTime() - (envelope.ageMs ?? 0)
+        )
+      )
+    );
+    const transitioned = applyCommand(before, envelope.command, occurredAt);
     const after = {
-      ...transitioned,
+      ...(isEnded(transitioned.status)
+        ? withEndTime(transitioned, occurredAt)
+        : transitioned),
       revision: before.revision + 1,
-      endTime: ended ? now : transitioned.endTime,
-      durationMinutes: ended
-        ? Math.max(
-            0,
-            Math.round((now.getTime() - before.startTime.getTime()) / 60_000)
-          )
-        : transitioned.durationMinutes,
     };
     await tx.saveWorkout(after);
     const postCommitEffect = await hooks.afterTransition?.(tx, {
@@ -216,6 +235,7 @@ export const executeWorkoutCommand = async ({
       after,
       command: envelope.command,
       envelope,
+      occurredAt,
       now,
     });
     const receipt: StoredCommandReceipt = {
