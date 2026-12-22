@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
@@ -31,17 +31,22 @@ export class StartWorkoutError extends Error {
   }
 }
 
-/** Close a stale server session when the user explicitly starts a replacement. */
-export const autoCompleteActiveWorkout = ({
+/**
+ * End the Active workout when the athlete explicitly starts a replacement. It
+ * is Completed only when every planned set was completed, otherwise Partial.
+ */
+export const endReplacedWorkout = ({
   startTime,
   revision,
   controllerEpoch,
+  allSetsCompleted,
   now,
 }: Pick<WorkoutSession, "startTime" | "revision" | "controllerEpoch"> & {
+  allSetsCompleted: boolean;
   now: Date;
 }) => ({
-  status: "Completed" as const,
-  completed: true,
+  status: allSetsCompleted ? ("Completed" as const) : ("Partial" as const),
+  completed: allSetsCompleted,
   endTime: now,
   durationMinutes: Math.max(
     0,
@@ -133,16 +138,31 @@ export const startWorkout = async ({
         .limit(1);
 
       if (activeWorkout) {
-        const completion = autoCompleteActiveWorkout({
+        const [unfinishedSet] = await tx
+          .select({ id: sessionSets.id })
+          .from(sessionSets)
+          .innerJoin(
+            sessionExercises,
+            eq(sessionSets.sessionExerciseId, sessionExercises.id)
+          )
+          .where(
+            and(
+              eq(sessionExercises.sessionId, activeWorkout.id),
+              ne(sessionSets.status, "Completed")
+            )
+          )
+          .limit(1);
+        const ending = endReplacedWorkout({
           startTime: activeWorkout.startTime,
           revision: activeWorkout.revision,
           controllerEpoch: activeWorkout.controllerEpoch,
+          allSetsCompleted: !unfinishedSet,
           now,
         });
 
         await tx
           .update(workoutSessions)
-          .set(completion)
+          .set(ending)
           .where(eq(workoutSessions.id, activeWorkout.id));
 
         await tx

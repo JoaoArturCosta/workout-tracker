@@ -10,6 +10,7 @@ import {
   CardSkeleton,
   StatCardSkeleton,
 } from "@/components/ui/loading-skeleton";
+import { useStartWorkout } from "@/hooks/use-start-workout";
 import { api } from "@/lib/trpc";
 import type { Template, TemplateExercise, Session } from "@/lib/types";
 import {
@@ -25,6 +26,7 @@ import {
   Zap,
   ArrowRight,
 } from "lucide-react";
+import { toast } from "sonner";
 
 export default function HomePage() {
   const { data: session, status } = useSession();
@@ -59,6 +61,30 @@ export default function HomePage() {
     { limit: 7 },
     { enabled: !!session, staleTime: 5 * 60 * 1000 }
   );
+
+  const utils = api.useUtils();
+  const { startWorkout, canStart } = useStartWorkout();
+  const startTemplate = async (templateId: string) => {
+    try {
+      // Read the server now: starting ends whichever workout is Active.
+      const current = await utils.session.getCurrent.fetch(undefined, {
+        staleTime: 0,
+      });
+      if (
+        current &&
+        !window.confirm(
+          `${current.templateName} is still active. End it and start this workout?`
+        )
+      ) {
+        return;
+      }
+      startWorkout(templateId);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to start the workout"
+      );
+    }
+  };
 
   const getGreeting = () => {
     const hour = currentTime.getHours();
@@ -371,10 +397,14 @@ export default function HomePage() {
                         </div>
                       </div>
                     </div>
-                    <Button size="sm" variant="ghost" asChild>
-                      <Link href={`/sessions?template=${template.id}`}>
-                        <Play className="h-4 w-4" />
-                      </Link>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Start ${template.name}`}
+                      disabled={!canStart}
+                      onClick={() => void startTemplate(template.id)}
+                    >
+                      <Play className="h-4 w-4" />
                     </Button>
                   </div>
                 ))}

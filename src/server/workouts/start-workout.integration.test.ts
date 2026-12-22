@@ -142,7 +142,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await pool?.end();
     });
 
-    it("completes the old workout, cancels its rest, and starts the new one", async () => {
+    it("ends the unfinished old workout as Partial, cancels its rest, and starts the new one", async () => {
       const now = new Date("2026-08-11T10:30:00.000Z");
       const replacement = await startWorkout({
         db,
@@ -167,8 +167,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         .from(workoutSessions)
         .where(eq(workoutSessions.id, ids.oldSession));
       expect(oldSession).toEqual({
-        status: "Completed",
-        completed: true,
+        status: "Partial",
+        completed: false,
         endTime: now,
         durationMinutes: 75,
         revision: 8,

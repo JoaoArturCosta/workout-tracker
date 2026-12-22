@@ -13,11 +13,15 @@ An athlete starts a workout from a template, records each set, rests between set
 - `log-prior` prefills values from the last workout of the same template.
 - `log-end` ends early as Partial.
 - `log-discard` discards the workout and hides it from history.
+- `log-home` starts a template from Home, and asks first when a workout is Active.
+- `log-replace` ends the Active workout when another starts.
+- `log-rest-local` counts down rest without alert keys.
 
 ## How to get to it (user POV)
 
 - `Sessions` in the nav, then `Start` on a template card.
-- Home, `Start New Workout`, or the play icon on a template. Both open the sessions list.
+- Home, `Start New Workout`, which opens the sessions list.
+- Home, the play icon on a template, which starts it directly.
 - `Resume` on the `Active workout` banner in the sessions list.
 
 ## Driving it with agent-browser
@@ -115,12 +119,39 @@ Preconditions:
   $V sql "select status from workout_sessions order by start_time" | tee "$EVIDENCE/log-discard-db.txt"
   ```
 
+- **Start from Home.** Choose the play icon beside `Verify Push Day`. With no Active workout it starts at once.
+
+  ```bash
+  ab open $BASE; ab wait '[aria-label="Start Verify Push Day"]:not([disabled])'
+  ab click '[aria-label="Start Verify Push Day"]'
+  ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'
+  $V expect "select count(*) from workout_sessions where status = 'Active'" 1
+  ```
+
+- **Replace an Active workout.** The steps above stored four workouts. Choose the same icon again. It asks `Verify Push Day is still active. End it and start this workout?`. Cancel changes nothing. Accept starts a new workout and ends the unfinished one as `Partial`.
+
+  ```bash
+  ab open $BASE; ab wait '[aria-label="Start Verify Push Day"]:not([disabled])'
+  ab click '[aria-label="Start Verify Push Day"]'; ab wait 1500; ab dialog dismiss; ab wait 1000
+  $V expect "select count(*) from workout_sessions" 4
+  ab click '[aria-label="Start Verify Push Day"]'; ab wait 1500; ab dialog accept
+  ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'
+  $V expect "select count(*) from workout_sessions" 5
+  $V expect "select status || ' ' || completed from workout_sessions order by start_time desc offset 1 limit 1" "Partial false"
+  $V sql "select status, completed from workout_sessions order by start_time" | tee "$EVIDENCE/log-replace-db.txt"
+  ```
+
+- **Rest without alert keys.** Needs its own launch: `$V down`, `VERIFY_ALERTS=off $V up`, then `env` and `login` again. Run Start and Complete a set. The rest card stays after a reload, one row is `Scheduled`, and nothing is published.
+
+  ```bash
+  ab reload; ab wait '[data-testid=rest-timer]'; ab screenshot "$EVIDENCE/log-rest-local.png"
+  $V sql "select status, qstash_message_id is not null as published from rest_periods" | tee "$EVIDENCE/log-rest-local-db.txt"
+  ```
+
 ## Gotchas
 
 - The workout page renders read-only first. Wait for `[data-testid=set-inline-editor]` before typing.
 - Reloading or opening a menu while a save is still syncing can close the menu or publish the rest twice. Use `$V expect` first, as above.
 - `Workout history` renders before templates load. Wait for the template name, not that heading.
 - Every template card has a button named just `Start`. Scope the click to the card.
-- Starting while a workout is Active silently ends the old one as `Completed`, even with unfinished sets.
-- The play icon on Home opens the sessions list. It does not start or preselect that template.
-- **Known app limitation:** without all QStash and VAPID keys, the server stores no rest, so the rest card flashes and vanishes. The script sets local-only keys to avoid this. Plain `npm run dev` with an ordinary `.env.local` shows it.
+- Starting from the sessions list while a workout is Active ends the old one without asking. The banner there warns first.

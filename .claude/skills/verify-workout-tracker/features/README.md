@@ -20,7 +20,7 @@ The maintained source for verifying user-facing behavior. Read this, then use th
 - Save the action and resulting state as a screenshot plus `ab snapshot`, and the stored rows with `$V sql`.
 - Record the sub-feature ID and entry point with each artifact.
 - Report an unreachable path with the command tried and the unmet precondition. Never report it as verified through another path.
-- Steps marked **Known failure** record current app bugs. Run them and report the result. If one passes, update the map.
+- If a step fails because of an app bug, mark it **Known failure** here and report it. None is known now.
 
 ## Feature entry contract
 

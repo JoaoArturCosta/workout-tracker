@@ -6,7 +6,7 @@ import {
   WorkoutModeEnum,
 } from "@/lib/workouts/contracts";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
-import { createDatabaseRestAlertCommandHooksIfConfigured } from "@/server/alerts/rest-hooks";
+import { createDatabaseRestAlertCommandHooks } from "@/server/alerts/rest-hooks";
 import {
   WorkoutCommandError,
   executeWorkoutCommand,
@@ -147,7 +147,7 @@ export const sessionRouter = createTRPCRouter({
           store: createDrizzleWorkoutCommandStore(ctx.db),
           userId: ctx.session.user.id,
           envelope: input,
-          hooks: createDatabaseRestAlertCommandHooksIfConfigured(ctx.db),
+          hooks: createDatabaseRestAlertCommandHooks(ctx.db),
         });
       } catch (error) {
         return commandError(error);

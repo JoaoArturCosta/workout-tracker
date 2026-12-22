@@ -7,7 +7,7 @@ An athlete builds reusable workouts from ordered exercises, each in Reps or Dura
 - `tpl-create` creates a template with an exercise from the library.
 - `tpl-edit` adds an exercise, reorders, and switches one to Duration.
 - `tpl-duplicate` copies a template to the next day.
-- `tpl-archive` hides a template from the list and from new workouts.
+- `tpl-archive` marks a template Archived and hides it from new workouts.
 - `tpl-restore` brings an archived template back.
 
 ## How to get to it (user POV)
@@ -63,18 +63,25 @@ Preconditions:
   ab find role tab click --name "Day 2"; ab wait --text "Verify Pull Day (Copy)"
   ```
 
-- **Archive.** Choose `Archive` on the copy. Day 2 reads `No templates for Day 2.` and the row has an archive date.
+- **Archive.** Choose `Archive` on the copy. Its card stays on Day 2 with an `Archived` badge and only a `Restore` button. The sessions list no longer offers it.
 
   ```bash
-  ab click 'xpath=//*[@data-slot="card"][.//*[text()="Verify Pull Day (Copy)"]]//button[@aria-label="Archive"]'
-  ab wait --text "No templates for Day 2."; ab screenshot "$EVIDENCE/tpl-archive.png"
+  COPY='xpath=//*[@data-slot="card"][.//*[text()="Verify Pull Day (Copy)"]]'
+  ab click "$COPY//button[@aria-label=\"Archive\"]"; ab wait '[aria-label="Restore"]'
+  ab screenshot "$EVIDENCE/tpl-archive.png"
   $V sql "select name, archived_at is not null as archived from workout_templates order by 1" | tee "$EVIDENCE/tpl-archive-db.txt"
+  ab open $BASE/sessions; ab wait --text "Verify Pull Day"
+  ab wait --fn "!document.body.innerText.includes('Verify Pull Day (Copy)')"
   ```
 
-- **Restore. Known failure.** Look for a `Restore` button on Day 2. None exists: the list never shows archived templates, so there is no way to restore one. Expected when fixed: a count of `1`.
+- **Restore.** Back on Day 2, choose `Restore`. The badge goes, `Archive` returns, and the sessions list offers the template again.
 
   ```bash
-  ab get count '[aria-label="Restore"]'
+  ab open $BASE/templates; ab wait --text "Verify Pull Day"; ab find role tab click --name "Day 2"
+  ab wait '[aria-label="Restore"]'; ab click '[aria-label="Restore"]'; ab wait --text "Template restored"
+  ab wait --fn "!document.querySelector('[aria-label=Restore]')"
+  $V expect "select count(*) from workout_templates where archived_at is not null" 0
+  ab open $BASE/sessions; ab wait --text "Verify Pull Day (Copy)"; ab screenshot "$EVIDENCE/tpl-restore.png"
   ```
 
 ## Gotchas

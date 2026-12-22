@@ -123,6 +123,30 @@ describe("rest alert workout hooks", () => {
     );
   });
 
+  it("stores rest without publishing when alerts are not configured", async () => {
+    const tx = {
+      cancelScheduledRest: vi.fn().mockResolvedValue(undefined),
+      scheduleRest: vi.fn().mockResolvedValue({
+        restId: "df4d3631-a503-457d-88b1-08ec772ebf30",
+        token: "8f75a333-d22e-41f0-afb5-00f2069cbe24",
+        dueAt: new Date("2026-07-27T12:02:00Z"),
+      }),
+    } as unknown as AlertWorkoutTransaction;
+    const hooks = createRestAlertCommandHooks();
+
+    await hooks.afterTransition?.(
+      tx,
+      context({
+        type: "CompleteSet",
+        sessionSetId: "set-1",
+        result: { mode: "Reps", actualReps: 10, actualSeconds: null, externalLoadKg: 20, rpe: null },
+      })
+    );
+
+    expect(tx.scheduleRest).toHaveBeenCalledOnce();
+    expect(hooks.afterCommit).toBeUndefined();
+  });
+
   it("invalidates rest when control changes", async () => {
     const tx = {
       cancelScheduledRest: vi.fn().mockResolvedValue(undefined),

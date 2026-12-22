@@ -178,6 +178,33 @@ export async function getSnapshot<TData = unknown>(
   >;
 }
 
+/**
+ * Load the server's version over the local one when it is newer and nothing is
+ * queued. Queued work must go through sync, so it is never overwritten here.
+ * Returns the snapshot that is stored afterwards.
+ */
+export async function adoptServerSnapshot<TData>(
+  server: OfflineWorkoutSnapshot<TData>
+): Promise<OfflineWorkoutSnapshot<TData>> {
+  const tx = (await getOfflineDb()).transaction(
+    [OFFLINE_STORES.snapshots, OFFLINE_STORES.outbox],
+    "readwrite"
+  );
+  const snapshots = tx.objectStore(OFFLINE_STORES.snapshots);
+  const stored = (await snapshots.get(server.sessionId)) as
+    | OfflineWorkoutSnapshot<TData>
+    | undefined;
+  const queued = await tx
+    .objectStore(OFFLINE_STORES.outbox)
+    .index("by-session")
+    .count(server.sessionId);
+  const keepLocal =
+    stored && (queued > 0 || stored.revision >= server.revision);
+  if (!keepLocal) await snapshots.put(server);
+  await tx.done;
+  return keepLocal ? stored : server;
+}
+
 export async function deleteSnapshot(sessionId: string): Promise<void> {
   await (await getOfflineDb()).delete(OFFLINE_STORES.snapshots, sessionId);
 }

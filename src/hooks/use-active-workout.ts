@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getDeviceId, getSnapshot, listOutbox, getSyncMetadata, saveSnapshot } from "@/lib/offline-workouts/db";
+import { adoptServerSnapshot, getDeviceId, getSnapshot, listOutbox, getSyncMetadata, saveSnapshot } from "@/lib/offline-workouts/db";
 import { enqueueCommandWithSnapshot } from "@/lib/offline-workouts/outbox";
 import { syncOutbox, type CommandSender } from "@/lib/offline-workouts/sync";
 import type { CommandEnvelope, WorkoutCommand } from "@/lib/workouts/contracts";
@@ -78,9 +78,8 @@ export function useActiveWorkout<TData = unknown>(options: UseActiveWorkoutOptio
   const refresh = useCallback(async () => {
     if (!sessionId) { setHydrated(true); return; }
     try {
-      const [stored, queued, metadata] = await Promise.all([getSnapshot<TData>(sessionId), listOutbox(sessionId), getSyncMetadata(sessionId)]);
+      const [stored, queued, metadata] = await Promise.all([options.initialSnapshot ? adoptServerSnapshot(options.initialSnapshot) : getSnapshot<TData>(sessionId), listOutbox(sessionId), getSyncMetadata(sessionId)]);
       if (stored) setSnapshotState(stored);
-      else if (options.initialSnapshot) { await saveSnapshot(options.initialSnapshot); setSnapshotState(options.initialSnapshot); }
       setOutbox(queued);
       setSyncState(metadata?.state ?? ((options.online ?? browserOnline()) ? "online" : "offline"));
       setError(null);
@@ -97,7 +96,7 @@ export function useActiveWorkout<TData = unknown>(options: UseActiveWorkoutOptio
       if (result.snapshot) setSnapshotState(result.snapshot);
       setOutbox(result.remaining);
       setError(null);
-    } catch (cause) { setError(cause instanceof Error ? cause : new Error("Unable to sync workout")); setSyncState("sync-conflicted"); setOutbox(await listOutbox(sessionId).catch(() => [])); }
+    } catch (cause) { setError(cause instanceof Error ? cause : new Error("Unable to sync workout")); setSyncState("sync-conflicted"); const [stored, queued] = await Promise.all([getSnapshot<TData>(sessionId).catch(() => undefined), listOutbox(sessionId).catch(() => [])]); if (stored) setSnapshotState(stored); setOutbox(queued); }
   }, [options.online, sessionId]);
 
   useEffect(() => { if (isHydrated && online && sendRef.current) void sync(); }, [isHydrated, online, sync]);

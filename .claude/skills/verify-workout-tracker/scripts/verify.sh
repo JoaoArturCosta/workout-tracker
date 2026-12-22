@@ -21,8 +21,8 @@ export LC_ALL=C
 export DATABASE_URL="postgresql://postgres@127.0.0.1:$PG_PORT/workout_verify"
 export NEXTAUTH_URL="$BASE" NEXTAUTH_SECRET=verify-only-secret
 export GOOGLE_CLIENT_ID=verify GOOGLE_CLIENT_SECRET=verify NEXT_TELEMETRY_DISABLED=1
-# Rest periods are only stored when every alert key is set. QSTASH_URL points at
-# the local stub, so no publish leaves this machine.
+# QSTASH_URL points at the local stub, so no publish leaves this machine.
+# VERIFY_ALERTS=off launches without alert keys, like an ordinary dev setup.
 export QSTASH_URL="http://127.0.0.1:$QSTASH_PORT" QSTASH_TOKEN=verify
 export QSTASH_CURRENT_SIGNING_KEY=verify QSTASH_NEXT_SIGNING_KEY=verify
 export APP_URL=https://verify.invalid VAPID_SUBJECT=mailto:verify@verify.invalid
@@ -90,8 +90,16 @@ up() {
   echo "$ROOT" > "$STATE/root"
   trap 'code=$?; if [[ $code -ne 0 ]]; then echo "launch failed" >&2; teardown >&2; fi' EXIT
 
-  local vapid; vapid="$(cd "$ROOT" && node -p 'const k=require("web-push").generateVAPIDKeys();k.publicKey+" "+k.privateKey')"
-  export NEXT_PUBLIC_VAPID_PUBLIC_KEY="${vapid% *}" VAPID_PRIVATE_KEY="${vapid#* }"
+  if [[ "${VERIFY_ALERTS:-on}" == off ]]; then
+    # An unset key falls back to .env files, which could hold a real QStash token.
+    ! grep -qsE '^ *(export +)?(QSTASH_|VAPID_|NEXT_PUBLIC_VAPID_|APP_URL)' "$ROOT"/.env "$ROOT"/.env.local "$ROOT"/.env.development "$ROOT"/.env.development.local ||
+      die "a .env file sets alert keys; VERIFY_ALERTS=off needs a checkout without them"
+    unset QSTASH_URL QSTASH_TOKEN QSTASH_CURRENT_SIGNING_KEY QSTASH_NEXT_SIGNING_KEY
+    unset APP_URL VAPID_SUBJECT VAPID_PRIVATE_KEY NEXT_PUBLIC_VAPID_PUBLIC_KEY
+  else
+    local vapid; vapid="$(cd "$ROOT" && node -p 'const k=require("web-push").generateVAPIDKeys();k.publicKey+" "+k.privateKey')"
+    export NEXT_PUBLIC_VAPID_PUBLIC_KEY="${vapid% *}" VAPID_PRIVATE_KEY="${vapid#* }"
+  fi
   # Next boots while the database is prepared; it opens no connection until a request.
   set -m
   (cd "$ROOT" && exec node node_modules/next/dist/bin/next dev --turbopack -p "$PORT") > "$STATE/app.log" 2>&1 < /dev/null &

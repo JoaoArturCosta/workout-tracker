@@ -7,9 +7,9 @@ A workout keeps accepting changes offline and syncs them later. Only the device 
 - `off-queue` accepts a set while offline.
 - `off-sync` sends the queued change on reconnect.
 - `dev-readonly` shows the workout read-only on a second device.
-- `dev-takeover` moves control to a device that has started a workout before.
+- `dev-takeover` moves control to a device that has never started a workout.
+- `dev-conflict` stops the old device's queued change and offers the server version.
 - `dev-after-takeover` changes the workout from the new controller.
-- `dev-takeover-new` moves control to a device that has never started one.
 
 ## How to get to it (user POV)
 
@@ -51,34 +51,51 @@ Preconditions:
   b screenshot "$EVIDENCE/dev-readonly.png"
   ```
 
-- **Take over from a new device. Known failure.** Choose `Replace lost device` and confirm. The app reports `The target device is not registered` and control does not move. Expected when fixed: `This device now controls the workout`.
+- **Take over from a new device.** First the old device goes offline and queues set 2. Then choose `Replace lost device` on the second device and confirm. The toast reads `This device now controls the workout`, checkboxes enable, and the stored epoch is `2`.
 
   ```bash
+  ab set offline on; ab wait --fn "!navigator.onLine"
+  ab find label "Weight" fill 99; ab find label "Reps" fill 9
+  ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "2/3 sets"
   b find role button click --name "Workout options"; b find role menuitem click --name "Device control"
+  b wait '[data-testid=controller-controls] button:not([disabled])'
   b find role button click --name "Replace lost device"; b dialog accept
-  b wait --text "The target device is not registered"; b screenshot "$EVIDENCE/dev-takeover-new.png"
-  ```
-
-- **Take over from a known device.** The second device starts its own workout, which completes the first. The first device then takes that one over. The toast reads `This device now controls the workout`, checkboxes enable, and the stored epoch is `2`.
-
-  ```bash
-  b open $BASE/sessions; b wait --text "Starting another workout will complete this one"; b click "$START"
-  b wait --url "**/sessions/*-*"; b wait '[data-testid=set-inline-editor]'
-  ab open "$(b get url)"; ab wait '[data-testid=workout-actions]'
-  ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
-  ab find role button click --name "Replace lost device"; ab dialog accept
-  ab wait --text "This device now controls the workout"; ab press Escape
-  ab wait '[role=checkbox]:not([disabled])'; ab screenshot "$EVIDENCE/dev-takeover.png"
+  b wait --text "This device now controls the workout"; b press Escape
+  b wait '[role=checkbox]:not([disabled])'; b screenshot "$EVIDENCE/dev-takeover.png"
   $V expect "select controller_epoch from workout_sessions where status = 'Active'" 2 | tee "$EVIDENCE/dev-takeover-db.txt"
   ```
 
-- **Change it after takeover. Known failure.** End the workout from the new controller. The screen says `Partial`, but the server rejects the command and the row stays `Active`. Reloading does not recover it. Expected when fixed: `Back to history` appears and the row is `Partial`.
+- **Change it from the new controller.** Complete set 2 there. The stored result is `70`.
 
   ```bash
-  ab find role button click --name "Workout options"; ab find role menuitem click --name "Complete"; ab dialog accept
-  ab wait --text "Partial"; ab wait 2000; ab screenshot "$EVIDENCE/dev-after-takeover.png"
-  $V sql "select status, controller_epoch from workout_sessions order by start_time desc limit 1" | tee "$EVIDENCE/dev-after-takeover-db.txt"
-  grep "The Controlling device changed" "$APP_LOG" | tail -1
+  b wait '[data-testid=set-inline-editor]'
+  b find label "Weight" fill 70; b find label "Reps" fill 7
+  b find role checkbox click --name "Complete Bench Press set 2"; b wait --text "2/3 sets"
+  $V expect "select external_load_kg::float from session_sets where status = 'Completed' order by completed_at desc limit 1" 70
+  ```
+
+- **The old device returns.** Reconnect it. A `Sync conflict` card appears, the badge reads `Sync-conflicted`, and the stored `70` is unchanged. A reload keeps the card and does not send the change again. After `Use server version`, `Bench Press` shows `70 kg · 7 reps` read-only.
+
+  ```bash
+  ab set offline off; ab wait '[data-testid=sync-conflict-dialog]'; ab wait --text "Sync-conflicted"
+  ab screenshot "$EVIDENCE/dev-conflict.png"
+  REJECTED=$(grep -c "POST /api/trpc/session.command.* 409" "$APP_LOG")
+  ab reload; ab wait '[data-testid=sync-conflict-dialog]'; ab wait 2000
+  test "$(grep -c "POST /api/trpc/session.command.* 409" "$APP_LOG")" = "$REJECTED"
+  $V expect "select count(*) from session_sets where external_load_kg = 99" 0
+  ab find role button click --name "Use server version"
+  ab wait --fn "!document.querySelector('[data-testid=sync-conflict-dialog]')"
+  ab find role button click --name "Bench Press"; ab wait --text "70 kg · 7 reps"
+  ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
+  ab screenshot "$EVIDENCE/dev-conflict-resolved.png"
+  ```
+
+- **End it from the new controller.** `Back to history` appears and the row is `Partial`.
+
+  ```bash
+  b find role button click --name "Workout options"; b find role menuitem click --name "Complete"; b dialog accept
+  b wait --text "Back to history"; b screenshot "$EVIDENCE/dev-after-takeover.png"
+  $V expect "select status || ' ' || controller_epoch from workout_sessions order by start_time desc limit 1" "Partial 2" | tee "$EVIDENCE/dev-after-takeover-db.txt"
   ```
 
 ## Gotchas
@@ -86,4 +103,3 @@ Preconditions:
 - The screen updates before the server answers. Only the stored revision proves a sync.
 - A device is a browser profile. Closing an agent-browser session makes the next one a new device.
 - The app shows no offline badge on the workout page. Confirm with `navigator.onLine`.
-- The last step leaves a stuck Active workout. Run `$V down` and `up` before another recipe.

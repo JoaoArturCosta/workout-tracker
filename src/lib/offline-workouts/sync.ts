@@ -52,7 +52,13 @@ function errorCode(value: unknown): string | undefined {
   if (typeof candidate.code === "string") return candidate.code;
   if (typeof candidate.errorCode === "string") return candidate.errorCode;
   if (candidate.data && typeof candidate.data === "object") {
-    const nested = candidate.data as { code?: unknown; errorCode?: unknown };
+    const nested = candidate.data as {
+      code?: unknown;
+      errorCode?: unknown;
+      domainErrorCode?: unknown;
+    };
+    // tRPC's own code is only "CONFLICT"; the domain code says which conflict.
+    if (typeof nested.domainErrorCode === "string") return nested.domainErrorCode;
     if (typeof nested.code === "string") return nested.code;
     if (typeof nested.errorCode === "string") return nested.errorCode;
   }
@@ -147,6 +153,17 @@ export async function syncOutbox<TSnapshot = unknown>(
   const now = options.now ?? Date.now;
   const acknowledged: string[] = [];
   let localSnapshot = await getSnapshot<TSnapshot>(options.sessionId);
+
+  // A true conflict never resolves by retrying. Wait for the athlete.
+  if (localSnapshot?.status === "Sync-conflicted") {
+    options.onStateChange?.("sync-conflicted");
+    return {
+      acknowledged,
+      remaining: await listOutbox(options.sessionId),
+      state: "sync-conflicted",
+      snapshot: localSnapshot,
+    };
+  }
 
   options.onStateChange?.("syncing");
   await saveSyncMetadata({

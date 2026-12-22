@@ -39,10 +39,14 @@ interface RestHookDependencies {
   ): Promise<void>;
 }
 
+/**
+ * Rest periods are workout state, so they are always stored. Without
+ * dependencies no background alert is published and rest is foreground-only.
+ */
 export function createRestAlertCommandHooks(
-  dependencies: RestHookDependencies
+  dependencies?: RestHookDependencies
 ): WorkoutCommandHooks {
-  return {
+  const hooks: WorkoutCommandHooks = {
     async afterTransition(tx, context) {
       if (context.command.type === "EditCompletedSet") {
         return undefined;
@@ -71,7 +75,11 @@ export function createRestAlertCommandHooks(
           }
         : undefined;
     },
+  };
+  if (!dependencies) return hooks;
 
+  return {
+    ...hooks,
     async afterCommit(unsafeEffect) {
       const effect = publishEffectSchema.parse(unsafeEffect);
       const published = await dependencies.publish({
@@ -91,6 +99,8 @@ export function createRestAlertCommandHooks(
 export function createDatabaseRestAlertCommandHooks(
   db: Database
 ): WorkoutCommandHooks {
+  if (!isAlertEnvironmentConfigured()) return createRestAlertCommandHooks();
+
   const runtime = createAlertRuntime();
   return createRestAlertCommandHooks({
     publish: runtime.restPublisher.publish,
@@ -106,14 +116,6 @@ export function createDatabaseRestAlertCommandHooks(
         );
     },
   });
-}
-
-export function createDatabaseRestAlertCommandHooksIfConfigured(
-  db: Database
-): WorkoutCommandHooks | undefined {
-  return isAlertEnvironmentConfigured()
-    ? createDatabaseRestAlertCommandHooks(db)
-    : undefined;
 }
 
 export const restAlertControllerHooks: ControllerHooks = {

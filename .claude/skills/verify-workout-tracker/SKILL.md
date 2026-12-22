@@ -32,6 +32,8 @@ $V login                                                                # once: 
 | App / Postgres / QStash stub | ports 3400 / 55400 / 56400 + slot | Launch refuses a busy port |
 | State | `$TMPDIR/verify-workout-tracker-<slot>` | Removed by `down` |
 
+`VERIFY_ALERTS=off $V up` launches without QStash and VAPID keys, like an ordinary dev setup. It refuses if a `.env` file sets them.
+
 Two instances cannot share one checkout because both would write `.next`. Launch refuses this; use another worktree.
 
 **What is stood in for.** Google sign-in: `login` sets a NextAuth cookie signed with the run's own secret. QStash: publishes go to `scripts/qstash-stub.mjs`, which records them and never calls back. Everything else is the real app.
