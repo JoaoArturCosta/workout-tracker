@@ -103,11 +103,11 @@ A workout finished or discarded while offline and locked on the Controlling devi
 _Avoid_: Completed offline workout, locally ended workout
 
 **Sync-conflicted workout**:
-An Active or Sync-pending workout whose ordered offline changes the server rejected because its workout revision or Controlling device epoch was stale. Sync stops, the local snapshot and queued changes remain intact, and the workout stays read-only until the athlete explicitly resolves it.
+An Active or Sync-pending workout with an offline change the server refused for good, either because its workout revision or Controlling device epoch was stale or because the change itself was not valid. A lost connection or a server error is not a conflict. Sync stops, the local snapshot and queued changes remain intact, and the workout stays read-only until the athlete explicitly resolves it.
 _Avoid_: Broken workout, failed workout
 
 **Recovery archive**:
-The read-only local snapshot and queued changes preserved before resolving a Sync-conflicted workout with the server version. V1 keeps one device-only archive per conflicted workout until the athlete exports or deletes it; refresh and logout do not remove it. The app never evicts it for storage space and warns that clearing PWA or site data will delete it. It cannot overwrite server state.
+The read-only local snapshot and queued changes preserved before resolving a Sync-conflicted workout with the server version. V1 keeps one device-only archive per conflicted workout, and adds to it if that workout conflicts again, until the athlete exports or deletes it; refresh and logout do not remove it. The app never evicts it for storage space and warns that clearing PWA or site data will delete it. It cannot overwrite server state.
 _Avoid_: Backup workout, failed queue
 
 **Controlling device**:

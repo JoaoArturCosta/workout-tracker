@@ -14,7 +14,7 @@ An athlete starts a workout from a template, records each set, rests between set
 - `log-end` ends early as Partial.
 - `log-discard` discards the workout and hides it from history.
 - `log-home` starts a template from Home, and asks first when a workout is Active.
-- `log-replace` ends the Active workout when another starts.
+- `log-replace` ends the Active workout when another starts, after asking.
 - `log-rest-local` counts down rest without alert keys.
 
 ## How to get to it (user POV)
@@ -141,6 +141,14 @@ Preconditions:
   $V sql "select status, completed from workout_sessions order by start_time" | tee "$EVIDENCE/log-replace-db.txt"
   ```
 
+- **Replace from the sessions list.** `Start` there asks the same question. Cancel changes nothing.
+
+  ```bash
+  ab open $BASE/sessions; ab wait --text "Verify Push Day"; ab click "$START"
+  ab wait 1500; ab dialog dismiss; ab wait 1000
+  $V expect "select count(*) from workout_sessions" 5
+  ```
+
 - **Rest without alert keys.** Needs its own launch: `$V down`, `VERIFY_ALERTS=off $V up`, then `env` and `login` again. Run Start and Complete a set. The rest card stays after a reload, one row is `Scheduled`, and nothing is published.
 
   ```bash
@@ -154,4 +162,4 @@ Preconditions:
 - Reloading or opening a menu while a save is still syncing can close the menu or publish the rest twice. Use `$V expect` first, as above.
 - `Workout history` renders before templates load. Wait for the template name, not that heading.
 - Every template card has a button named just `Start`. Scope the click to the card.
-- Starting from the sessions list while a workout is Active ends the old one without asking. The banner there warns first.
+- Home and the sessions list both ask before ending an Active workout, with the same text.

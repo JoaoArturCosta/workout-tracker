@@ -30,7 +30,7 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 
 - [Log a workout](./log-workout.md): start, complete, rest, undo, skip, finish, end early, discard, prior values.
 - [Workout templates](./templates.md): create, edit, reorder, duplicate, archive.
-- [Offline and device control](./offline-and-devices.md): offline changes, read-only second device, takeover.
+- [Offline and device control](./offline-and-devices.md): offline changes, read-only second device, takeover, hand-off, sync conflicts.
 - [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
 
-Not mapped yet: custom exercises, sync-conflict recovery, controller hand-off, signed-out pages. Alert setup exists as a component, but no page renders it.
+Not mapped yet: custom exercises, signed-out pages. Alert setup exists as a component, but no page renders it.

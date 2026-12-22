@@ -10,6 +10,8 @@ A workout keeps accepting changes offline and syncs them later. Only the device 
 - `dev-takeover` moves control to a device that has never started a workout.
 - `dev-conflict` stops the old device's queued change and offers the server version.
 - `dev-after-takeover` changes the workout from the new controller.
+- `dev-handoff` hands control to a second device, which can edit without a reload.
+- `dev-ended-conflict` keeps the queued change reachable when the workout was taken over and ended meanwhile.
 
 ## How to get to it (user POV)
 
@@ -74,7 +76,7 @@ Preconditions:
   $V expect "select external_load_kg::float from session_sets where status = 'Completed' order by completed_at desc limit 1" 70
   ```
 
-- **The old device returns.** Reconnect it. A `Sync conflict` card appears, the badge reads `Sync-conflicted`, and the stored `70` is unchanged. A reload keeps the card and does not send the change again. After `Use server version`, `Bench Press` shows `70 kg · 7 reps` read-only.
+- **The old device returns.** Reconnect it. A `Sync conflict` card appears, the badge reads `Sync-conflicted`, and the stored `70` is unchanged. A reload keeps the card and does not send the change again. After `Use server version` and its confirm, `Bench Press` shows `70 kg · 7 reps` read-only.
 
   ```bash
   ab set offline off; ab wait '[data-testid=sync-conflict-dialog]'; ab wait --text "Sync-conflicted"
@@ -83,7 +85,7 @@ Preconditions:
   ab reload; ab wait '[data-testid=sync-conflict-dialog]'; ab wait 2000
   test "$(grep -c "POST /api/trpc/session.command.* 409" "$APP_LOG")" = "$REJECTED"
   $V expect "select count(*) from session_sets where external_load_kg = 99" 0
-  ab find role button click --name "Use server version"
+  ab find role button click --name "Use server version"; ab dialog accept
   ab wait --fn "!document.querySelector('[data-testid=sync-conflict-dialog]')"
   ab find role button click --name "Bench Press"; ab wait --text "70 kg · 7 reps"
   ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
@@ -96,6 +98,42 @@ Preconditions:
   b find role button click --name "Workout options"; b find role menuitem click --name "Complete"; b dialog accept
   b wait --text "Back to history"; b screenshot "$EVIDENCE/dev-after-takeover.png"
   $V expect "select status || ' ' || controller_epoch from workout_sessions order by start_time desc limit 1" "Partial 2" | tee "$EVIDENCE/dev-after-takeover-db.txt"
+  ```
+
+- **Hand off.** Start a new workout on the first device and open it on the second. The first device types the second one's ID and chooses `Hand off`. The first becomes read-only. The second can edit within about 15 s, without a reload.
+
+  ```bash
+  ab open $BASE/sessions; ab wait --text "Verify Push Day"; ab click "$START"
+  ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'
+  b open "$(ab get url)"; b wait '[data-testid=workout-actions]'; b wait 2000
+  B_ID=$($V sql "select id from workout_devices where id <> (select controller_device_id from workout_sessions where status = 'Active')" | tr -d '[:space:]')
+  ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
+  ab wait '[data-testid=controller-controls]'; ab find label "Next device UUID" fill "$B_ID"
+  ab find role button click --name "Hand off"; ab wait --text "Controller handed off"; ab press Escape
+  ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
+  b wait '[role=checkbox]:not([disabled])'; b screenshot "$EVIDENCE/dev-handoff.png"
+  $V expect "select controller_epoch from workout_sessions where status = 'Active'" 2 | tee "$EVIDENCE/dev-handoff-db.txt"
+  ```
+
+- **Taken over and ended while offline.** The second device goes offline and queues set 1. The first takes control back and ends the workout. When the second reconnects, the card still appears. Home links to the workout until the conflict is resolved.
+
+  ```bash
+  b set offline on; b wait --fn "!navigator.onLine"
+  b find label "Weight" fill 99; b find label "Reps" fill 9
+  b find role checkbox click --name "Complete Bench Press set 1"; b wait --text "1/3 sets"
+  ab reload; ab wait '[data-testid=workout-actions]'
+  ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
+  ab wait '[data-testid=controller-controls] button:not([disabled])'
+  ab find role button click --name "Replace lost device"; ab dialog accept
+  ab wait --text "This device now controls the workout"; ab press Escape; ab wait '[role=checkbox]:not([disabled])'
+  ab find role button click --name "Workout options"; ab find role menuitem click --name "Complete"; ab dialog accept
+  ab wait --text "Back to history"
+  b set offline off; b wait '[data-testid=sync-conflict-dialog]'; b screenshot "$EVIDENCE/dev-ended-conflict.png"
+  WORKOUT=$(b get url); b open $BASE; b wait '[data-testid=unsynced-workouts]'
+  b screenshot "$EVIDENCE/dev-ended-conflict-home.png"
+  b open "$WORKOUT"; b wait '[data-testid=sync-conflict-dialog]'
+  b find role button click --name "Use server version"; b dialog accept; b wait --text "Back to history"
+  $V expect "select count(*) from session_sets where external_load_kg = 99" 0 | tee "$EVIDENCE/dev-ended-conflict-db.txt"
   ```
 
 ## Gotchas
