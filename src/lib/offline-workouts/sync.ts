@@ -73,7 +73,7 @@ const drains = new Map<string, Drain>();
 export function drainOutbox(
   sessionId: string,
   send: CommandSender,
-  /** The signed-in account, or null while it is unknown. */
+  /** Whose commands to send. For null, nobody's. */
   userId: string | null
 ): Promise<DrainResult> {
   const running = drains.get(sessionId);

@@ -143,7 +143,7 @@ describe("drainOutbox", () => {
       "an unowned workout from an older version is not found",
       apiError(404, "WORKOUT_NOT_FOUND"),
       unowned,
-      null,
+      store.ANY_ACCOUNT,
     ],
   ])("waits for the owner when %s", async (_name, error, workout, userId) => {
     await store.adoptServer(workout);

@@ -55,8 +55,9 @@ describe("ControllerControls", () => {
   });
 
   it("says when the devices can't be loaded", () => {
-    render(<ControllerControls {...props} devices={undefined} devicesError="Offline" controllerState="Controlling" open />);
-    expect(screen.getByRole("alert")).toHaveTextContent("can't be loaded");
+    render(<ControllerControls {...props} devicesError="You are offline" controllerState="Controlling" open />);
+    expect(screen.getByRole("alert")).toHaveTextContent("You are offline");
+    expect(screen.queryByRole("button", { name: /Hand off to/ })).not.toBeInTheDocument();
   });
 
   it("supports a controlled dialog without a visible trigger", () => {

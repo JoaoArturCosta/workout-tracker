@@ -22,6 +22,7 @@ import { PreviousSessionValues } from "@/components/sessions/previous-session-va
 import { ControllerControls } from "@/components/sessions/controller-controls";
 import { exportLocalCopy } from "@/components/sessions/export-local-copy";
 import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
+import { useOnline } from "@/hooks/use-online";
 import { ArrowLeft, Download, LogIn } from "lucide-react";
 import { toast } from "sonner";
 
@@ -42,8 +43,10 @@ export default function SessionPage({ params }: SessionPageProps) {
   const view = deriveSessionView({ server, serverError, local, sync, deviceId, auth });
   const control = useDeviceControl({ sessionId, deviceId, register: isAuthenticated && server?.status === "Active", refresh });
   const [controllerOpen, setControllerOpen] = useState(false);
+  const online = useOnline();
   // Refetched while open, so a device appears as soon as it opens the workout.
-  const devices = api.device.list.useQuery(undefined, { enabled: isAuthenticated && controllerOpen, staleTime: 0, refetchInterval: 3_000 });
+  // Asked even if the session looks lost: one failed check reads the same.
+  const devices = api.device.list.useQuery(undefined, { enabled: controllerOpen, staleTime: 0, refetchInterval: 3_000 });
   const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
 
   const workout = "workout" in view ? view.workout : undefined;
@@ -108,7 +111,7 @@ export default function SessionPage({ params }: SessionPageProps) {
     {sync.type === "storage-error" && <p role="alert" className="text-sm text-destructive">Changes can&apos;t be saved on this device: {sync.message}</p>}
     {sync.type === "queued" && sync.reason === "signed-out" && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><p className="text-sm">Sign in with the account that started this workout to sync {sync.count} {sync.count === 1 ? "change" : "changes"}.</p><Button size="sm" onClick={() => signIn()}><LogIn />Sign in</Button></CardContent></Card>}
     {!ended && <WorkoutActions onDeviceControl={canMoveControl ? () => setControllerOpen(true) : undefined} canUndo={!readOnly && completedSets > 0} onUndo={readOnly ? undefined : () => { if (latestCompletedSetId) void change({ type: "Undo", sessionSetId: latestCompletedSetId }); }} onEnd={readOnly ? undefined : () => void change({ type: "End" })} onDiscard={readOnly ? undefined : () => void change({ type: "Discard" })} />}
-    {canMoveControl && <ControllerControls deviceId={deviceId} devices={devices.data} devicesError={devices.error?.message ?? (devices.fetchStatus === "paused" ? "You are offline" : null)} open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={view.controllerDeviceId === deviceId ? "Controlling" : "ReadOnly"} controllerDeviceId={view.controllerDeviceId} controllerEpoch={view.controllerEpoch} acknowledgedRevision={view.revision} pendingOperationCount={local?.queue.length ?? 0} disabled={control.state !== "idle"} onHandoff={(nextDeviceId) => void control.handOff(nextDeviceId)} onReplaceLostDevice={() => { if (window.confirm("Replace the lost controller? Unsynced changes may be lost.")) void control.takeOver(); }} />}
+    {canMoveControl && <ControllerControls deviceId={deviceId} devices={devices.data} devicesError={!online ? "You are offline. Connect to hand off." : devices.error?.data?.httpStatus === 401 ? "Sign in to hand off." : devices.error ? "Your devices can't be loaded. Trying again…" : null} open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={view.controllerDeviceId === deviceId ? "Controlling" : "ReadOnly"} controllerDeviceId={view.controllerDeviceId} controllerEpoch={view.controllerEpoch} acknowledgedRevision={view.revision} pendingOperationCount={local?.queue.length ?? 0} disabled={control.state !== "idle"} onHandoff={(nextDeviceId) => void control.handOff(nextDeviceId)} onReplaceLostDevice={() => { if (window.confirm("Replace the lost controller? Unsynced changes may be lost.")) void control.takeOver(); }} />}
     {view.workout.rest && !readOnly && <RestTimer startedAt={view.workout.rest.startedAt} dueAt={view.workout.rest.dueAt} onSkip={() => void change({ type: "SkipRest" })} />}
     <Card><CardHeader><CardTitle>Exercises</CardTitle></CardHeader><CardContent><WorkoutChecklist exercises={exercises} prior={priorQueryEnabled ? priorQuery.data : undefined} selectedSetId={selectedSetId} onSelectSet={setSelectedSetId} readOnly={readOnly} onCompleteSet={completeSet} onUncompleteSet={(setId) => void change({ type: "Undo", sessionSetId: setId })} onSkipSet={!readOnly && currentId && pendingCount > 1 ? skipSet : undefined} onSaveSet={saveSet} /></CardContent></Card>
     {!ended && selectedOccurrence && selected && <PreviousSessionValues templateId={view.workout.templateId} exerciseId={selectedOccurrence.exerciseId} mode={selectedOccurrence.mode} setNumber={selected.set.setNumber} prior={priorQuery.data ?? null} />}

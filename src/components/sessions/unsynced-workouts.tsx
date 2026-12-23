@@ -13,6 +13,8 @@ import { drainAll } from "@/lib/offline-workouts/sync";
 import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
 
+const OTHER_TAB_SEND_MS = 1_000;
+
 /**
  * Sends changes left on this device by earlier workouts, and links to any
  * workout that still has some. Without it, a workout ended offline and never
@@ -50,14 +52,20 @@ export function UnsyncedWorkouts() {
     const run = () => void sync().catch(() => undefined);
     run();
     window.addEventListener("online", run);
-    // The tab that made a change also sends it.
+    // The tab that made a change also sends it. Give it a moment, so a normal
+    // save does not flash here as unsynced.
+    let timer: number | undefined;
     const stopListening = onOtherTabChange(() => {
-      refreshLists();
-      void show().catch(() => undefined);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        refreshLists();
+        void show().catch(() => undefined);
+      }, OTHER_TAB_SEND_MS);
     });
     return () => {
       cancelled = true;
       stopListening();
+      window.clearTimeout(timer);
       window.removeEventListener("online", run);
     };
   }, [known, send, userId, utils]);

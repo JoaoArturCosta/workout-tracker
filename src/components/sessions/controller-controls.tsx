@@ -24,6 +24,7 @@ export interface ControllerControlsProps {
   deviceId: string | null;
   /** The account's devices, most recent first. Undefined until loaded. */
   devices: KnownDevice[] | undefined;
+  /** Why hand-off is unavailable. Shown instead of the devices. */
   devicesError?: string | null;
   controllerState: "Controlling" | "ReadOnly";
   controllerDeviceId: string | null;
@@ -52,7 +53,7 @@ function lastSeen(at: Date | string): string {
 export function ControllerControls({ deviceId, devices, devicesError, controllerState, controllerDeviceId, controllerEpoch, acknowledgedRevision, pendingOperationCount, onHandoff, onReplaceLostDevice, open, onOpenChange, hideTrigger = false, disabled = false }: ControllerControlsProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const controlling = controllerState === "Controlling";
-  const others = devices?.filter((device) => device.deviceId !== deviceId);
+  const others = devicesError ? undefined : devices?.filter((device) => device.deviceId !== deviceId);
   const controller = devices?.find((device) => device.deviceId === controllerDeviceId);
   const dialogOpen = open ?? uncontrolledOpen;
   const setDialogOpen = (nextOpen: boolean) => {
@@ -82,7 +83,7 @@ export function ControllerControls({ deviceId, devices, devicesError, controller
         </DialogHeader>
         {controlling ? (
           <div className="grid gap-3">
-            {!others && <p className="text-sm text-muted-foreground" role={devicesError ? "alert" : "status"}>{devicesError ? "Your devices can't be loaded. Check the connection." : "Looking for your devices…"}</p>}
+            {!others && <p className="text-sm text-muted-foreground" role={devicesError ? "alert" : "status"}>{devicesError ?? "Looking for your devices…"}</p>}
             {others && others.length > 0 && <ul className="grid gap-2" aria-label="Your other devices">
               {others.map((device) => <li key={device.deviceId} className="flex items-center justify-between gap-3 rounded-lg border p-3">
                 <div className="min-w-0">

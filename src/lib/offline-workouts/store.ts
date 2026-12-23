@@ -106,13 +106,15 @@ type Stored = OfflineWorkoutSnapshot | null | undefined;
 const ownerOf = (snapshot: Stored): string | null =>
   snapshot?.data?.userId ?? null;
 
+/** For checks that must see every stored workout. Never show the result. */
+export const ANY_ACCOUNT = "any-account";
+
 /**
- * Whether the signed-in account may not use the stored workout: it belongs to
- * another one, or nobody has claimed it yet. Signed out or offline there is
- * no account to compare with, and the device's own workouts stay usable.
+ * Whether the account may not use the stored workout: it belongs to another
+ * one, or nobody has claimed it yet. Without an account, all of them are.
  */
 const isForeign = (snapshot: Stored, userId: string | null): boolean =>
-  !!userId && ownerOf(snapshot) !== userId;
+  userId !== ANY_ACCOUNT && (!userId || ownerOf(snapshot) !== userId);
 
 /** A foreign workout reads as absent. It stays stored for its owner. */
 export function readLocalWorkout(
@@ -144,10 +146,7 @@ const listQueued = () =>
     }));
   });
 
-/**
- * This account's workouts with commands the server has not acknowledged, or
- * every account's for null.
- */
+/** This account's workouts with commands the server has not acknowledged. */
 export async function listUnsyncedWorkouts(
   userId: string | null
 ): Promise<Array<{ sessionId: string; name: string }>> {

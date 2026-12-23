@@ -2,10 +2,11 @@
 
 import { SessionProvider, useSession } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { writeLastAccount } from "@/hooks/use-account";
 import { api, trpcClient } from "@/lib/trpc";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 interface ProvidersProps {
@@ -22,7 +23,8 @@ export function Providers({ children }: ProvidersProps) {
 }
 
 /**
- * Starts the app over, with an empty query cache, when another account signs
+ * Remembers the last account on this device, whichever page it opened. Also
+ * starts the app over, with an empty query cache, when another account signs
  * in. Signing out does not: a lost connection looks the same, and must not
  * interrupt a workout.
  */
@@ -32,6 +34,9 @@ export function AccountScope({ children }: ProvidersProps) {
   if (userId && userId !== scope.userId) {
     setScope({ userId, key: scope.userId ? scope.key + 1 : scope.key });
   }
+  useEffect(() => {
+    if (userId) writeLastAccount(userId);
+  }, [userId]);
   return <QueryProvider key={scope.key}>{children}</QueryProvider>;
 }
 

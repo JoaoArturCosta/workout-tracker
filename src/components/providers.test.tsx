@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AccountScope } from "./providers";
 
@@ -12,7 +12,29 @@ vi.mock("next-auth/react", () => ({
   }),
 }));
 
+const stored = new Map<string, string>();
+beforeEach(() => {
+  session.userId = undefined;
+  stored.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
 describe("AccountScope", () => {
+  it("remembers the last account on any page, also after signing out", () => {
+    const show = (userId?: string) => {
+      session.userId = userId;
+      return <AccountScope>page</AccountScope>;
+    };
+    const view = render(show("ana"));
+    view.rerender(show("bea"));
+    view.rerender(show());
+    expect(stored.get("last-account")).toBe("bea");
+  });
+
   it("starts with an empty cache only when another account signs in", () => {
     let client: ReturnType<typeof useQueryClient> | undefined;
     const Probe = () => {

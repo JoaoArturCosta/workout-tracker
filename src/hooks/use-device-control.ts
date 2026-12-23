@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { describeDevice } from "@/lib/device-label";
-import { readLocalWorkout } from "@/lib/offline-workouts/store";
+import { ANY_ACCOUNT, readLocalWorkout } from "@/lib/offline-workouts/store";
 import { api } from "@/lib/trpc";
 
 export type ControlChange = "idle" | "handing-off" | "taking-over";
@@ -58,7 +58,10 @@ export function useDeviceControl({
     state,
     handOff: (nextDeviceId: string) =>
       run("handing-off", "Controller handed off", async () => {
-        const { snapshot, queue } = await readLocalWorkout(sessionId, null);
+        const { snapshot, queue } = await readLocalWorkout(
+          sessionId,
+          ANY_ACCOUNT
+        );
         if (!snapshot || !deviceId) throw new Error("The workout has not loaded");
         await client.device.handoff.mutate({
           sessionId,

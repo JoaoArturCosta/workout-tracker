@@ -47,6 +47,7 @@ describe("useAccount", () => {
     expect(result.current).toEqual({ userId: "ana", known: true });
     session.current = signedIn("bea");
     rerender();
+    expect(result.current).toEqual({ userId: "bea", known: true });
     session.current = signedOut;
     rerender();
     expect(result.current).toEqual({ userId: "bea", known: true });

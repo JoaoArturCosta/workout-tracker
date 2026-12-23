@@ -23,6 +23,7 @@ import {
   exportLocalWorkout,
   FAILING_AFTER,
   isFailing,
+  ANY_ACCOUNT,
   listUnsyncedWorkouts,
   readLocalWorkout,
   recordServerFailure,
@@ -247,10 +248,12 @@ describe("two accounts in one browser", () => {
     expect((await read()).queue).toHaveLength(1);
   });
 
-  it("keeps it usable while nobody is known to be signed in", async () => {
+  it("shows nothing when no account is known", async () => {
     await adoptServer(serverWorkout());
     await change(1);
-    expect((await readLocalWorkout(SESSION_ID, null)).queue).toHaveLength(1);
+    expect((await readLocalWorkout(SESSION_ID, null)).snapshot).toBeNull();
+    expect(await listUnsyncedWorkouts(null)).toEqual([]);
+    expect(await listUnsyncedWorkouts(ANY_ACCOUNT)).toHaveLength(1);
   });
 });
 

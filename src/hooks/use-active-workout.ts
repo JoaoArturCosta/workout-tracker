@@ -10,6 +10,7 @@ import { useOnline } from "@/hooks/use-online";
 import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import {
   adoptServer,
+  ANY_ACCOUNT,
   enqueue,
   readLocalWorkout,
   resolveWithServer,
@@ -220,7 +221,7 @@ export function useActiveWorkout({
         // For another account's workout this only means "not yours". Ask who
         // is signed in now; another tab may have changed it.
         const session = await getSession();
-        const { snapshot } = await readLocalWorkout(sessionId, null);
+        const { snapshot } = await readLocalWorkout(sessionId, ANY_ACCOUNT);
         const owner = snapshot?.data.userId;
         if (owner && owner === session?.user.id) return null;
         throw new Error("Sign in with the account that started this workout");

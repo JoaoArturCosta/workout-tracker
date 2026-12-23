@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
-import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
+import { ANY_ACCOUNT, listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { drainAll } from "@/lib/offline-workouts/sync";
 import { api } from "@/lib/trpc";
 
@@ -40,7 +40,7 @@ export function useStartWorkout() {
       });
       if (current) {
         // The server says this one is ours, so whatever is queued for it is too.
-        const unsynced = await listUnsyncedWorkouts(null);
+        const unsynced = await listUnsyncedWorkouts(ANY_ACCOUNT);
         if (unsynced.some(({ sessionId }) => sessionId === current.id)) {
           toast.error(
             `${current.templateName} has changes that did not sync. Open it before starting another workout.`

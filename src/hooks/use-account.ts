@@ -21,8 +21,9 @@ export function useAccount(): { userId: string | null; known: boolean } {
   const [waited, setWaited] = useState(false);
 
   useEffect(() => {
-    if (signedIn) writeLastAccount(signedIn);
-    setLast(signedIn ?? readLastAccount());
+    // Kept in memory too: storage can be blocked, and one failed session check
+    // must not hide the open workout.
+    setLast((previous) => signedIn ?? readLastAccount() ?? previous ?? null);
   }, [signedIn]);
   useEffect(() => {
     const timer = window.setTimeout(() => setWaited(true), MAX_WAIT_MS);
@@ -37,7 +38,6 @@ export function useAccount(): { userId: string | null; known: boolean } {
   };
 }
 
-// Storage can be blocked. The account is then only known while signed in.
 function readLastAccount(): string | null {
   try {
     return window.localStorage.getItem(LAST_ACCOUNT_KEY);
@@ -46,7 +46,8 @@ function readLastAccount(): string | null {
   }
 }
 
-function writeLastAccount(userId: string) {
+/** Call from every page, so the last account is never an earlier one. */
+export function writeLastAccount(userId: string) {
   try {
     window.localStorage.setItem(LAST_ACCOUNT_KEY, userId);
   } catch {}
