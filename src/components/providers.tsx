@@ -3,7 +3,7 @@
 import { SessionProvider, useSession } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readLastAccount, writeLastAccount } from "@/hooks/use-account";
-import { api, trpcClient } from "@/lib/trpc";
+import { api, setRequestAccount, trpcClient } from "@/lib/trpc";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { useEffect, useState } from "react";
@@ -39,6 +39,8 @@ export function AccountScope({ children }: ProvidersProps) {
   if (userId && userId !== scope.userId) {
     setScope({ userId, key: scope.userId ? scope.key + 1 : scope.key });
   }
+  // Set while rendering: the pages below send requests in their first effects.
+  setRequestAccount(scope.userId);
   useEffect(() => {
     if (userId) writeLastAccount(userId);
   }, [userId]);

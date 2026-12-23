@@ -4,6 +4,7 @@ import { type Session } from "next-auth";
 import { ZodError } from "zod";
 
 import { getServerSession } from "next-auth/next";
+import { ACCOUNT_HEADER, sessionFor } from "@/lib/account-header";
 import { authOptions } from "@/lib/auth";
 import { db, type Database } from "@/lib/db";
 
@@ -49,7 +50,7 @@ export const createTRPCContext = async (opts: CreateNextContextOptions) => {
   const session = await getServerSession(req, res, authOptions);
 
   return createInnerTRPCContext({
-    session,
+    session: sessionFor(session, req.headers[ACCOUNT_HEADER]),
   });
 };
 

@@ -2,12 +2,25 @@ import { createTRPCReact } from "@trpc/react-query";
 import { httpBatchLink, httpLink, loggerLink, splitLink } from "@trpc/client";
 import { type inferRouterInputs, type inferRouterOutputs } from "@trpc/server";
 
+import { ACCOUNT_HEADER } from "@/lib/account-header";
 import { type AppRouter } from "@/server/api/root";
 
 const getBaseUrl = () => {
   if (typeof window !== "undefined") return ""; // browser should use relative url
   if (process.env.NEXTAUTH_URL) return process.env.NEXTAUTH_URL; // SSR should use NEXTAUTH_URL
   return `http://localhost:${process.env.PORT ?? 3000}`; // dev SSR should use localhost
+};
+
+let account: string | null = null;
+
+/** Whom the next requests are for: the account this tab shows data of. */
+export function setRequestAccount(userId: string | null) {
+  account = userId;
+}
+
+const linkOptions = {
+  url: `${getBaseUrl()}/api/trpc`,
+  headers: () => (account ? { [ACCOUNT_HEADER]: account } : {}),
 };
 
 /** A set of type-safe react-query hooks for your tRPC API. */
@@ -23,8 +36,8 @@ export const trpcClient = api.createClient({
     // Queued workout commands go alone, so a slow query can't hold them up.
     splitLink({
       condition: (op) => op.context.skipBatch === true,
-      true: httpLink({ url: `${getBaseUrl()}/api/trpc` }),
-      false: httpBatchLink({ url: `${getBaseUrl()}/api/trpc` }),
+      true: httpLink(linkOptions),
+      false: httpBatchLink(linkOptions),
     }),
   ],
 });
