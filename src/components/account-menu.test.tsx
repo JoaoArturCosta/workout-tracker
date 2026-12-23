@@ -1,0 +1,61 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
+import { signOut } from "@/lib/session-client";
+import { renderWithApi } from "@/test/api";
+import { AccountMenu } from "./account-menu";
+
+vi.mock("@/lib/session-client", () => ({
+  signOut: vi.fn(async () => true),
+  useSession: () => ({ status: "authenticated", data: { user: { id: "me", name: "Vera" } } }),
+}));
+vi.mock("@/hooks/use-device-id", () => ({ useDeviceId: () => "device" }));
+vi.mock("@/lib/offline-workouts/store", () => ({ listUnsyncedWorkouts: vi.fn(async () => []) }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+});
+
+async function choose(name: string, handlers = {}) {
+  const user = userEvent.setup();
+  renderWithApi(<AccountMenu />, handlers);
+  await user.click(screen.getByRole("button", { name: "Account" }));
+  await user.click(await screen.findByRole("menuitem", { name }));
+  return user;
+}
+
+it("offers alert setup", async () => {
+  await choose("Rest alerts", {
+    "device.pushStatus": () => ({
+      subscriptionId: null,
+      installed: false,
+      backgroundAlertReady: false,
+      publicVapidKey: "key",
+    }),
+  });
+  expect(await screen.findByText("Get rest-finished alerts")).toBeVisible();
+});
+
+it("signs out at once when everything is synced", async () => {
+  await choose("Sign out");
+  await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+});
+
+it("asks first when changes are not synced", async () => {
+  vi.mocked(listUnsyncedWorkouts).mockResolvedValue([{ sessionId: "s", name: "Push" }]);
+  const user = await choose("Sign out");
+  expect(await screen.findByText("Sign out with unsynced changes?")).toBeVisible();
+  expect(signOut).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Sign out" }));
+  await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+});
+
+it("says so when signing out failed", async () => {
+  vi.mocked(listUnsyncedWorkouts).mockResolvedValue([]);
+  vi.mocked(signOut).mockResolvedValue(false);
+  await choose("Sign out");
+  expect(await screen.findByText(/Could not sign out/)).toBeVisible();
+});

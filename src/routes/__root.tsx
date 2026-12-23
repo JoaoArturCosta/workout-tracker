@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { BarChart3, Dumbbell, Play, TrendingUp } from "lucide-react";
 
+import { AccountMenu } from "@/components/account-menu";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Providers } from "@/components/providers";
 import { RouteAnnouncer } from "@/components/route-announcer";
@@ -125,6 +126,7 @@ function Navigation() {
                           <BarChart3 className="h-4 w-4" />
                           <span className="hidden sm:inline">Progress</span>
                         </Link>
+                      <AccountMenu />
                     </div>
                   </div>
                 </div>

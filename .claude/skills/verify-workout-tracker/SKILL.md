@@ -32,7 +32,7 @@ $V login                                                                # once: 
 | App / Postgres / QStash stub | ports 3400 / 55400 / 56400 + slot | Launch refuses a busy port |
 | State | `$TMPDIR/verify-workout-tracker-<slot>` | Removed by `down` |
 
-`VERIFY_ALERTS=off $V up` launches without QStash and VAPID keys, like an ordinary dev setup. It refuses if a `.env` file sets them.
+`VERIFY_ALERTS=off $V up` launches without QStash and VAPID keys, like an ordinary dev setup. It refuses if a `.env` file sets them. It does not work with `VERIFY_APP=build`: production requires the keys.
 
 `VERIFY_APP=build $V up` builds the app and serves the production build, the only one with a service worker. Use it to prove offline opening, updates and response headers. `vite dev` registers no worker.
 

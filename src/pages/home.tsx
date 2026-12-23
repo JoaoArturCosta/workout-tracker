@@ -53,7 +53,7 @@ export default function HomePage() {
   const recentSession = recentQuery.data;
 
   const weightQuery = api.progress.getBodyWeightHistory.useQuery(
-    { timeframe: "week" },
+    { limit: 1 },
     { enabled: !!session, staleTime: 10 * 60 * 1000 } // Cache for 10 minutes
   );
   const currentWeight = weightQuery.data?.[0];

@@ -76,6 +76,33 @@ it("Home asks for the workouts of this week, not the last seven", async () => {
   );
 });
 
+it("Progress lists the history of the chosen timeframe", async () => {
+  const user = userEvent.setup();
+  const old = {
+    id: "old",
+    templateName: "Last spring",
+    startTime: "2026-04-01T08:00:00.000Z",
+    status: "Completed",
+    stats: { totalVolume: 0, durationSetCount: 0, totalActualSeconds: 0 },
+  };
+  renderWithApi(<ProgressPage />, {
+    ...empty,
+    "progress.getSessionHistory": ({ timeframe }: { timeframe: string }) =>
+      timeframe === "all" ? [old] : [],
+  });
+  expect(await screen.findByText("No ended workouts in this timeframe.")).toBeVisible();
+  await user.click(screen.getByRole("combobox", { name: "Timeframe" }));
+  await user.click(await screen.findByRole("option", { name: "All time" }));
+  expect(await screen.findByText("Last spring")).toBeVisible();
+});
+
+it("Home shows the last body weight, however old", async () => {
+  const { request } = renderWithApi(<HomePage />, empty);
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("progress.getBodyWeightHistory", { limit: 1 })
+  );
+});
+
 describe("body weight", () => {
   const button = () => screen.getByRole("button", { name: "Log" });
 

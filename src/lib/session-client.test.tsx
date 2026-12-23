@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getSession, SessionProvider, useSession } from "./session-client";
+import { getSession, SessionProvider, signOut, useSession } from "./session-client";
 
 const ana = { user: { id: "ana" }, expires: "" };
 let respond: () => Promise<Response>;
@@ -89,5 +89,52 @@ describe("getSession", () => {
     expect(await getSession()).toBeNull();
     offline();
     expect(await getSession()).toBeNull();
+  });
+});
+
+describe("signOut", () => {
+  const unsubscribe = vi.fn(async () => true);
+  const assign = vi.fn();
+  const serve = (sessionAfter: unknown) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(url.endsWith("/csrf") ? { csrfToken: "t" } : sessionAfter)
+      )
+    );
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("location", { assign });
+    vi.stubGlobal("navigator", {
+      serviceWorker: {
+        getRegistration: async () => ({
+          pushManager: { getSubscription: async () => ({ unsubscribe }) },
+        }),
+      },
+    });
+  });
+
+  it("stops this device's alerts and opens Home", async () => {
+    serve(null);
+    expect(await signOut()).toBe(true);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/auth/signout",
+      expect.objectContaining({ method: "POST", body: new URLSearchParams({ csrfToken: "t" }) })
+    );
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(assign).toHaveBeenCalledWith("/");
+  });
+
+  it("changes nothing when the server kept the session", async () => {
+    serve(ana);
+    expect(await signOut()).toBe(false);
+    expect(unsubscribe).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing without a connection", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    expect(await signOut()).toBe(false);
+    expect(unsubscribe).not.toHaveBeenCalled();
   });
 });

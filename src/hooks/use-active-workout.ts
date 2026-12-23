@@ -29,6 +29,12 @@ import { isEnded } from "@/lib/workouts/state-machine";
 
 const WATCH_INTERVAL_MS = 5_000;
 
+/** Where the server's own message is not made for people. */
+const READ_ERRORS: Record<string, string | undefined> = {
+  BAD_REQUEST: "This address does not belong to a workout.",
+  NOT_FOUND: "Your account has no workout at this address.",
+};
+
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Unable to use offline storage";
 
@@ -244,9 +250,8 @@ export function useActiveWorkout({
   return {
     server,
     serverError:
-      (query.error?.data?.code === "BAD_REQUEST"
-        ? "This address does not belong to a workout."
-        : query.error?.message) ??
+      (query.error &&
+        (READ_ERRORS[query.error.data?.code ?? ""] ?? query.error.message)) ??
       (query.fetchStatus === "paused" ? "You are offline" : null),
     local,
     sync,

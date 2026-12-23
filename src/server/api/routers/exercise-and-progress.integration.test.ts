@@ -76,9 +76,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("exercise and progress routers",
       }))
     );
     const progress = progressRouter.createCaller(createTestContext({ db, userId: me }));
-    const names = async (input: { timeframe?: "week" }) =>
+    const names = async (input: { timeframe?: "week" | "all" }) =>
       (await progress.getSessionHistory(input)).map((session) => session.templateName);
     expect(await names({ timeframe: "week" })).toEqual(["6 days ago"]);
+    expect(await names({ timeframe: "all" })).toEqual(await names({}));
     expect(await names({})).toEqual(["6 days ago", "8 days ago"]);
   });
 });

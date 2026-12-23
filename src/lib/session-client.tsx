@@ -49,6 +49,43 @@ export function signIn() {
 }
 
 /**
+ * Signs out here and in the other tabs, then opens Home. False, changing
+ * nothing, if the server did not do it.
+ */
+export async function signOut(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/auth/csrf");
+    const { csrfToken } = (await response.json()) as { csrfToken: string };
+    await fetch("/api/auth/signout", {
+      method: "POST",
+      headers: { "X-Auth-Return-Redirect": "1" },
+      body: new URLSearchParams({ csrfToken }),
+    });
+  } catch {
+    return false;
+  }
+  const answer = await askServer();
+  if (!answer.reached || answer.session) return false;
+  await stopAlerts();
+  tellOtherTabs();
+  // A full load, so no data of this account stays in memory.
+  window.location.assign("/");
+  return true;
+}
+
+/**
+ * This device must not alert for an account that left it, and another account
+ * can only set up alerts here with a subscription of its own.
+ */
+async function stopAlerts() {
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    await subscription?.unsubscribe();
+  } catch {}
+}
+
+/**
  * How tabs tell each other that the account may have changed. The key and
  * value are NextAuth's, so tabs of the older app hear it as well.
  */

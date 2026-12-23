@@ -27,11 +27,10 @@ the canonical callback URL. Do not parse or rewrite the body before that check.
 ## Device checks
 
 1. Install the PWA from Safari on an iPhone running iOS 16.4 or newer.
-2. Set up alerts. **No page shows this step at the moment**: the setup card
-   (`src/components/push/workout-alert-setup.tsx`) was taken off the workout page,
-   so only devices that were set up before still get alerts. Put the card back on
-   a page before running these checks on a new device. Do not grant permission
-   from an automatic prompt.
+2. In the installed app, open the account menu at the top right, choose
+   `Rest alerts`, then `Set up alerts`. Do not grant permission from an
+   automatic prompt. Signing out ends the alerts of that device, so set them up
+   again after signing in.
 3. Confirm the test alert reaches `showNotification` and readiness passes in
    15 seconds.
 4. Complete a non-final set, close the PWA, and confirm one rest alert arrives.
