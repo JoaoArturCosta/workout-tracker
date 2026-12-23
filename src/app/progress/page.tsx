@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- bridges old and expanded analytics payloads during rollout. */
 
 import { useState } from "react";
+import { signIn, useSession } from "next-auth/react";
 import { useOnline } from "@/hooks/use-online";
 import { api } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,12 +11,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SessionHistoryCard } from "@/components/progress/session-history-card";
-import { Wifi, WifiOff } from "lucide-react";
+import { LogIn, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 
 type AnyRecord = Record<string, any>;
 
+/** Reads nothing until the account is known, so the reads are always its own. */
 export default function ProgressPage() {
+  const { status } = useSession();
+  if (status === "loading") return <div className="container mx-auto p-6">Loading…</div>;
+  if (status !== "authenticated") return <div className="container mx-auto flex min-h-[400px] items-center justify-center p-6"><Card className="max-w-md"><CardContent className="space-y-4 pt-6 text-center"><LogIn className="mx-auto" /><h2 className="text-xl font-semibold">Sign in required</h2><p className="text-sm text-muted-foreground">Sign in to see your progress.</p><Button onClick={() => signIn()}>Sign in</Button></CardContent></Card></div>;
+  return <ProgressContent />;
+}
+
+function ProgressContent() {
   const progressApi = api.progress as any;
   const exerciseApi = api.exercise as any;
   const [exerciseId, setExerciseId] = useState("");
