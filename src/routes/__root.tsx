@@ -107,10 +107,12 @@ function Navigation() {
                       className="flex items-center gap-2 font-bold text-lg"
                     >
                       <Dumbbell className="h-6 w-6" />
-                      Workout Tracker
+                      {/* Leaves room for the icons on the narrowest phones. */}
+                      <span className="max-[374px]:sr-only">Workout Tracker</span>
                     </Link>
 
-                    <div className="flex items-center gap-2 md:gap-4 overflow-x-auto">
+                    <div className="flex min-w-0 items-center gap-2 md:gap-4">
+                    <div className="flex min-w-0 items-center gap-2 md:gap-4 overflow-x-auto">
                       <Link
                           to="/templates" className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 flex items-center gap-2" })}>
                           <TrendingUp className="h-4 w-4" />
@@ -126,7 +128,8 @@ function Navigation() {
                           <BarChart3 className="h-4 w-4" />
                           <span className="hidden sm:inline">Progress</span>
                         </Link>
-                      <AccountMenu />
+                    </div>
+                    <AccountMenu />
                     </div>
                   </div>
                 </div>

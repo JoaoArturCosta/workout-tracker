@@ -96,6 +96,25 @@ it("Progress lists the history of the chosen timeframe", async () => {
   expect(await screen.findByText("Last spring")).toBeVisible();
 });
 
+it.each([
+  [50, "50"],
+  [51, "50+"],
+])("Progress counts %i ended workouts as %s", async (count, shown) => {
+  renderWithApi(<ProgressPage />, {
+    ...empty,
+    "progress.getSessionHistory": () =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `w${index}`,
+        templateName: "Push",
+        startTime: "2026-12-01T08:00:00.000Z",
+        status: "Completed",
+        stats: { totalVolume: 0, durationSetCount: 0, totalActualSeconds: 0 },
+      })),
+  });
+  expect(await screen.findByText(shown)).toBeVisible();
+  expect(screen.getAllByText("Push")).toHaveLength(50);
+});
+
 it("Home shows the last body weight, however old", async () => {
   const { request } = renderWithApi(<HomePage />, empty);
   await waitFor(() =>

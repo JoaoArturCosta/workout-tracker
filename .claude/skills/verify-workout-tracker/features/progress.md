@@ -57,4 +57,4 @@ Preconditions:
 
 - The `Weight` label exists here and on the workout page. Use `#body-weight` here.
 - Pages cache results for minutes, but ending a workout or logging a weight refreshes them, also through a nav link. Changes made with `sql` need `ab open`.
-- The `Timeframe` picker filters the history list and all four totals. It starts at `Month`; `All time` shows everything. `Ended workouts` reads `50+` at the most the page loads.
+- The `Timeframe` picker filters the history list and all four totals. It starts at `Month`; `All time` shows everything. `Ended workouts` reads `50+` when there are more than the 50 it lists.
