@@ -13,7 +13,7 @@ import { drainAll } from "@/lib/offline-workouts/sync";
 import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
 
-const OTHER_TAB_SEND_MS = 1_000;
+const OTHER_TAB_SEND_MS = 3_000;
 
 /**
  * Sends changes left on this device by earlier workouts, and links to any

@@ -82,7 +82,9 @@ export function useActiveWorkout({
           : false,
     }
   );
-  const server = query.data;
+  // A read made just before the account changed can still be here.
+  const server =
+    authenticated && query.data?.userId !== userId ? undefined : query.data;
 
   /** Reads may finish out of order; only the latest one counts. */
   const reload = useCallback(async () => {

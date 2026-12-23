@@ -39,8 +39,8 @@ export interface ControllerControlsProps {
   disabled?: boolean;
 }
 
-const nameOf = (device: KnownDevice | undefined) =>
-  device?.label ?? "Unnamed device";
+const nameOf = (device: KnownDevice) =>
+  device.label ?? "Unnamed device";
 
 function lastSeen(at: Date | string): string {
   const minutes = Math.floor((Date.now() - new Date(at).getTime()) / 60_000);
@@ -97,7 +97,7 @@ export function ControllerControls({ deviceId, devices, devicesError, controller
           </div>
         ) : (
           <div className="grid gap-2">
-            {controllerDeviceId && <p className="text-xs text-muted-foreground">Controlled by {nameOf(controller)}</p>}
+            {controller && <p className="text-xs text-muted-foreground">Controlled by {nameOf(controller)}</p>}
             <Button variant="destructive" disabled={disabled} onClick={onReplaceLostDevice}>Replace lost device</Button>
           </div>
         )}

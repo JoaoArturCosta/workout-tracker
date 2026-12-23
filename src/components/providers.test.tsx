@@ -35,6 +35,23 @@ describe("AccountScope", () => {
     expect(stored.get("last-account")).toBe("bea");
   });
 
+  it("starts over when the first known account is not the last one here", () => {
+    // The session request of this tab failed while Ana was signed in.
+    stored.set("last-account", "ana");
+    let client: ReturnType<typeof useQueryClient> | undefined;
+    const Probe = () => {
+      client = useQueryClient();
+      return null;
+    };
+    const view = render(<AccountScope><Probe /></AccountScope>);
+    const first = client;
+    // Another tab records Bea before this one hears of her.
+    stored.set("last-account", "bea");
+    session.userId = "bea";
+    view.rerender(<AccountScope><Probe /></AccountScope>);
+    expect(client).not.toBe(first);
+  });
+
   it("starts with an empty cache only when another account signs in", () => {
     let client: ReturnType<typeof useQueryClient> | undefined;
     const Probe = () => {

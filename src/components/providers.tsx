@@ -2,7 +2,7 @@
 
 import { SessionProvider, useSession } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { writeLastAccount } from "@/hooks/use-account";
+import { readLastAccount, writeLastAccount } from "@/hooks/use-account";
 import { api, trpcClient } from "@/lib/trpc";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
@@ -30,7 +30,12 @@ export function Providers({ children }: ProvidersProps) {
  */
 export function AccountScope({ children }: ProvidersProps) {
   const userId = useSession().data?.user?.id;
-  const [scope, setScope] = useState({ userId, key: 0 });
+  // Before the first answer, or if that request failed, the pages may already
+  // hold data of the last account. Read once: another tab may replace it.
+  const [scope, setScope] = useState(() => ({
+    userId: userId ?? readLastAccount(),
+    key: 0,
+  }));
   if (userId && userId !== scope.userId) {
     setScope({ userId, key: scope.userId ? scope.key + 1 : scope.key });
   }

@@ -38,7 +38,8 @@ export function useAccount(): { userId: string | null; known: boolean } {
   };
 }
 
-function readLastAccount(): string | null {
+/** The last account that signed in on this device. */
+export function readLastAccount(): string | null {
   try {
     return window.localStorage.getItem(LAST_ACCOUNT_KEY);
   } catch {

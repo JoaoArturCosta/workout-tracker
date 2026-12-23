@@ -46,7 +46,7 @@ export default function SessionPage({ params }: SessionPageProps) {
   const online = useOnline();
   // Refetched while open, so a device appears as soon as it opens the workout.
   // Asked even if the session looks lost: one failed check reads the same.
-  const devices = api.device.list.useQuery(undefined, { enabled: controllerOpen, staleTime: 0, refetchInterval: 3_000 });
+  const devices = api.device.list.useQuery(undefined, { enabled: controllerOpen, staleTime: 0, retry: false, refetchInterval: 3_000 });
   const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
 
   const workout = "workout" in view ? view.workout : undefined;
