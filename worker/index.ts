@@ -1,3 +1,9 @@
+/**
+ * The source of the push alert worker, which is no longer built. Devices run
+ * the frozen file named by ALERT_WORKER in build/service-worker-plugin.ts, so
+ * a change here reaches nobody until that file is replaced, and replacing it
+ * makes every device set up alerts again.
+ */
 type WorkerAckEvent =
   | "WorkerReceived"
   | "ShowResolved"

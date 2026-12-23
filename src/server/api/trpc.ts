@@ -59,6 +59,8 @@ export const createTRPCContext = async (headers: Headers) => {
  */
 const t = initTRPC.context<TRPCContext>().create({
   transformer: undefined,
+  // Its own default sends stack traces to clients unless the host sets NODE_ENV.
+  isDev: env.NODE_ENV === "development",
   errorFormatter({ shape, error }) {
     const domainErrorCode =
       typeof error.cause === "object" &&

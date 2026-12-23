@@ -21,6 +21,7 @@ export interface SessionToken extends JWTPayload {
   picture?: string | null;
 }
 
+/** The signed-in account, as `/api/auth/session` returns it. */
 export interface Session {
   user: {
     id: string;

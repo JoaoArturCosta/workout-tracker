@@ -47,6 +47,7 @@ export const Route = createRootRoute({
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { property: "og:title", content: TITLE },
       { property: "og:description", content: DESCRIPTION },
+      { property: "og:url", content: __SITE_URL__ },
       { property: "og:site_name", content: TITLE },
       { property: "og:locale", content: "en_US" },
       { property: "og:type", content: "website" },

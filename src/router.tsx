@@ -21,13 +21,6 @@ export function getRouter() {
         window.location.assign(toLocation.href);
       }
     });
-    // A page's script is gone after a deploy. A full load gets the new one;
-    // without a connection it would only lose what is on screen.
-    window.addEventListener("vite:preloadError", (event) => {
-      if (!navigator.onLine) return;
-      event.preventDefault();
-      window.location.reload();
-    });
   }
   return router;
 }

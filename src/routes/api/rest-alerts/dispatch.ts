@@ -61,5 +61,10 @@ async function dispatch(request: Request) {
 }
 
 export const Route = createFileRoute("/api/rest-alerts/dispatch")({
-  server: { handlers: { POST: ({ request }) => dispatch(request) } },
+  server: {
+    handlers: {
+      POST: ({ request }) => dispatch(request),
+      ANY: () => new Response(null, { status: 405, headers: { Allow: "POST" } }),
+    },
+  },
 });

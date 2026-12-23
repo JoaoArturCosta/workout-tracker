@@ -1,7 +1,7 @@
 import { generateSW, type GenerateSWOptions } from "workbox-build";
 import type { Plugin } from "vite";
 
-import { CACHE_PREFIX } from "../src/lib/app-update.ts";
+import { CACHE_PREFIX, SHELL_PATH } from "../src/lib/app-update.ts";
 
 /**
  * Handles push alerts. Its bytes are frozen: the server ties each device's
@@ -14,7 +14,7 @@ export function serviceWorkerOptions(
   clientDir: string,
   buildId: string
 ): GenerateSWOptions {
-  const shell = `/app-shell/${buildId}`;
+  const shell = `${SHELL_PATH}${buildId}`;
   return {
     swDest: `${clientDir}/sw.js`,
     globDirectory: clientDir,
@@ -24,11 +24,13 @@ export function serviceWorkerOptions(
     dontCacheBustURLsMatching: /^assets\//,
     modifyURLPrefix: { "assets/": "/assets/" },
     additionalManifestEntries: [
-      { url: shell, revision: null },
       // Copied to the client directory later, so not found there yet.
       ...["manifest.json", "favicon.ico", "icons/icon-192x192.png"].map(
         (file) => ({ url: `/${file}`, revision: buildId })
       ),
+      // Last: files are stored in this order, and a stored shell tells
+      // deleteLegacyCaches that the app is complete.
+      { url: shell, revision: null },
     ],
     cacheId: CACHE_PREFIX.slice(0, -1),
     inlineWorkboxRuntime: true,

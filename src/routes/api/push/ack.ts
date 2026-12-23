@@ -21,5 +21,10 @@ async function acknowledge(request: Request) {
 }
 
 export const Route = createFileRoute("/api/push/ack")({
-  server: { handlers: { POST: ({ request }) => acknowledge(request) } },
+  server: {
+    handlers: {
+      POST: ({ request }) => acknowledge(request),
+      ANY: () => new Response(null, { status: 405, headers: { Allow: "POST" } }),
+    },
+  },
 });

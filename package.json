@@ -2,6 +2,9 @@
   "name": "workout-tracker-temp",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.22"
+  },
   "scripts": {
     "dev": "vite dev --port 3000",
     "build": "vite build",
@@ -42,7 +45,7 @@
     "idb": "^8.0.3",
     "jose": "^6.3.1",
     "lucide-react": "^0.525.0",
-    "nitro": "^3.0.261221-rc",
+    "nitro": "3.0.261221-rc",
     "pg": "^8.16.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

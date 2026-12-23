@@ -34,6 +34,12 @@ describe("generated service worker", () => {
     expect(sw).not.toContain("inter-greek");
   });
 
+  it("stores the shell last, as the sign that the app is complete", () => {
+    const urls = [...sw.matchAll(/\burl: ?"([^"]+)"/g)].map(([, url]) => url);
+    expect(urls).toContain("/assets/index-abc.js");
+    expect(urls.at(-1)).toBe("/app-shell/build-1");
+  });
+
   it("keeps the alert setup of devices that have it", async () => {
     // The server compares this value with the one saved during setup.
     const worker = read(`public/${ALERT_WORKER}`);

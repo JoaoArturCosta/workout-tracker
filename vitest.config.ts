@@ -1,7 +1,10 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  define: { __BUILD_ID__: JSON.stringify("test") },
+  define: {
+    __BUILD_ID__: JSON.stringify("test"),
+    __SITE_URL__: JSON.stringify("https://workouts.test/"),
+  },
   resolve: {
     alias: {
       "@": new URL("./src", import.meta.url).pathname,

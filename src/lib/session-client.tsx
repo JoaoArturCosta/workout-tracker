@@ -6,16 +6,7 @@ import {
   type ReactNode,
 } from "react";
 
-/** The signed-in account, as `/api/auth/session` returns it. */
-export interface Session {
-  user: {
-    id: string;
-    name?: string | null;
-    email?: string | null;
-    image?: string | null;
-  };
-  expires: string;
-}
+import type { Session } from "@/server/auth/session-cookie";
 
 export type SessionState =
   | { status: "loading"; data: null }
