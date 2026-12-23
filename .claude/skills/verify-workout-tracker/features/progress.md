@@ -56,5 +56,5 @@ Preconditions:
 ## Gotchas
 
 - The `Weight` label exists here and on the workout page. Use `#body-weight` here.
-- Pages cache results for minutes. Use `ab open`, not a nav link, to see fresh totals.
+- Pages cache results for minutes, but ending a workout or logging a weight refreshes them, also through a nav link. Changes made with `sql` need `ab open`.
 - The week/month/year picker does not filter the history list.

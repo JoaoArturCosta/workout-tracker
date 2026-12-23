@@ -140,6 +140,7 @@ Preconditions:
 
 ## Gotchas
 
+- On the production build, every load after the first uses the service worker's document. `ab errors --json` must stay empty there on known and unknown addresses. Load each page several times: the first loads can hide a hydration error.
 - The screen updates before the server answers. Only the stored revision proves a sync.
 - A device is a browser profile. Closing an agent-browser session makes the next one a new device.
 - The workout page mentions being offline only while a change is waiting. Confirm with `navigator.onLine`.

@@ -99,13 +99,13 @@ describe("body weight", () => {
     expect(await screen.findByText("81.5 kg")).toBeVisible();
   });
 
-  it.each(["0", "1000"])("can't be %s", async (value) => {
+  it.each(["0", "0.001", "1000"])("can't be %s", async (value) => {
     const user = userEvent.setup();
     renderWithApi(<ProgressPage />, empty);
     await user.type(await screen.findByLabelText("Weight"), value);
     expect(button()).toBeDisabled();
     expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(
-      "Enter a weight above 0 and up to 999."
+      "Enter a weight from 0.01 to 999.99."
     );
   });
 });

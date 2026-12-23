@@ -7,6 +7,7 @@ import {
   sessionSets,
   workoutSessions,
 } from "@/lib/db/schema";
+import { BODY_WEIGHT_MAX, BODY_WEIGHT_MIN } from "@/lib/schemas";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { summarizeCompletedSets } from "@/server/workouts/progress-analytics";
 
@@ -25,8 +26,7 @@ export const progressRouter = createTRPCRouter({
   logBodyWeight: protectedProcedure
     .input(
       z.object({
-        // The column holds five digits, two of them decimals.
-        weight: z.number().positive().max(999.99),
+        weight: z.number().min(BODY_WEIGHT_MIN).max(BODY_WEIGHT_MAX),
         unit: z.enum(["kg", "lbs"]).default("kg"),
       })
     )

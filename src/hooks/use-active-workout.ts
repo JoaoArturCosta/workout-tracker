@@ -244,7 +244,9 @@ export function useActiveWorkout({
   return {
     server,
     serverError:
-      query.error?.message ??
+      (query.error?.data?.code === "BAD_REQUEST"
+        ? "This address does not belong to a workout."
+        : query.error?.message) ??
       (query.fetchStatus === "paused" ? "You are offline" : null),
     local,
     sync,

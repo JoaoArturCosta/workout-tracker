@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SplatRouteImport } from './routes/$'
 import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as AppShellBuildIdRouteImport } from './routes/app-shell.$buildId'
@@ -23,6 +24,11 @@ import { Route as ApiTrpcSplatRouteImport } from './routes/api/trpc/$'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SplatRoute = SplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProgressRoute = ProgressRouteImport.update({
@@ -73,6 +79,7 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$': typeof SplatRoute
   '/progress': typeof ProgressRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
@@ -85,6 +92,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/$': typeof SplatRoute
   '/progress': typeof ProgressRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
@@ -98,6 +106,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$': typeof SplatRoute
   '/progress': typeof ProgressRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
@@ -112,6 +121,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/$'
     | '/progress'
     | '/templates'
     | '/app-shell/$buildId'
@@ -124,6 +134,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/$'
     | '/progress'
     | '/templates'
     | '/app-shell/$buildId'
@@ -136,6 +147,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/$'
     | '/progress'
     | '/templates'
     | '/app-shell/$buildId'
@@ -149,6 +161,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SplatRoute: typeof SplatRoute
   ProgressRoute: typeof ProgressRoute
   TemplatesRoute: typeof TemplatesRoute
   AppShellBuildIdRoute: typeof AppShellBuildIdRoute
@@ -167,6 +180,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$': {
+      id: '/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/progress': {
@@ -237,6 +257,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SplatRoute: SplatRoute,
   ProgressRoute: ProgressRoute,
   TemplatesRoute: TemplatesRoute,
   AppShellBuildIdRoute: AppShellBuildIdRoute,

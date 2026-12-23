@@ -136,6 +136,10 @@ export const TemplateExerciseSchema = TemplateExerciseSchemaBase.superRefine(
 
 export const TEMPLATE_NAME_MAX = 50;
 
+/** The column holds five digits, two of them decimals. */
+export const BODY_WEIGHT_MIN = 0.01;
+export const BODY_WEIGHT_MAX = 999.99;
+
 export const CreateTemplateExerciseSchema = TemplateExerciseSchemaBase.omit({
   id: true,
   templateId: true,
