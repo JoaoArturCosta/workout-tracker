@@ -8,7 +8,7 @@ export const ACCOUNT_HEADER = "x-account-id";
 /** The session, unless the request was meant for another account. */
 export function sessionFor<T extends { user: { id: string } }>(
   session: T | null,
-  accountId: string | string[] | undefined
+  accountId: string | undefined
 ): T | null {
   return accountId && accountId !== session?.user.id ? null : session;
 }

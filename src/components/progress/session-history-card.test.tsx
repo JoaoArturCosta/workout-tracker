@@ -1,11 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { SessionHistoryCard } from "@/components/progress/session-history-card";
+import { renderWithRouter } from "@/test/router";
 
 describe("SessionHistoryCard", () => {
-  it("links the whole history entry to the saved session", () => {
-    render(
+  it("links the whole history entry to the saved session", async () => {
+    await renderWithRouter(
       <SessionHistoryCard
         id="session-123"
         name="Push"

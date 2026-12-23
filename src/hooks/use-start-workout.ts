@@ -1,15 +1,20 @@
-"use client";
-
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { useNavigate } from "@tanstack/react-router";
+import { useConfirm } from "@/components/ui/confirm";
+import { toast } from "@/components/ui/toast";
 
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
-import { ANY_ACCOUNT, listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
+import {
+  adoptServer,
+  ANY_ACCOUNT,
+  dropReplacedWorkouts,
+  listUnsyncedWorkouts,
+} from "@/lib/offline-workouts/store";
 import { drainAll } from "@/lib/offline-workouts/sync";
 import { api } from "@/lib/trpc";
+import { refreshWorkoutReads } from "@/lib/workouts/refresh";
 
 type State =
   | { type: "idle" }
@@ -17,7 +22,8 @@ type State =
 
 /** Start a workout from a template on this device, then open it. */
 export function useStartWorkout() {
-  const router = useRouter();
+  const navigate = useNavigate();
+  const confirm = useConfirm();
   const utils = api.useUtils();
   const send = useCommandSender();
   const deviceId = useDeviceId();
@@ -40,17 +46,25 @@ export function useStartWorkout() {
       });
       if (current) {
         // The server says this one is ours, so whatever is queued for it is too.
-        const unsynced = await listUnsyncedWorkouts(ANY_ACCOUNT);
-        if (unsynced.some(({ sessionId }) => sessionId === current.id)) {
+        const hasUnsynced = async () => {
+          const unsynced = await listUnsyncedWorkouts(ANY_ACCOUNT);
+          if (!unsynced.some(({ sessionId }) => sessionId === current.id)) {
+            return false;
+          }
           toast.error(
             `${current.templateName} has changes that did not sync. Open it before starting another workout.`
           );
-          return;
-        }
-        const replace = window.confirm(
-          `${current.templateName} is still active. End it and start this workout?`
-        );
+          return true;
+        };
+        if (await hasUnsynced()) return;
+        const replace = await confirm({
+          title: `${current.templateName} is still active`,
+          description: "End it and start this workout?",
+          confirmLabel: "End and start",
+        });
         if (!replace) return;
+        // Another tab may have changed it while the question was open.
+        if (await hasUnsynced()) return;
       }
 
       setState({ type: "starting", templateId });
@@ -58,10 +72,17 @@ export function useStartWorkout() {
         templateId,
         deviceId,
       });
+      // Stored before it opens, so losing the connection now loses nothing.
+      // Without storage the workout page explains the problem.
+      await adoptServer(session)
+        .then(() => dropReplacedWorkouts(session.userId, session.id, Date.now()))
+        .catch(() => undefined);
       toast.success("Workout started");
-      void utils.session.getCurrent.invalidate();
-      void utils.session.getHistory.invalidate();
-      router.push(`/sessions/${session.id}`);
+      refreshWorkoutReads(utils);
+      void navigate({
+        to: "/sessions/$sessionId",
+        params: { sessionId: session.id },
+      });
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Unable to start the workout"

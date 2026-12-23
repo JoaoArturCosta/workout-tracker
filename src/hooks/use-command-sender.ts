@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo } from "react";
 
 import type { CommandSender } from "@/lib/offline-workouts/sync";

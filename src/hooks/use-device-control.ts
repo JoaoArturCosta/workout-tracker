@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { describeDevice } from "@/lib/device-label";
 import { ANY_ACCOUNT, readLocalWorkout } from "@/lib/offline-workouts/store";

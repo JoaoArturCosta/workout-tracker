@@ -1,7 +1,6 @@
-"use client";
-
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Block } from "@/lib/offline-workouts/models";
 import { exportLocalCopy } from "./export-local-copy";
@@ -27,6 +26,7 @@ const explain = (block: Block | null) => {
 };
 
 export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: SyncConflictDialogProps) {
+  const confirm = useConfirm();
   const [state, setState] = useState<State>({ type: "idle" });
   const busy = state.type === "exporting" || state.type === "resolving";
   const run = async (type: "exporting" | "resolving", action: () => Promise<void>) => {
@@ -38,10 +38,14 @@ export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: Syn
       setState({ type: "failed", message: error instanceof Error ? error.message : "Something went wrong" });
     }
   };
-  const resolve = () => {
-    if (window.confirm("Use the server version? Changes that did not sync leave this workout. A copy of them stays on this device.")) {
-      void run("resolving", onUseServerVersion);
-    }
+  const resolve = async () => {
+    const yes = await confirm({
+      title: "Use the server version?",
+      description: "Changes that did not sync leave this workout. A copy of them stays on this device.",
+      confirmLabel: "Use server version",
+      destructive: true,
+    });
+    if (yes) await run("resolving", onUseServerVersion);
   };
 
   return (
@@ -51,7 +55,7 @@ export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: Syn
         <p className="text-sm text-muted-foreground">{explain(block)} Review or export the local copy before using the server version.</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void run("exporting", () => exportLocalCopy(sessionId))}>Export local copy</Button>
-          <Button disabled={busy} onClick={resolve}>{state.type === "resolving" ? "Loading…" : "Use server version"}</Button>
+          <Button disabled={busy} onClick={() => void resolve()}>{state.type === "resolving" ? "Loading…" : "Use server version"}</Button>
         </div>
         {state.type === "failed" && <p role="alert" className="text-sm text-destructive">{state.message}</p>}
       </CardContent>

@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ConfirmHost } from "@/components/ui/confirm";
 import { WorkoutActions } from "./workout-actions";
 
 afterEach(() => {
@@ -13,16 +14,12 @@ describe("WorkoutActions", () => {
     const user = userEvent.setup();
     const onEnd = vi.fn();
     const onDiscard = vi.fn();
-    Object.defineProperty(window, "confirm", {
-      configurable: true,
-      value: vi.fn(() => true),
-    });
 
     render(
-      <WorkoutActions
-        onEnd={onEnd}
-        onDiscard={onDiscard}
-      />
+      <>
+        <WorkoutActions onEnd={onEnd} onDiscard={onDiscard} />
+        <ConfirmHost />
+      </>
     );
 
     expect(screen.getByRole("button", { name: "Workout options" })).toBeEnabled();
@@ -32,13 +29,17 @@ describe("WorkoutActions", () => {
     const menu = screen.getByRole("menu");
     expect(within(menu).queryByRole("menuitem", { name: "Skip set" })).not.toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Complete" })).toBeVisible();
-    expect(within(menu).getByRole("menuitem", { name: "Discard" })).toHaveAttribute("data-variant", "destructive");
+    expect(within(menu).getByRole("menuitem", { name: "Discard" })).toHaveAttribute("data-destructive");
 
     await user.click(within(menu).getByRole("menuitem", { name: "Complete" }));
+    const question = await screen.findByRole("alertdialog", { name: "Complete this workout now?" });
+    expect(onEnd).not.toHaveBeenCalled();
+    await user.click(within(question).getByRole("button", { name: "Complete" }));
     expect(onEnd).toHaveBeenCalledOnce();
 
     await user.click(screen.getByRole("button", { name: "Workout options" }));
     await user.click(screen.getByRole("menuitem", { name: "Discard" }));
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
     expect(onDiscard).toHaveBeenCalledOnce();
   });
 

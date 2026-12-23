@@ -48,7 +48,7 @@ Preconditions:
   ab click 'xpath=//h4[.="Side Plank"]'; ab wait --text "2. Side Plank"
   ab wait --fn "document.querySelectorAll('[role=dialog]').length===1"
   ab click 'xpath=(//button[@aria-label="Move exercise up"])[2]'; ab wait --text "1. Side Plank"
-  ab click 'xpath=(//label[.="Mode"]/following-sibling::button)[1]'
+  ab click 'xpath=(//label[.="Mode"]/following-sibling::div//button)[1]'
   ab find role option click --name "Duration"; ab wait 'input[name="exercises.0.targetSeconds"]'
   ab fill 'input[name="exercises.0.targetSeconds"]' 40; ab screenshot "$EVIDENCE/tpl-edit.png"
   ab find role button click --name "Save changes"; ab wait --text "Template updated"

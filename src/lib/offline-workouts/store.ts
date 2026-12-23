@@ -177,6 +177,65 @@ export async function listUnclaimedWorkouts(): Promise<string[]> {
 }
 
 /**
+ * The Active workout this device controls, as last stored here. Only a guess
+ * at the server's: ask that first when it can be reached.
+ */
+export async function findStoredActiveWorkout(
+  userId: string | null,
+  deviceId: string
+): Promise<{ sessionId: string; name: string } | null> {
+  const snapshots = await transact(WORKOUT_STORES, (tx) =>
+    tx.objectStore("snapshots").getAll()
+  );
+  const startOf = ({ data }: OfflineWorkoutSnapshot) =>
+    new Date(data.startTime).getTime();
+  const [newest] = snapshots
+    .filter(
+      (snapshot) =>
+        !isForeign(snapshot, userId) &&
+        snapshot.data?.status === "Active" &&
+        snapshot.controllerDeviceId === deviceId
+    )
+    .sort((left, right) => startOf(right) - startOf(left));
+  if (!newest) return null;
+  return {
+    sessionId: newest.sessionId,
+    name: newest.data.templateName ?? "Workout",
+  };
+}
+
+/**
+ * The server named the account's one Active workout, or none. Drop stored
+ * copies of others that still look Active: they ended elsewhere, and sets
+ * logged in them would be refused. Queued work and newer copies stay.
+ */
+export async function dropReplacedWorkouts(
+  userId: string,
+  activeId: string | null,
+  /** When the server answered. */
+  asOf: number
+): Promise<void> {
+  const dropped = await transact(WORKOUT_STORES, async (tx) => {
+    const snapshots = await tx.objectStore("snapshots").getAll();
+    const outbox = tx.objectStore("outbox").index("by-session");
+    const sessionIds: string[] = [];
+    for (const snapshot of snapshots) {
+      const { sessionId } = snapshot;
+      const replaced =
+        ownerOf(snapshot) === userId &&
+        snapshot.data?.status === "Active" &&
+        sessionId !== activeId &&
+        snapshot.updatedAt < asOf;
+      if (!replaced || (await outbox.count(sessionId)) > 0) continue;
+      await tx.objectStore("snapshots").delete(sessionId);
+      sessionIds.push(sessionId);
+    }
+    return sessionIds;
+  });
+  dropped.forEach(announceChange);
+}
+
+/**
  * Apply a command to the stored workout and queue it. Throws, saving nothing,
  * when this device may not make the change.
  */

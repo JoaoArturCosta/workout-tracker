@@ -25,7 +25,8 @@ export const progressRouter = createTRPCRouter({
   logBodyWeight: protectedProcedure
     .input(
       z.object({
-        weight: z.number().positive().max(1000),
+        // The column holds five digits, two of them decimals.
+        weight: z.number().positive().max(999.99),
         unit: z.enum(["kg", "lbs"]).default("kg"),
       })
     )
@@ -230,6 +231,7 @@ export const progressRouter = createTRPCRouter({
       z.object({
         limit: z.number().int().min(1).max(50).default(20),
         exerciseId: z.string().uuid().optional(),
+        timeframe: TimeframeSchema.optional(),
       })
     )
     .query(async ({ input, ctx }) => {
@@ -247,7 +249,13 @@ export const progressRouter = createTRPCRouter({
         .where(
           and(
             eq(workoutSessions.userId, ctx.session.user.id),
-            inArray(workoutSessions.status, ["Completed", "Partial"])
+            inArray(workoutSessions.status, ["Completed", "Partial"]),
+            input.timeframe
+              ? gte(
+                  workoutSessions.startTime,
+                  startOfTimeframe(input.timeframe)
+                )
+              : undefined
           )
         )
         .orderBy(desc(workoutSessions.startTime))

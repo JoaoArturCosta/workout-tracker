@@ -1,5 +1,3 @@
-"use client";
-
 import { Clock, Target } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SessionTimer } from "@/components/sessions/session-timer";

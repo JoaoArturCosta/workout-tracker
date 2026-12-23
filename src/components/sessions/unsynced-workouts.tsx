@@ -1,10 +1,8 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import { CloudOff } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
@@ -12,6 +10,7 @@ import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { drainAll } from "@/lib/offline-workouts/sync";
 import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
+import { refreshWorkoutReads } from "@/lib/workouts/refresh";
 
 const OTHER_TAB_SEND_MS = 3_000;
 
@@ -35,17 +34,13 @@ export function UnsyncedWorkouts() {
       const left = await listUnsyncedWorkouts(userId);
       if (!cancelled) setWorkouts(left);
     };
-    const refreshLists = () => {
-      void utils.session.getCurrent.invalidate();
-      void utils.session.getHistory.invalidate();
-    };
     const sync = async () => {
       const saved = await drainAll(
         send,
         (sessionId) => utils.client.session.getById.query({ sessionId }),
         userId
       );
-      if (saved > 0) refreshLists();
+      if (saved > 0) refreshWorkoutReads(utils);
       await show();
     };
     // Without local storage there is nothing to send or show.
@@ -58,7 +53,7 @@ export function UnsyncedWorkouts() {
     const stopListening = onOtherTabChange(() => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        refreshLists();
+        refreshWorkoutReads(utils);
         void show().catch(() => undefined);
       }, OTHER_TAB_SEND_MS);
     });
@@ -81,9 +76,7 @@ export function UnsyncedWorkouts() {
         {workouts.map(({ sessionId, name }) => (
           <div key={sessionId} className="flex items-center justify-between gap-3">
             <span className="text-sm text-muted-foreground">{name}</span>
-            <Button size="sm" variant="outline" asChild>
-              <Link href={`/sessions/${sessionId}`}>Open</Link>
-            </Button>
+            <Link to="/sessions/$sessionId" params={{ sessionId }} className={buttonVariants({ variant: "outline", size: "sm" })}>Open</Link>
           </div>
         ))}
       </CardContent>

@@ -6,7 +6,7 @@ import { useAccount } from "./use-account";
 const session = vi.hoisted(() => ({
   current: { data: null as unknown, status: "loading" },
 }));
-vi.mock("next-auth/react", () => ({ useSession: () => session.current }));
+vi.mock("@/lib/session-client", () => ({ useSession: () => session.current }));
 
 const signedIn = (id: string) => ({
   data: { user: { id } },

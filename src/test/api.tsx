@@ -1,0 +1,57 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
+import { TRPCClientError } from "@trpc/client";
+import { observable } from "@trpc/server/observable";
+import type { ReactNode } from "react";
+import { vi } from "vitest";
+
+import { ConfirmHost } from "@/components/ui/confirm";
+import { Toaster } from "@/components/ui/toast";
+import { api } from "@/lib/trpc";
+
+/** What the server answers, by procedure path. Throw to fail the request. */
+export type Handlers = Record<string, (input: never) => unknown>;
+
+/** Render with the real API hooks and cache, answered by `handlers`. */
+export function renderWithApi(ui: ReactNode, handlers: Handlers) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000 } },
+  });
+  const request = vi.fn((path: string, input: unknown) => {
+    const handler = handlers[path];
+    if (!handler) throw new Error(`No handler for ${path}`);
+    return handler(input as never);
+  });
+  const client = api.createClient({
+    links: [
+      () =>
+        ({ op }) =>
+          observable((observer) => {
+            Promise.resolve()
+              .then(() => request(op.path, op.input))
+              .then(
+                (data) => {
+                  observer.next({ result: { type: "data", data } });
+                  observer.complete();
+                },
+                (error: Error) => observer.error(TRPCClientError.from(error))
+              );
+          }),
+    ],
+  });
+  const wrap = (children: ReactNode) => (
+    <api.Provider client={client} queryClient={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        {children}
+        <ConfirmHost />
+        <Toaster />
+      </QueryClientProvider>
+    </api.Provider>
+  );
+  const view = render(wrap(ui));
+  return {
+    request,
+    queryClient,
+    show: (next: ReactNode) => view.rerender(wrap(next)),
+  };
+}

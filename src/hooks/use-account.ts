@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/session-client";
 
 /** A bad connection must not keep the athlete from a workout stored here. */
 const MAX_WAIT_MS = 3_000;

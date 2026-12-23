@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import { ArrowRight, Clock, Dumbbell } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,8 @@ export function SessionHistoryCard({
 }: SessionHistoryCardProps) {
   return (
     <Link
-      href={`/sessions/${id}`}
+      to="/sessions/$sessionId"
+      params={{ sessionId: id }}
       aria-label={`View ${name} session details`}
       className="group block rounded-lg border p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >

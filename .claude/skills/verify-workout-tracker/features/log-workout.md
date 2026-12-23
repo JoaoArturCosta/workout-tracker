@@ -86,7 +86,7 @@ Preconditions:
   ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "Set 1 of 1"
   $V expect "select count(*) from session_sets where status = 'Completed'" 1
   ab find label "Seconds" fill 45; ab find role checkbox click --name "Complete Planks set 1"
-  ab dialog accept; ab wait --text "Back to history"
+  answer "Complete"; ab wait --text "Back to history"
   ab screenshot "$EVIDENCE/log-finish.png"; ab snapshot > "$EVIDENCE/log-finish.aria.txt"
   $V sql "select e.exercise_name, s.set_number, s.status, s.external_load_kg, s.actual_reps, s.actual_seconds from session_sets s join session_exercises e on e.id = s.session_exercise_id order by e.order_index, s.set_number" | tee "$EVIDENCE/log-finish-db.txt"
   ```
@@ -104,7 +104,7 @@ Preconditions:
 
   ```bash
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Complete"
-  ab dialog accept; ab wait --text "Back to history"
+  answer "Complete"; ab wait --text "Back to history"
   ```
 
 - **Discard.** Start again, choose `Workout options`, then `Discard`, and confirm. The badge reads `Discarded`. History lists two workouts, not three.
@@ -113,7 +113,7 @@ Preconditions:
   ab open $BASE/sessions; ab wait --text "Verify Push Day"; ab click "$START"
   ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Discard"
-  ab dialog accept; ab wait --text "Discarded"
+  answer "Discard"; ab wait --text "Discarded"
   ab open $BASE/sessions; ab wait --fn "[...document.querySelectorAll('button')].filter(b=>b.textContent.includes('Partial')).length===2"
   ab screenshot "$EVIDENCE/log-history.png"
   $V sql "select status from workout_sessions order by start_time" | tee "$EVIDENCE/log-discard-db.txt"
@@ -128,13 +128,13 @@ Preconditions:
   $V expect "select count(*) from workout_sessions where status = 'Active'" 1
   ```
 
-- **Replace an Active workout.** The steps above stored four workouts. Choose the same icon again. It asks `Verify Push Day is still active. End it and start this workout?`. Cancel changes nothing. Accept starts a new workout and ends the unfinished one as `Partial`.
+- **Replace an Active workout.** The steps above stored four workouts. Choose the same icon again. It asks `Verify Push Day is still active. End it and start this workout?`. Cancel changes nothing. `End and start` starts a new workout and ends the unfinished one as `Partial`.
 
   ```bash
   ab open $BASE; ab wait '[aria-label="Start Verify Push Day"]:not([disabled])'
-  ab click '[aria-label="Start Verify Push Day"]'; ab wait 1500; ab dialog dismiss; ab wait 1000
+  ab click '[aria-label="Start Verify Push Day"]'; answer "Cancel"; ab wait 1000
   $V expect "select count(*) from workout_sessions" 4
-  ab click '[aria-label="Start Verify Push Day"]'; ab wait 1500; ab dialog accept
+  ab click '[aria-label="Start Verify Push Day"]'; answer "End and start"
   ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'
   $V expect "select count(*) from workout_sessions" 5
   $V expect "select status || ' ' || completed from workout_sessions order by start_time desc offset 1 limit 1" "Partial false"
@@ -145,7 +145,7 @@ Preconditions:
 
   ```bash
   ab open $BASE/sessions; ab wait --text "Verify Push Day"; ab click "$START"
-  ab wait 1500; ab dialog dismiss; ab wait 1000
+  answer "Cancel"; ab wait 1000
   $V expect "select count(*) from workout_sessions" 5
   ```
 

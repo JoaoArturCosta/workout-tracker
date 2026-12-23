@@ -1,11 +1,11 @@
 ---
 name: verify-workout-tracker
-description: Launch a disposable Workout Tracker (Next.js web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress.
+description: Launch a disposable Workout Tracker (TanStack Start web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress.
 ---
 
 # Verify Workout Tracker
 
-The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`). One script gives you a disposable instance: its own Postgres cluster, a seeded user, a local QStash stand-in and `next dev`. It never reads or writes the database in `.env.local`.
+The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`). One script gives you a disposable instance: its own Postgres cluster, a seeded user, a local QStash stand-in and `vite dev`. It never reads or writes the database in `.env.local`.
 
 Load the `agent-browser` skill first, then read [features/README.md](features/README.md) and the file for the feature you are proving. Domain words (Current set, Partial, Controlling device) are defined in `CONTEXT.md`.
 
@@ -22,7 +22,7 @@ It is ready when the last line is `READY http://localhost:3400`. That line comes
 Then, **in every new shell**:
 
 ```bash
-eval "$(.claude/skills/verify-workout-tracker/scripts/verify.sh env)"   # sets V, BASE, EVIDENCE, APP_LOG, QSTASH_LOG and ab()
+eval "$(.claude/skills/verify-workout-tracker/scripts/verify.sh env)"   # sets V, BASE, EVIDENCE, APP_LOG, QSTASH_LOG, ab() and answer()
 $V login                                                                # once: signs the browser session in, opens /sessions
 ```
 
@@ -34,9 +34,11 @@ $V login                                                                # once: 
 
 `VERIFY_ALERTS=off $V up` launches without QStash and VAPID keys, like an ordinary dev setup. It refuses if a `.env` file sets them.
 
-Two instances cannot share one checkout because both would write `.next`. Launch refuses this; use another worktree.
+`VERIFY_APP=build $V up` builds the app and serves the production build, the only one with a service worker. Use it to prove offline opening, updates and response headers. `vite dev` registers no worker.
 
-**What is stood in for.** Google sign-in: `login` sets a NextAuth cookie signed with the run's own secret. QStash: publishes go to `scripts/qstash-stub.mjs`, which records them and never calls back. Everything else is the real app.
+Use one checkout per instance: a build replaces `.output`, which another instance could be serving.
+
+**What is stood in for.** Google sign-in: `login` sets a session cookie signed with the run's own secret. QStash: publishes go to `scripts/qstash-stub.mjs`, which records them and never calls back. Everything else is the real app.
 
 ## Doctor
 
@@ -59,11 +61,12 @@ ab get text '[data-testid=workout-header]'
 ```
 
 - **Stop at the first failed step.** Run journeys in a `bash` script with `set -eo pipefail`. Later steps on the wrong page each burn a 25 s timeout.
-- **Confirms block the page.** Ending, discarding, finishing and taking over call `window.confirm`. Follow the click with `ab dialog accept` or `ab dialog dismiss`.
+- **Confirms are part of the page.** Ending, discarding, replacing, finishing and taking over ask in an `alertdialog`. Follow the click with `answer "<button>"`, or `answer "<button>" b` for another session's function. The answer to no is `Cancel`.
+- **A closed select keeps its options in the page.** Wait for a visible one: `ab wait 500`, then `ab find role option click --name "Day 3" --exact`.
 - **`wait` does not accept `xpath=`** (`click` and `get` do). Wait on text, CSS or `--fn`.
 - **Toasts cover the top-right nav links for about 4 s.** Navigate with `ab open $BASE/...` right after a mutation.
 - **Second device:** `$V login "$AB_SESSION-b"`, then `agent-browser --session "$AB_SESSION-b" ...`. Each session is a separate device id.
-- **Start from a fresh session after changing code.** The app registers the committed `public/sw.js` even in dev, and it caches scripts. `down` closes both sessions.
+- **Start from a fresh session after changing code.** A production build registers `/sw.js`, which caches scripts. `down` closes both sessions.
 
 - **Wait for the save, not only the screen.** `$V expect "<one-value query>" "<value>"` polls the database for up to 10 s and fails if the value never arrives. Use it after each mutation.
 - **A menu or dialog that will not close** means headless Chrome stopped painting, so its exit animation cannot end. `ab screenshot` forces a frame and clears it.

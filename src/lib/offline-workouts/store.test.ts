@@ -19,9 +19,11 @@ import {
   adoptServer,
   beginAttempt,
   block,
+  dropReplacedWorkouts,
   enqueue,
   exportLocalWorkout,
   FAILING_AFTER,
+  findStoredActiveWorkout,
   isFailing,
   ANY_ACCOUNT,
   listUnsyncedWorkouts,
@@ -390,5 +392,49 @@ describe("records written by older versions", () => {
     await write({ snapshot: { status: "Sync-pending" } });
     await change(1);
     expect((await read()).snapshot?.status).toBe("Active");
+  });
+});
+
+describe("the stored Active workout", () => {
+  const OTHER = "9d5a3a55-6a53-4b1d-9d77-5d9f3b8a1c11";
+  const find = (userId: string | null = USER_A) =>
+    findStoredActiveWorkout(userId, DEVICE_A);
+  const newer = serverWorkout({
+    id: OTHER,
+    templateName: "Pull",
+    startTime: "2026-12-22T11:00:00.000Z" as never,
+  });
+
+  it("is this account's newest one that this device controls", async () => {
+    await adoptServer(serverWorkout());
+    expect(await find()).toEqual({ sessionId: SESSION_ID, name: "Push" });
+    expect(await find(USER_B)).toBeNull();
+    expect(await find(null)).toBeNull();
+    await adoptServer(newer);
+    expect((await find())?.name).toBe("Pull");
+    await adoptServer({ ...newer, revision: 4, controllerDeviceId: DEVICE_B });
+    expect((await find())?.name).toBe("Push");
+    await adoptServer(serverWorkout({ revision: 4, status: "Partial" }));
+    expect(await find()).toBeNull();
+  });
+
+  it("goes once the server names another one", async () => {
+    await adoptServer(serverWorkout());
+    await adoptServer(newer);
+    await dropReplacedWorkouts(USER_A, OTHER, Date.now() + 1);
+    expect((await read()).snapshot).toBeNull();
+    expect((await find())?.name).toBe("Pull");
+    await dropReplacedWorkouts(USER_A, null, Date.now() + 1);
+    expect(await find()).toBeNull();
+  });
+
+  it("stays for queued work, another account or an older answer", async () => {
+    await adoptServer(serverWorkout());
+    await dropReplacedWorkouts(USER_A, null, Date.now() - 1_000);
+    await dropReplacedWorkouts(USER_B, null, Date.now() + 1);
+    expect((await read()).snapshot).not.toBeNull();
+    await change(1);
+    await dropReplacedWorkouts(USER_A, OTHER, Date.now() + 1_000);
+    expect((await read()).queue).toHaveLength(1);
   });
 });

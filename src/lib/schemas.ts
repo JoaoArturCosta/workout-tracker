@@ -53,24 +53,33 @@ export const ExerciseSchema = z.object({
 });
 
 export const CreateExerciseSchema = z.object({
-  name: z.string().min(1).max(100),
+  name: z.string().trim().min(1, "Enter a name").max(100),
   muscleGroup: MuscleGroupEnum,
-  equipment: z.string().optional(),
+  /** Null clears it. Left out of an update, it stays as it is. */
+  equipment: z.string().nullable().optional(),
 });
 
 // Template Schemas
+/** Says what to do, where Zod would say "Expected number, received null". */
+const wholeNumber = (min: number, max: number) =>
+  z
+    .number({ invalid_type_error: "Enter a number" })
+    .int("Enter a whole number")
+    .min(min, `Enter ${min} or more`)
+    .max(max, `Enter ${max} or less`);
+
 const TemplateExerciseSchemaBase = z.object({
   id: z.string().uuid(),
   templateId: z.string().uuid(),
   exerciseId: z.string().uuid(),
   orderIndex: z.number().min(0),
-  sets: z.number().min(1).max(20),
-  repsMin: z.number().int().min(1).max(100).nullable().optional(),
-  repsMax: z.number().int().min(1).max(100).nullable().optional(),
-  targetSeconds: z.number().int().min(1).max(3600).nullable().optional(),
+  sets: wholeNumber(1, 20),
+  repsMin: wholeNumber(1, 100).nullable().optional(),
+  repsMax: wholeNumber(1, 100).nullable().optional(),
+  targetSeconds: wholeNumber(1, 3600).nullable().optional(),
   mode: WorkoutModeEnum.default("Reps"),
-  rpeTarget: z.number().int().min(6).max(10).nullable().optional(),
-  restTimeSeconds: z.number().int().min(0).max(3600).default(120),
+  rpeTarget: wholeNumber(6, 10).nullable().optional(),
+  restTimeSeconds: wholeNumber(0, 3600).default(120),
 });
 
 const validateTemplateExerciseTargets = (
@@ -86,14 +95,14 @@ const validateTemplateExerciseTargets = (
     if (value.repsMin == null || value.repsMax == null) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["repsMin"],
-        message: "Rep mode requires rep targets",
+        path: [value.repsMin == null ? "repsMin" : "repsMax"],
+        message: "Enter the rep range",
       });
     } else if (value.repsMin > value.repsMax) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["repsMax"],
-        message: "repsMax must be at least repsMin",
+        message: "Rep max must be at least rep min",
       });
     }
     if (value.targetSeconds != null) {
@@ -108,7 +117,7 @@ const validateTemplateExerciseTargets = (
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["targetSeconds"],
-        message: "Duration mode requires targetSeconds",
+        message: "Enter the target seconds",
       });
     }
     if (value.repsMin != null || value.repsMax != null) {
@@ -125,6 +134,8 @@ export const TemplateExerciseSchema = TemplateExerciseSchemaBase.superRefine(
   validateTemplateExerciseTargets
 );
 
+export const TEMPLATE_NAME_MAX = 50;
+
 export const CreateTemplateExerciseSchema = TemplateExerciseSchemaBase.omit({
   id: true,
   templateId: true,
@@ -133,7 +144,7 @@ export const CreateTemplateExerciseSchema = TemplateExerciseSchemaBase.omit({
 export const WorkoutTemplateSchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),
-  name: z.string().min(1).max(50),
+  name: z.string().trim().min(1, "Enter a name").max(TEMPLATE_NAME_MAX),
   dayNumber: z.number().min(1).max(7),
   createdAt: z.string().datetime().or(z.date()),
   updatedAt: z.string().datetime().or(z.date()),

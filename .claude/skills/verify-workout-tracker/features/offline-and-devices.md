@@ -61,7 +61,7 @@ Preconditions:
   ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "2/3 sets"
   b find role button click --name "Workout options"; b find role menuitem click --name "Device control"
   b wait '[data-testid=controller-controls] button:not([disabled])'
-  b find role button click --name "Replace lost device"; b dialog accept
+  b find role button click --name "Replace lost device"; answer "Replace" b
   b wait --text "This device now controls the workout"; b press Escape
   b wait '[role=checkbox]:not([disabled])'; b screenshot "$EVIDENCE/dev-takeover.png"
   $V expect "select controller_epoch from workout_sessions where status = 'Active'" 2 | tee "$EVIDENCE/dev-takeover-db.txt"
@@ -81,11 +81,12 @@ Preconditions:
   ```bash
   ab set offline off; ab wait '[data-testid=sync-conflict-dialog]'; ab wait --text "Sync-conflicted"
   ab screenshot "$EVIDENCE/dev-conflict.png"
-  REJECTED=$(grep -c "POST /api/trpc/session.command.* 409" "$APP_LOG")
+  ab network requests --clear
   ab reload; ab wait '[data-testid=sync-conflict-dialog]'; ab wait 2000
-  test "$(grep -c "POST /api/trpc/session.command.* 409" "$APP_LOG")" = "$REJECTED"
+  ab network requests --filter session. | grep -q getById   # requests are being recorded
+  ab network requests --filter session.command | grep -q "No requests captured"
   $V expect "select count(*) from session_sets where external_load_kg = 99" 0
-  ab find role button click --name "Use server version"; ab dialog accept
+  ab find role button click --name "Use server version"; answer "Use server version"
   ab wait --fn "!document.querySelector('[data-testid=sync-conflict-dialog]')"
   ab find role button click --name "Bench Press"; ab wait --text "70 kg · 7 reps"
   ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
@@ -95,7 +96,7 @@ Preconditions:
 - **End it from the new controller.** `Back to history` appears and the row is `Partial`.
 
   ```bash
-  b find role button click --name "Workout options"; b find role menuitem click --name "Complete"; b dialog accept
+  b find role button click --name "Workout options"; b find role menuitem click --name "Complete"; answer "Complete" b
   b wait --text "Back to history"; b screenshot "$EVIDENCE/dev-after-takeover.png"
   $V expect "select status || ' ' || controller_epoch from workout_sessions order by start_time desc limit 1" "Partial 2" | tee "$EVIDENCE/dev-after-takeover-db.txt"
   ```
@@ -123,17 +124,17 @@ Preconditions:
   ab reload; ab wait '[data-testid=workout-actions]'
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
   ab wait '[data-testid=controller-controls] button:not([disabled])'
-  ab find role button click --name "Replace lost device"; ab dialog accept
+  ab find role button click --name "Replace lost device"; answer "Replace"
   ab wait --text "This device now controls the workout"; ab press Escape
   ab screenshot "$EVIDENCE/dev-ended-takeover.png"; ab wait --fn "!document.querySelector('[role=dialog]')"
   ab wait '[role=checkbox]:not([disabled])'
-  ab find role button click --name "Workout options"; ab find role menuitem click --name "Complete"; ab dialog accept
+  ab find role button click --name "Workout options"; ab find role menuitem click --name "Complete"; answer "Complete"
   ab wait --text "Back to history"
   b set offline off; b wait '[data-testid=sync-conflict-dialog]'; b screenshot "$EVIDENCE/dev-ended-conflict.png"
   WORKOUT=$(b get url); b open $BASE; b wait '[data-testid=unsynced-workouts]'
   b screenshot "$EVIDENCE/dev-ended-conflict-home.png"
   b open "$WORKOUT"; b wait '[data-testid=sync-conflict-dialog]'
-  b find role button click --name "Use server version"; b dialog accept; b wait --text "Back to history"
+  b find role button click --name "Use server version"; answer "Use server version" b; b wait --text "Back to history"
   $V expect "select count(*) from session_sets where external_load_kg = 99" 0 | tee "$EVIDENCE/dev-ended-conflict-db.txt"
   ```
 

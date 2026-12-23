@@ -1,10 +1,9 @@
-import type { Session } from "next-auth";
-
 import {
   createInnerTRPCContext,
   type TRPCContext,
 } from "@/server/api/trpc";
 import type { Database } from "@/lib/db";
+import type { Session } from "@/server/auth/session-cookie";
 
 export function createTestSession(userId = "test-user"): Session {
   return {
