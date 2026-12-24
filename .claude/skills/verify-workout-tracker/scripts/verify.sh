@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Disposable Workout Tracker instance for verification. Usage: see SKILL.md.
-#   verify.sh up | update | doctor | env | login [session] [person] | sql "<query>" | expect "<query>" "<value>" | down
+#   verify.sh up | update | doctor | env | login [session] [person] | seed coaching | sql "<query>" | expect "<query>" "<value>" | down
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
@@ -198,6 +198,14 @@ login() {
   else agent-browser --session "$session" wait 'nav button'; fi
 }
 
+# Add a fixture of its own to a baseline database. Each file is seed-<name>.sql.
+seed() { # name
+  db_is_ours || die "fixture database is not running"
+  [[ "$1" =~ ^[a-z]+$ && -f "$HERE/seed-$1.sql" ]] || die "no fixture named '$1'"
+  sql -f "$HERE/seed-$1.sql"
+  echo "seeded $1 in 127.0.0.1:$PG_PORT/workout_verify"
+}
+
 # Poll until a one-value query returns the expected value (10 s), then let the
 # page apply the refetch that follows a save.
 expect_row() {
@@ -223,6 +231,7 @@ case "${1:-}" in
     # answer "<button>" [ab-like function]: answer the open question, then wait until it is gone.
     echo 'answer() { local on="${2:-ab}"; "$on" wait "[role=alertdialog]" && "$on" click "xpath=//*[@role='"'alertdialog'"']//button[normalize-space()='"'"'$1'"'"']" && "$on" wait --fn "!document.querySelector('"'[role=alertdialog]'"')"; }' ;;
   login) login "${2:-}" "${3:-}" ;;
+  seed) seed "${2:?fixture required}" ;;
   sql) db_is_ours || die "fixture database is not running"; sql -c "${2:?query required}" ;;
   expect) expect_row "${2:?query required}" "${3?expected value required}" ;;
   down) teardown ;;

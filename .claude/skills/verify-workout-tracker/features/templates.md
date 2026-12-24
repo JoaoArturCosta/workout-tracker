@@ -39,7 +39,7 @@ Preconditions:
   ab wait --text "Verify Pull Day"
   ```
 
-- **A save that fails.** Open `Edit`, add `Pull-ups` a second time, and save. The server refuses the same exercise and mode twice, the toast reads `Something went wrong. Please try again.`, and the dialog keeps both rows. The template still has one exercise. Phase 2 of `coach-mvp-plan.md` replaces this toast with one that names the problem.
+- **A save that fails.** Open `Edit`, add `Pull-ups` a second time, and save. The server refuses the same exercise and mode twice. The dialog says which problem it is, above its save button, and keeps both rows. The template still has one exercise.
 
   ```bash
   CARD='xpath=//*[@data-slot="card"][.//*[text()="Verify Pull Day"]]'
@@ -49,7 +49,7 @@ Preconditions:
   ab wait --fn "[...document.querySelectorAll('[role=dialog] h4')].map(e=>e.textContent).join()==='Pull-ups'"
   ab click 'xpath=//h4[.="Pull-ups"]'; ab wait --text "2. Pull-ups"
   ab wait --fn "document.querySelectorAll('[role=dialog]').length===1"
-  ab find role button click --name "Save changes"; ab wait --text "Something went wrong. Please try again."
+  ab find role button click --name "Save changes"; ab wait --text "This template has the same exercise twice in the same mode. Remove one of them."
   ab wait --text "2. Pull-ups"; ab screenshot "$EVIDENCE/tpl-failed-save.png"
   $V expect "select count(*) from template_exercises te join workout_templates t on t.id = te.template_id where t.name = 'Verify Pull Day'" 1
   ab press Escape; ab wait --fn "document.querySelectorAll('[role=dialog]').length===0"
@@ -124,7 +124,7 @@ Preconditions:
 ## Gotchas
 
 - The exercise picker opens over the template dialog. Wait until one dialog remains before clicking behind it.
-- Picker search is debounced. Wait for the filtered result, not for its name, which may already be on screen.
-- Number fields in the exercise card have no accessible names. Use `input[name="exercises.<index>.<field>"]`: `sets`, `repsMin`, `repsMax`, `targetSeconds`, `restTimeSeconds`, `rpeTarget`.
+- Wait for the filtered result of a picker search, not for its name, which may already be on screen.
+- Each exercise card has the same field labels. Tell them apart with `input[name="exercises.<index>.<field>"]`: `sets`, `repsMin`, `repsMax`, `targetSeconds`, `restTimeSeconds`, `rpeTarget`.
 - In a short viewport the dialog clips its buttons and clicks fail as "covered". `login` sets 1280x1000.
 - The seed lists `Romanian Deadlift` twice, under back and legs.
