@@ -7,7 +7,7 @@ An athlete reads the app in English or European Portuguese. The choice belongs t
 - `lang-pick` switches the app at once and stores the choice.
 - `lang-screens` shows the nav, Home, the account menu and the alert dialog in Portuguese, on a wide screen and on a phone.
 - `lang-lists` shows the workout list and the template list in Portuguese, and names a copy `(cópia)`.
-- `lang-workout` runs a workout in Portuguese: values, rest, undo, offline, device control, a conflict, the end.
+- `lang-workout` runs a workout in Portuguese: values, rest, undo, a tick on a closed set, offline, device control, a conflict, the end.
 - `lang-device` shows the choice on a second device without choosing there.
 - `lang-zone` stores the device's time zone once.
 - `lang-online` and `lang-offline` open every address in Portuguese without a rendering error.
@@ -124,7 +124,7 @@ Preconditions:
   $V expect "select count(*) from workout_templates where archived_at is not null" 0
   ```
 
-- **Log a set.** Start the first plan. Type `78,5` and 8 repetitions, and tick the set. The row reads `78,5 kg · 8 reps` and 78.5 is stored. `Descanso` counts down and `Saltar descanso` ends it. `Anular última série` brings the header back to `0/3 séries`. Tick it again and reload: the value is still there. `load-field.md` proves the other values, also in Portuguese.
+- **Log a set.** Start the first plan. Type `78,5` and 8 repetitions, and tick the set. The row reads `78,5 kg · 8 reps` and 78.5 is stored. `Descanso` counts down and `Saltar descanso` ends it. `Anular última série` brings the header back to `0/3 séries`. Type the values again and choose set 2. The first tick on set 1 only opens it, showing `78,5` and `8`, and stores nothing. The second stores them. Reload: the value is still there. `load-field.md` proves the other values, also in Portuguese.
 
   ```bash
   row() { echo "[data-testid=set-row-$1] [id\$=-$2]"; }
@@ -140,7 +140,13 @@ Preconditions:
   ab find role button click --name "Anular última série"; ab wait --text "0/3 séries"
   $V expect "select count(*) from session_sets where status = 'Completed'" 0
   ab click '[data-testid=set-row-1] [role=button]'; ab wait 300
-  ab fill "$(row 1 external-load)" "78,5"; ab fill "$(row 1 actual-value)" 8; tick 1
+  ab fill "$(row 1 external-load)" "78,5"; ab fill "$(row 1 actual-value)" 8
+  ab click '[data-testid=set-row-2] [role=button]'; ab wait '[data-testid=set-row-2] [data-testid=set-inline-editor]'; ab wait 300
+  tick 1; ab wait '[data-testid=set-row-1] [data-testid=set-inline-editor]'
+  ab get value "$(row 1 external-load)" | grep -qx 78,5; ab get value "$(row 1 actual-value)" | grep -qx 8
+  ab screenshot "$EVIDENCE/lang-workout-open.png"; ab wait 1000; ab wait --text "0/3 séries"
+  $V expect "select count(*) from session_sets where status = 'Completed'" 0
+  tick 1
   $V expect "select string_agg(external_load_kg::float::text, ' ') from session_sets where status = 'Completed'" 78.5
   ab reload; ab wait --text "78,5 kg · 8 reps"
   ```
