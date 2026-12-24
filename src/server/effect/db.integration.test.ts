@@ -183,6 +183,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual([]);
   });
 
+  // The router writes it so: the `db` in scope needs nothing more to be used.
+  it("refuses a nested transaction on the db in scope", async () => {
+    const cause = await failure(
+      Db.use((db) =>
+        // @ts-expect-error The compiler refuses it too.
+        db.transaction(Effect.andThen(add("a"), db.transaction(add("b"))))
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Die", defect: { message: "Db.transaction cannot be nested" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("refuses a Db.run on the db in scope", async () => {
+    const cause = await failure(
+      Db.use((db) => {
+        const read = db.run((q) => q.select({ id: users.id }).from(users));
+        // @ts-expect-error The compiler refuses it too.
+        return db.transaction(Effect.andThen(add("a"), read));
+      })
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Die", defect: { message: "Use Tx.run inside Db.transaction" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
   it("fails when a nested transaction was caught inside", async () => {
     const nested = Effect.catchCause(transaction(add("b")), () => Effect.void);
     // @ts-expect-error The compiler refuses it too.

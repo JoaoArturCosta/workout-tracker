@@ -30,13 +30,16 @@ export class Tx extends Context.Service<
  */
 export type NoDb<R> = Db extends R ? "Use Tx.run inside a transaction" : unknown;
 
-/** The database outside a transaction. */
+/**
+ * The database outside a transaction. Its methods say that they need `Db`, also
+ * when called on a `db` in scope, so `transaction` can refuse them inside.
+ */
 export class Db extends Context.Service<
   Db,
   {
     readonly run: <A>(
       query: (db: Database) => PromiseLike<A>
-    ) => Effect.Effect<A, DatabaseError>;
+    ) => Effect.Effect<A, DatabaseError, Db>;
     /**
      * Commits if the effect succeeds, no `Tx.run` in it failed and none is still
      * running. Rolls back otherwise. Once begun it runs to its end, also when
@@ -48,11 +51,13 @@ export class Db extends Context.Service<
      * `onConflictDoNothing`. Join every fiber you fork: one still in `Tx.run` at
      * the end is a bug and dies.
      *
-     * An effect that needs `Db` does not compile here, nor a nested transaction.
+     * An effect that needs `Db` does not compile here, so neither does a
+     * `Db.run` or a nested transaction. One that was already given its `Db`, with
+     * `Effect.provideService` for instance, compiles and fails when it runs.
      */
     readonly transaction: <A, E, R>(
       effect: Effect.Effect<A, E, R> & NoDb<R>
-    ) => Effect.Effect<A, E | DatabaseError, Exclude<R, Tx>>;
+    ) => Effect.Effect<A, E | DatabaseError, Exclude<R, Tx> | Db>;
   }
 >()("workout-tracker/Db") {
   static readonly layer = (db: Database) => Layer.succeed(Db, makeDb(db));
