@@ -86,6 +86,11 @@
       "loading": "Loading the client…",
       "failed": "Could not load this client."
     },
+    "coaching": {
+      "offline": "You are offline. This device has no copy of your coaching.",
+      "loading": "Loading your coaching…",
+      "failed": "Could not load your coaching."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -483,5 +488,11 @@
     "signIn": "Sign in to see this client.",
     "back": "All clients",
     "unnamed": "Client"
+  },
+  "yourCoach": {
+    "title": "Your coach",
+    "end": "End coaching",
+    "endTitle": "End coaching with {coach}?",
+    "endBody": "{coach} loses access to your data at once. To start again, you need a new invite."
   }
 }

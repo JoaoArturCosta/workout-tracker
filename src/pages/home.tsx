@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CoachCard } from "@/components/coaching/coach-card";
 import { ReadStatus } from "@/components/read-status";
 import { StoredWorkouts } from "@/components/sessions/stored-workouts";
 import { SignInRequired } from "@/components/sign-in-required";
@@ -213,6 +214,7 @@ export default function HomePage() {
       </div>
 
       <StoredWorkouts />
+      <CoachCard userId={session.user.id} />
 
       {/* Quick Stats */}
       {!weeklyStats && !weekQuery.isLoading ? (

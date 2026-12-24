@@ -86,6 +86,11 @@
       "loading": "A carregar o cliente…",
       "failed": "Não foi possível carregar este cliente."
     },
+    "coaching": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia do teu acompanhamento.",
+      "loading": "A carregar o teu acompanhamento…",
+      "failed": "Não foi possível carregar o teu acompanhamento."
+    },
     "tryAgain": "Tentar novamente"
   },
   "home": {
@@ -483,5 +488,11 @@
     "signIn": "Inicia sessão para veres este cliente.",
     "back": "Todos os clientes",
     "unnamed": "Cliente"
+  },
+  "yourCoach": {
+    "title": "O teu treinador",
+    "end": "Terminar acompanhamento",
+    "endTitle": "Terminar o acompanhamento com {coach}?",
+    "endBody": "{coach} perde logo o acesso aos teus dados. Para recomeçar, precisas de um novo convite."
   }
 }
