@@ -241,6 +241,103 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual(["a", "b"]);
   });
 
+  it("fails when the commit fails", async () => {
+    lostClients = 1;
+    const cause = await failure(
+      transaction(
+        Effect.gen(function* () {
+          yield* add("a");
+          const tx = yield* Tx;
+          // Postgres checks a deferred constraint at the commit.
+          yield* tx.run(async (q) => {
+            await q.execute(
+              sql`create temp table twins (id int unique deferrable initially deferred)`
+            );
+            await q.execute(sql`insert into twins values (1), (1)`);
+          });
+        })
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { _tag: "ConstraintViolation", constraint: "twins_id_key" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  /** One client that sends another statement in place of the one that starts so. */
+  const swapping = (start: string, replacement: string) => {
+    const single = createTestRuntime({ max: 1 });
+    single.pool.on("connect", (client) => {
+      const query = client.query.bind(client) as (...args: unknown[]) => unknown;
+      const swapped = (text: unknown, ...rest: unknown[]) =>
+        query(
+          typeof text === "string" && text.startsWith(start) ? replacement : text,
+          ...rest
+        );
+      client.query = swapped as typeof client.query;
+    });
+    return single;
+  };
+
+  it("fails when the commit is answered with a rollback", async () => {
+    // Forced, because the check before the commit already stops the known causes.
+    const single = swapping("commit", "rollback");
+    try {
+      const exit = await single.runtime.runPromiseExit(transaction(add("a")));
+      expect(exit).toMatchObject({
+        cause: {
+          reasons: [
+            { error: { cause: { message: "Postgres rolled back instead of committing" } } },
+          ],
+        },
+      });
+      expect(await stored()).toEqual([]);
+    } finally {
+      await single.pool.end();
+    }
+  });
+
+  it("runs nothing when begin fails", async () => {
+    const single = swapping("begin", "select 1 / 0");
+    try {
+      const exit = await single.runtime.runPromiseExit(transaction(add("a")));
+      expect(exit).toMatchObject({ cause: { reasons: [{ error: { sqlState: "22012" } }] } });
+      expect(await stored()).toEqual([]);
+      expect(single.pool.totalCount).toBe(0);
+    } finally {
+      await single.pool.end();
+    }
+  });
+
+  it("reports the first of several failures", async () => {
+    const cause = await failure(
+      transaction(
+        // Postgres refuses the second only because the first one failed.
+        Effect.andThen(Effect.ignore(add("existing")), Effect.ignore(add("a")))
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { _tag: "ConstraintViolation" } },
+    ]);
+  });
+
+  it("leaves no listener on the client", async () => {
+    const single = createTestRuntime({ max: 1 });
+    const listeners = async () => {
+      const client = await single.pool.connect();
+      const count = client.listenerCount("error");
+      client.release();
+      return count;
+    };
+    try {
+      const before = await listeners();
+      await single.runtime.runPromise(transaction(add("a")));
+      expect(await listeners()).toBe(before);
+    } finally {
+      await single.pool.end();
+    }
+  });
+
   it("fails when a failed statement was caught inside", async () => {
     const cause = await failure(
       transaction(Effect.andThen(add("a"), Effect.ignore(add("existing"))))
