@@ -69,6 +69,8 @@ export const matrix: Matrix = {
   "coach.programme.archive": ({ clientId, templateId }) => ({ clientId, templateId }),
   "coach.programme.restore": ({ clientId, templateId }) => ({ clientId, templateId }),
 
+  "coach.training.log": ({ clientId, date }) => ({ clientId, until: date }),
+
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({
     relationshipId,

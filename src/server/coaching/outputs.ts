@@ -139,6 +139,41 @@ export const ProgrammeExerciseOutput = z.object({
 
 export const TemplateIdOutput = z.object({ id: z.string() });
 
+export const TrainingLogOutput = z.object({
+  /** Newest first. The week of the start date has index 1. */
+  weeks: z.array(z.object({ weekStart: z.string(), index: z.number() })),
+  /** There are weeks before these. It says nothing about workouts in them. */
+  hasEarlier: z.boolean(),
+  /** Newest first, each on the client's own calendar. */
+  workouts: z.array(
+    z.object({
+      id: z.string(),
+      templateId: z.string(),
+      templateName: z.string().nullable(),
+      status: z.enum(["Completed", "Partial"]),
+      localDate: z.string(),
+      weekStart: z.string(),
+      /** Those with a completed set, as they were called then. */
+      exercises: z.array(
+        z.object({
+          exerciseId: z.string(),
+          name: z.string().nullable(),
+          mode: z.enum(["Reps", "Duration"]),
+          sets: z.array(
+            z.object({
+              setNumber: z.number(),
+              externalLoadKg: z.number(),
+              actualReps: z.number().nullable(),
+              actualSeconds: z.number().nullable(),
+              rpe: z.number().nullable(),
+            })
+          ),
+        })
+      ),
+    })
+  ),
+});
+
 export const ClientProfileOutput = z.object({
   intake: IntakeOutput.nullable(),
   notes: z

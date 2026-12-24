@@ -26,3 +26,9 @@ export function weekStartOf(date: string, checkinWeekday: number): string {
   const weekday = new Date(parse(date)).getUTCDay();
   return addDays(date, -((weekday - checkinWeekday + 7) % 7));
 }
+
+/** The number of the week that holds `date`. The week of the start date is the first. */
+export const weekIndexOf = (date: string, startDate: string, checkinWeekday: number) =>
+  (parse(weekStartOf(date, checkinWeekday)) - parse(weekStartOf(startDate, checkinWeekday))) /
+    (7 * DAY) +
+  1;

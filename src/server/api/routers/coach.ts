@@ -27,6 +27,7 @@ import {
   ProgrammeExerciseOutput,
   ProgrammeTemplateOutput,
   TemplateIdOutput,
+  TrainingLogOutput,
 } from "@/server/coaching/outputs";
 import {
   getClientProfile,
@@ -47,6 +48,7 @@ import {
   renewInvite,
   updateInvite,
 } from "@/server/coaching/relationships";
+import { getTrainingLog } from "@/server/coaching/training";
 import { Db } from "@/server/effect/db";
 import { runProcedure } from "@/server/effect/trpc";
 import {
@@ -252,6 +254,23 @@ const programmeRouter = createTRPCRouter({
     ),
 });
 
+const trainingRouter = createTRPCRouter({
+  /** Up to eight Coaching weeks. For those before, ask `until` the day before them. */
+  log: coachClientProcedure
+    .input(OneClientSchema.extend({ until: z.string().date().nullable() }))
+    .output(TrainingLogOutput)
+    .query(({ ctx, input: { until } }) =>
+      runProcedure(
+        ctx.runtime,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          const now = yield* DateTime.nowAsDate;
+          return yield* db.run((q) => getTrainingLog(q, ctx.subject, { until, now }));
+        })
+      )
+    ),
+});
+
 const InviteTermsSchema = z.object({
   label: ClientLabelSchema,
   startDate: StartDateSchema,
@@ -317,5 +336,6 @@ const invitesRouter = createTRPCRouter({
 export const coachRouter = createTRPCRouter({
   clients: clientsRouter,
   programme: programmeRouter,
+  training: trainingRouter,
   invites: invitesRouter,
 });
