@@ -1,8 +1,10 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import { templateExercises, workoutTemplates } from "@/lib/db/schema";
 import type { CreateTemplateExercise, CreateWorkoutTemplate } from "@/lib/schemas";
+import { isCoached } from "@/server/coaching/coached";
+import type { LockedAthlete, LockedSubject } from "@/server/coaching/access";
 import { Tx } from "@/server/effect/db";
 import { DomainError } from "@/server/effect/errors";
 import { findTemplate, templateSelection } from "./queries";
@@ -11,10 +13,23 @@ import { findTemplate, templateSelection } from "./queries";
 
 export class TemplateError extends DomainError("TemplateError", {
   TEMPLATE_NOT_FOUND: "NOT_FOUND",
+  /** The athlete's coach wrote it. */
+  TEMPLATE_COACHED: "CONFLICT",
+  /** The athlete wrote it, or a former coach did. */
+  TEMPLATE_NOT_COACHED: "CONFLICT",
 }) {}
 
 type TemplateInput = Omit<CreateWorkoutTemplate, "userId">;
 type TemplateScope = { userId: string; id: string };
+
+/**
+ * The athlete, or their coach. Only `writeAsClient` and `writeAsCoach` make one, so
+ * every write has checked who may do it, and that stays true until the commit.
+ */
+export type TemplateEditor = LockedAthlete | LockedSubject;
+
+const refuse = (code: Exclude<TemplateError["code"], "TEMPLATE_NOT_FOUND">) =>
+  Effect.fail(new TemplateError({ code, message: code }));
 
 export const orNotFound = <A>(template: A | null | undefined) =>
   template
@@ -25,6 +40,45 @@ export const orNotFound = <A>(template: A | null | undefined) =>
 
 const isOwn = ({ userId, id }: TemplateScope) =>
   and(eq(workoutTemplates.id, id), eq(workoutTemplates.userId, userId));
+
+/** Locks a template that this editor may change. */
+const lockEditable = (editor: TemplateEditor, id: string) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const [row] = yield* tx.run((q) =>
+      q
+        .select({
+          archivedAt: workoutTemplates.archivedAt,
+          writtenIn: workoutTemplates.coachRelationshipId,
+          coached: isCoached,
+        })
+        .from(workoutTemplates)
+        .where(isOwn({ userId: editor.athleteId, id }))
+        .for("no key update")
+    );
+    const template = yield* orNotFound(row);
+    if ("membership" in editor) {
+      // Asked here and not of `membership`, which misses a first invite that they
+      // accepted since. The lock keeps the answer true for every other relationship.
+      if (template.coached) return yield* refuse("TEMPLATE_COACHED");
+    } else if (template.writtenIn !== editor.actor.relationshipId) {
+      return yield* refuse("TEMPLATE_NOT_COACHED");
+    }
+    return template;
+  });
+
+const change = (id: string, values: Partial<typeof workoutTemplates.$inferInsert>) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const [template] = yield* tx.run((q) =>
+      q
+        .update(workoutTemplates)
+        .set(values)
+        .where(eq(workoutTemplates.id, id))
+        .returning(templateSelection)
+    );
+    return template;
+  });
 
 const addExercises = (templateId: string, items: CreateTemplateExercise[]) =>
   Effect.gen(function* () {
@@ -48,18 +102,21 @@ const addExercises = (templateId: string, items: CreateTemplateExercise[]) =>
     );
   });
 
-export const createTemplate = ({
-  userId,
-  name,
-  dayNumber,
-  exercises = [],
-}: { userId: string } & TemplateInput) =>
+export const createTemplate = (
+  editor: TemplateEditor,
+  { name, dayNumber, exercises = [] }: TemplateInput
+) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
     const [template] = yield* tx.run((q) =>
       q
         .insert(workoutTemplates)
-        .values({ userId, name, dayNumber })
+        .values({
+          userId: editor.athleteId,
+          coachRelationshipId: "membership" in editor ? null : editor.actor.relationshipId,
+          name,
+          dayNumber,
+        })
         .returning(templateSelection)
     );
     yield* addExercises(template.id, exercises);
@@ -67,60 +124,41 @@ export const createTemplate = ({
   });
 
 /** Fields left out of `data` keep their value. `exercises` replaces them all. */
-export const updateTemplate = ({
-  data: { name, dayNumber, exercises },
-  ...scope
-}: TemplateScope & { data: Partial<TemplateInput> }) =>
+export const updateTemplate = (
+  editor: TemplateEditor,
+  {
+    id,
+    data: { name, dayNumber, exercises },
+  }: { id: string; data: Partial<TemplateInput> }
+) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
-    const updatedAt = yield* DateTime.nowAsDate;
-    const [updated] = yield* tx.run((q) =>
-      q
-        .update(workoutTemplates)
-        .set({ name, dayNumber, updatedAt })
-        .where(isOwn(scope))
-        .returning(templateSelection)
-    );
-    const template = yield* orNotFound(updated);
+    yield* lockEditable(editor, id);
     if (exercises) {
       yield* tx.run((q) =>
-        q.delete(templateExercises).where(eq(templateExercises.templateId, template.id))
+        q.delete(templateExercises).where(eq(templateExercises.templateId, id))
       );
-      yield* addExercises(template.id, exercises);
+      yield* addExercises(id, exercises);
     }
-    return template;
+    return yield* change(id, { name, dayNumber, updatedAt: yield* DateTime.nowAsDate });
   });
 
 /** An archived template counts as not found. */
-export const archiveTemplate = (scope: TemplateScope) =>
+export const archiveTemplate = (editor: TemplateEditor, id: string) =>
   Effect.gen(function* () {
-    const tx = yield* Tx;
+    const { archivedAt } = yield* lockEditable(editor, id);
+    yield* orNotFound(archivedAt === null);
     const now = yield* DateTime.nowAsDate;
-    const [archived] = yield* tx.run((q) =>
-      q
-        .update(workoutTemplates)
-        .set({ archivedAt: now, updatedAt: now })
-        .where(and(isOwn(scope), isNull(workoutTemplates.archivedAt)))
-        .returning(templateSelection)
-    );
-    return yield* orNotFound(archived);
+    return yield* change(id, { archivedAt: now, updatedAt: now });
   });
 
-export const restoreTemplate = (scope: TemplateScope) =>
+export const restoreTemplate = (editor: TemplateEditor, id: string) =>
   Effect.gen(function* () {
-    const tx = yield* Tx;
-    const updatedAt = yield* DateTime.nowAsDate;
-    const [restored] = yield* tx.run((q) =>
-      q
-        .update(workoutTemplates)
-        .set({ archivedAt: null, updatedAt })
-        .where(isOwn(scope))
-        .returning(templateSelection)
-    );
-    return yield* orNotFound(restored);
+    yield* lockEditable(editor, id);
+    return yield* change(id, { archivedAt: null, updatedAt: yield* DateTime.nowAsDate });
   });
 
-/** The copy is active, also when the source is archived. */
+/** The copy is active and the athlete's own, whoever wrote the source. */
 export const duplicateTemplate = ({
   newName,
   newDayNumber,

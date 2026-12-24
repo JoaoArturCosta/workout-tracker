@@ -195,6 +195,10 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   if (path === "coaching.profile.updateIntake" && !activeOf(caller)) {
     return "RELATIONSHIP_NOT_FOUND";
   }
+  const editsTemplate = /^template\.(update|archive|restore)$/.test(path);
+  if (editsTemplate && target.template === "coached" && target.athlete === caller) {
+    if (activeOf(caller)) return "TEMPLATE_COACHED";
+  }
   // Reading a link names the problem in its answer. Accepting it is refused.
   if (target.invite && path === "coaching.invite.accept") {
     return inviteProblem(target.invite, caller);

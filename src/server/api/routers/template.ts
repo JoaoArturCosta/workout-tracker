@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { CreateWorkoutTemplateSchema, TEMPLATE_NAME_MAX } from "@/lib/schemas";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
+import { writeAsClient } from "@/server/coaching/access";
 import { Db } from "@/server/effect/db";
 import { runProcedure } from "@/server/effect/trpc";
 import {
@@ -66,7 +67,9 @@ export const templateRouter = createTRPCRouter({
   create: protectedProcedure
     .input(TemplateInputSchema)
     .mutation(({ input, ctx }) => {
-      const template = createTemplate({ ...input, userId: ctx.session.user.id });
+      const template = writeAsClient(ctx.self, (me) =>
+        createTemplate(me, input)
+      );
       return runProcedure(
         ctx.runtime,
         Db.use((db) => db.transaction(template))
@@ -81,7 +84,9 @@ export const templateRouter = createTRPCRouter({
       })
     )
     .mutation(({ input, ctx }) => {
-      const template = updateTemplate({ ...input, userId: ctx.session.user.id });
+      const template = writeAsClient(ctx.self, (me) =>
+        updateTemplate(me, input)
+      );
       return runProcedure(
         ctx.runtime,
         Db.use((db) => db.transaction(template))
@@ -91,7 +96,9 @@ export const templateRouter = createTRPCRouter({
   archive: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(({ input, ctx }) => {
-      const template = archiveTemplate({ id: input.id, userId: ctx.session.user.id });
+      const template = writeAsClient(ctx.self, (me) =>
+        archiveTemplate(me, input.id)
+      );
       return runProcedure(
         ctx.runtime,
         Db.use((db) => db.transaction(template))
@@ -101,7 +108,9 @@ export const templateRouter = createTRPCRouter({
   restore: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(({ input, ctx }) => {
-      const template = restoreTemplate({ id: input.id, userId: ctx.session.user.id });
+      const template = writeAsClient(ctx.self, (me) =>
+        restoreTemplate(me, input.id)
+      );
       return runProcedure(
         ctx.runtime,
         Db.use((db) => db.transaction(template))

@@ -78,6 +78,7 @@ const template = (fields: object) => ({
   archivedAt: null,
   createdAt: created,
   updatedAt: created,
+  coached: false,
   ...fields,
 });
 const pushRow = template({ id: push, name: "Push", dayNumber: 2 });

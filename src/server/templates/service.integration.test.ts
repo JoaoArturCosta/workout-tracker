@@ -3,9 +3,11 @@ import { Data, Effect } from "effect";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { exercises, templateExercises, users, workoutTemplates } from "@/lib/db/schema";
+import { writeAsClient } from "@/server/coaching/access";
 import { Db, Tx } from "@/server/effect/db";
 import { createTestRuntime } from "@/server/effect/testing";
 import { removeUsers } from "@/test/remove-users";
+import { signedInAs } from "@/test/server-context";
 import { getTemplate, listTemplates } from "./queries";
 import { archiveTemplate, createTemplate, TemplateError, updateTemplate } from "./service";
 
@@ -13,7 +15,7 @@ const userId = "b0000000-0000-4000-8000-000000000001";
 const exerciseId = "b0000000-0000-4000-8000-000000000002";
 const push = { userId, id: "b0000000-0000-4000-8000-000000000003" };
 const pull = { userId, id: "b0000000-0000-4000-8000-000000000004" };
-const missing = { userId, id: "b0000000-0000-4000-8000-000000000099" };
+const missing = "b0000000-0000-4000-8000-000000000099";
 
 class Refused extends Data.TaggedError("Refused") {}
 
@@ -55,7 +57,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
       Db.use((db) =>
         db.transaction(
           Effect.gen(function* () {
-            yield* updateTemplate({ ...push, data: { name: "Half", exercises: [] } });
+            yield* writeAsClient(signedInAs(userId), (me) =>
+              updateTemplate(me, { id: push.id, data: { name: "Half", exercises: [] } })
+            );
             const tx = yield* Tx;
             const inside = yield* tx.run((q) => getTemplate(q, push));
             expect(inside).toMatchObject({ name: "Half", template_exercises: [] });
@@ -72,8 +76,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
   it("undoes a save when the next write does not find its template", async () => {
     const before = await getTemplate(db, push);
     const both = Effect.andThen(
-      updateTemplate({ ...push, data: { name: "Half" } }),
-      archiveTemplate(missing)
+      writeAsClient(signedInAs(userId), (me) => updateTemplate(me, { id: push.id, data: { name: "Half" } })),
+      writeAsClient(signedInAs(userId), (me) => archiveTemplate(me, missing))
     );
     // `catchTag` compiles only while the type still names the refusal.
     const refusal = await runtime.runPromise(
@@ -90,14 +94,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
   // that has not committed yet, and both lists stay.
   it("keeps only the last list when two saves overlap", async () => {
     const item = { exerciseId, orderIndex: 0, sets: 3, restTimeSeconds: 60 };
-    const first = updateTemplate({
-      ...push,
-      data: { name: "First", exercises: [{ ...item, mode: "Reps", repsMin: 5, repsMax: 5 }] },
-    });
-    const second = updateTemplate({
-      ...push,
-      data: { name: "Second", exercises: [{ ...item, mode: "Duration", targetSeconds: 45 }] },
-    });
+    const first = writeAsClient(signedInAs(userId), (me) =>
+      updateTemplate(me, {
+        id: push.id,
+        data: { name: "First", exercises: [{ ...item, mode: "Reps", repsMin: 5, repsMax: 5 }] },
+      })
+    );
+    const second = writeAsClient(signedInAs(userId), (me) =>
+      updateTemplate(me, {
+        id: push.id,
+        data: { name: "Second", exercises: [{ ...item, mode: "Duration", targetSeconds: 45 }] },
+      })
+    );
     let secondSave: Promise<unknown> | undefined;
     await runtime.runPromise(
       Db.use((service) =>
@@ -150,7 +158,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
   });
 
   it("does not compile a write outside a transaction", () => {
-    const write = createTemplate({ userId, name: "Legs", dayNumber: 3 });
+    const write = writeAsClient(signedInAs(userId), (me) => createTemplate(me, { name: "Legs", dayNumber: 3 }));
     // @ts-expect-error `Tx` exists only inside a transaction.
     const refusedByTheCompiler = () => runtime.runPromise(write);
     expect(refusedByTheCompiler).toBeTypeOf("function");

@@ -6,6 +6,7 @@ import {
   templateExercises,
   workoutTemplates,
 } from "@/lib/db/schema";
+import { isCoached } from "@/server/coaching/coached";
 
 // Plain functions, so `Db.run` and `Tx.run` can both call them. Run one query
 // at a time: inside a transaction they share one client.
@@ -21,6 +22,8 @@ export const templateSelection = {
   userId: workoutTemplates.userId,
   createdAt: workoutTemplates.createdAt,
   updatedAt: workoutTemplates.updatedAt,
+  /** Their coach wrote it, so the athlete may not change it. */
+  coached: isCoached,
 };
 
 const templateExerciseSelection = {
@@ -48,8 +51,8 @@ const templateExerciseSelection = {
 
 export type Template = Pick<
   typeof workoutTemplates.$inferSelect,
-  keyof typeof templateSelection
->;
+  Exclude<keyof typeof templateSelection, "coached">
+> & { coached: boolean };
 
 const withExercises = async (db: ReadDatabase, templates: Template[]) => {
   if (templates.length === 0) return [];
