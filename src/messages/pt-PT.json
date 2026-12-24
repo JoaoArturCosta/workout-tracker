@@ -130,8 +130,8 @@
     "open": "Abrir"
   },
   "startWorkout": {
-    "notSynced": "O treino {name} tem alterações por sincronizar. Abre-o antes de começares outro.",
-    "replaceTitle": "O treino {name} ainda está ativo",
+    "notSynced": "{name} tem alterações por sincronizar. Abre-o antes de começares outro.",
+    "replaceTitle": "{name} ainda está ativo",
     "replaceBody": "Queres terminá-lo e começar este?",
     "replaceConfirm": "Terminar e começar",
     "started": "Treino iniciado"

@@ -111,6 +111,12 @@ describe("in another language", () => {
     ]);
   });
 
+  it("names an Active workout that has no name", () => {
+    mocks.current = { id: "c", templateName: null };
+    render(<SessionsPage />, { wrapper: Portuguese });
+    expect(screen.getByText("Treino. Se começares outro treino, este termina.")).toBeVisible();
+  });
+
   it("keeps the English dates and labels", () => {
     mocks.history = [ended({ templateName: null })];
     render(<SessionsPage />);

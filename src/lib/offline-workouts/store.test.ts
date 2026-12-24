@@ -451,10 +451,15 @@ describe("the stored Active workout", () => {
 });
 
 it("says that a workout has no name, and leaves the words to the screen", async () => {
-  const nameless = { templateName: null } as unknown as { templateName: string };
-  await adoptServer(serverWorkout(nameless));
+  await adoptServer(serverWorkout({ templateName: null }));
   await change(1);
   const unnamed = { sessionId: SESSION_ID, name: null };
   expect(await listUnsyncedWorkouts(USER_A)).toEqual([unnamed]);
   expect(await findStoredActiveWorkout(USER_A, DEVICE_A)).toEqual(unnamed);
+});
+
+it("drops the English name that older versions stored, at the next server read", async () => {
+  await adoptServer(serverWorkout({ templateName: "Workout" }));
+  await adoptServer(serverWorkout({ templateName: null }));
+  expect((await read()).snapshot?.data.templateName).toBeNull();
 });
