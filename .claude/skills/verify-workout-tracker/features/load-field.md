@@ -163,7 +163,7 @@ Preconditions:
   ```bash
   options Discard; answer Discard; ab wait --text "Discarded"
   ab open $BASE/; ab wait --text "Your Templates"; ab find role button click --name "Account"; ab wait '[role=menuitemradio]'; ab wait 300
-  ab find role menuitemradio click --name "Português"; ab wait --text "Os teus planos"; $V expect "select locale from users" pt-PT
+  ab find role menuitemradio click --name "Português"; ab wait --text "Os teus planos"; $V expect "select locale from users where email = 'vera@verify.invalid'" pt-PT
   LANGUAGE=pt START=Começar SHOWN=78,5 EXACT=61,235 REFUSED="Escreve um peso de 0 a 1000 kg, com duas casas decimais no máximo."
   TICK="Concluir a série %s de Bench Press" LATER="1 alteração vai sincronizar mais tarde." FINISHED="Bench Press (concluído)" OPTIONS="Opções do treino"
   CONTROL="Controlo do dispositivo" LOST="Substituir dispositivo perdido" REPLACE=Substituir TOOK="Este dispositivo controla agora o treino" GAVE="O controlo passou para o outro dispositivo"

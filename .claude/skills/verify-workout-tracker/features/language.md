@@ -32,12 +32,12 @@ Preconditions:
   menu() { ab find role button click --name "$1"; ab wait '[role=menuitemradio]'; ab wait 300; }
   fits() { ab eval "document.documentElement.scrollWidth <= innerWidth" | grep -q true; }
   ab open $BASE/; ab wait --text "Your Templates"
-  $V expect "select locale is null from users" t
+  $V expect "select locale is null from users where email = 'vera@verify.invalid'" t
   ab screenshot "$EVIDENCE/lang-home-en-1280.png"
   menu Account; ab screenshot "$EVIDENCE/lang-menu-en-1280.png"
   ab find role menuitemradio click --name "Português"; ab wait --text "Os teus planos"
   ab eval "document.documentElement.lang" | grep -q pt-PT
-  $V expect "select locale from users" pt-PT | tee "$EVIDENCE/lang-pick-db.txt"
+  $V expect "select locale from users where email = 'vera@verify.invalid'" pt-PT | tee "$EVIDENCE/lang-pick-db.txt"
   ```
 
 - **Look at each screen, wide and narrow.** Read every screenshot: the only English is the brand, the language name `English`, and names of exercises and templates. Nothing scrolls sideways.
@@ -65,7 +65,7 @@ Preconditions:
 
   ```bash
   ZONE=$(ab eval "Intl.DateTimeFormat().resolvedOptions().timeZone" | tr -d '"')
-  $V expect "select time_zone from users" "$ZONE" | tee "$EVIDENCE/lang-zone-db.txt"
+  $V expect "select time_zone from users where email = 'vera@verify.invalid'" "$ZONE" | tee "$EVIDENCE/lang-zone-db.txt"
   ab network requests --clear; ab open $BASE/; ab wait --text "Os teus planos"; ab wait 1000
   ab network requests --filter preferences. | grep -q preferences.get   # requests are being recorded
   ab network requests --filter preferences.setTimeZone | grep -q "No requests captured"
@@ -92,7 +92,7 @@ Preconditions:
   ab set offline on; ab wait --fn "!navigator.onLine"
   menu Conta; ab find role menuitemradio click --name "English"
   ab wait --text "Não foi possível mudar o idioma"; ab wait 300; ab screenshot "$EVIDENCE/lang-offline-pick.png"
-  ab wait --text "Os teus planos"; $V expect "select locale from users" pt-PT
+  ab wait --text "Os teus planos"; $V expect "select locale from users where email = 'vera@verify.invalid'" pt-PT
   ```
 
 - **Open every address offline.** Pages that need the account say `Sem ligação ao servidor`. An unknown address has its own Portuguese text.
@@ -216,7 +216,7 @@ Preconditions:
   ```bash
   $V login "$AB_SESSION"; ab open $BASE/; ab wait --text "Os teus planos"
   menu Conta; ab find role menuitemradio click --name "English"; ab wait --text "Your Templates"
-  $V expect "select locale from users" en | tee "$EVIDENCE/lang-back-db.txt"
+  $V expect "select locale from users where email = 'vera@verify.invalid'" en | tee "$EVIDENCE/lang-back-db.txt"
   ab screenshot "$EVIDENCE/lang-back.png"
   ```
 
