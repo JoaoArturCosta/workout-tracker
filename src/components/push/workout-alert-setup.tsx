@@ -11,15 +11,18 @@ interface WorkoutAlertSetupProps {
   onSkip: () => void;
 }
 
+/** The card says what failed. The app would add a toast in English. */
+const quiet = { onError: () => {} };
+
 export function WorkoutAlertSetup({
   deviceId,
   onSkip,
 }: WorkoutAlertSetupProps) {
   const status = api.device.pushStatus.useQuery({ deviceId });
-  const register = api.device.register.useMutation();
-  const replace = api.device.replacePushSubscription.useMutation();
-  const unsubscribe = api.device.unsubscribePush.useMutation();
-  const startTest = api.device.startReadinessTest.useMutation();
+  const register = api.device.register.useMutation(quiet);
+  const replace = api.device.replacePushSubscription.useMutation(quiet);
+  const unsubscribe = api.device.unsubscribePush.useMutation(quiet);
+  const startTest = api.device.startReadinessTest.useMutation(quiet);
   const backgroundAlertReady = status.data?.backgroundAlertReady ?? false;
   const activeSubscriptionId = status.data?.subscriptionId ?? null;
   const replaceSubscription = replace.mutateAsync;

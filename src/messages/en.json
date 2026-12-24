@@ -143,5 +143,26 @@
     "signOutFailed": "Could not sign out. Check your connection and try again.",
     "unsyncedTitle": "Sign out with unsynced changes?",
     "unsyncedBody": "They stay on this device and sync when you sign in here again."
+  },
+  "alertSetup": {
+    "title": "Get rest-finished alerts",
+    "body": "Grant notification access, save this device, and show one test alert. The test must finish within 15 seconds.",
+    "install": "Install this app first. On iPhone, open the Share menu and choose Add to Home Screen. On Android, use the browser's Install app action. Then reopen the installed app.",
+    "setUp": "Set up alerts",
+    "testing": "Testing alert…",
+    "skip": "Skip for now",
+    "ready": "Background-alert ready",
+    "readyBody": "This device passed its alert display test.",
+    "keepOpen": "Keep this app open for rest alerts.",
+    "foregroundOnly": "Foreground-only alerts",
+    "foregroundOnlyBody": "Keep this app open for rest alerts. You can set up background alerts at any time.",
+    "failed": {
+      "unsupported": "This browser does not support background alerts.",
+      "denied": "Notification access was not granted.",
+      "incomplete": "The browser returned an incomplete push subscription.",
+      "expired": "The test alert was not shown within 15 seconds.",
+      "sendFailed": "The test alert could not be sent.",
+      "unknown": "Background alert setup failed."
+    }
   }
 }

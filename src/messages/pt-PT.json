@@ -143,5 +143,26 @@
     "signOutFailed": "Não foi possível terminar a sessão. Verifica a tua ligação e tenta novamente.",
     "unsyncedTitle": "Terminar sessão com alterações por sincronizar?",
     "unsyncedBody": "Ficam neste dispositivo e sincronizam quando voltares a iniciar sessão aqui."
+  },
+  "alertSetup": {
+    "title": "Recebe um alerta quando acaba o descanso",
+    "body": "Autoriza as notificações, guarda este dispositivo e recebe um alerta de teste. O teste tem de acabar em 15 segundos.",
+    "install": "Primeiro, instala a app. No iPhone, abre o menu Partilhar e escolhe Adicionar ao ecrã principal. No Android, usa a opção Instalar aplicação do navegador. Depois, abre a app instalada.",
+    "setUp": "Configurar alertas",
+    "testing": "A testar o alerta…",
+    "skip": "Agora não",
+    "ready": "Alertas em segundo plano ativos",
+    "readyBody": "Este dispositivo passou no teste de alertas.",
+    "keepOpen": "Mantém a app aberta para receberes os alertas de descanso.",
+    "foregroundOnly": "Alertas só com a app aberta",
+    "foregroundOnlyBody": "Mantém a app aberta para receberes os alertas de descanso. Podes configurar os alertas em segundo plano quando quiseres.",
+    "failed": {
+      "unsupported": "Este navegador não suporta alertas em segundo plano.",
+      "denied": "Não autorizaste as notificações.",
+      "incomplete": "O navegador não devolveu todos os dados necessários para os alertas.",
+      "expired": "O alerta de teste não apareceu em 15 segundos.",
+      "sendFailed": "Não foi possível enviar o alerta de teste.",
+      "unknown": "Não foi possível configurar os alertas em segundo plano."
+    }
   }
 }
