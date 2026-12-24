@@ -7,6 +7,7 @@ import { vi } from "vitest";
 
 import { ConfirmHost } from "@/components/ui/confirm";
 import { Toaster } from "@/components/ui/toast";
+import { NoAnswerError } from "@/lib/no-answer";
 import { api } from "@/lib/trpc";
 import { English, render } from "@/test/locale";
 
@@ -49,7 +50,12 @@ export function renderWithApi(
                   observer.next({ result: { type: "data", data } });
                   observer.complete();
                 },
-                (error: Error) => observer.error(TRPCClientError.from(error))
+                (error: unknown) =>
+                  observer.error(
+                    error instanceof TRPCClientError
+                      ? error
+                      : TRPCClientError.from(new NoAnswerError(error))
+                  )
               );
           }),
     ],

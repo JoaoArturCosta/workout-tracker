@@ -2,6 +2,7 @@ import { TRPCClientError } from "@trpc/client";
 import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
 import { ZodError } from "zod";
 
+import { NoAnswerError } from "@/lib/no-answer";
 import {
   LocalWorkoutError,
   type LocalErrorCode,
@@ -147,9 +148,9 @@ function explain(
   const { data } = error as ApiError;
   const status = data?.httpStatus;
   if (status === undefined) {
-    // Something answered, such as a gateway that gave up, but not in JSON. The
-    // client drops the status of such an answer.
-    return error.cause instanceof SyntaxError ? undefined : "unreachable";
+    // Any other cause means that something answered, such as a gateway that gave
+    // up, but not in the shape of our API.
+    return error.cause instanceof NoAnswerError ? "unreachable" : undefined;
   }
   // The code of a server error can be the database driver's.
   if (status >= 500) return undefined;

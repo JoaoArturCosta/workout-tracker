@@ -6,7 +6,6 @@ import { failureKey } from "./failure-key";
 /** The app's own client as a production build has it, with its real links. */
 async function productionClient() {
   vi.stubEnv("DEV", false);
-  vi.resetModules();
   return (await import("@/lib/trpc")).trpcClient;
 }
 type Client = Awaited<ReturnType<typeof productionClient>>;
@@ -45,6 +44,26 @@ describe.each([
     const error = await failureOf(request(await productionClient()));
     expect(failureKey(error)).toBe("unexpected");
     expect(failureKey(error, { fallback: "startFailed" })).toBe("startFailed");
+  });
+
+  it.each([
+    ["JSON that is not ours", 504, { message: "invented" }],
+    ["JSON that is not ours", 502, { message: "invented" }],
+    ["JSON that is not ours", 200, { message: "invented" }],
+    ["an empty list", 502, []],
+    ["empty", 502, ""],
+  ])("got an answer, when it is %s with %i", async (_body, status, body) => {
+    answer(body, status);
+    const error = await failureOf(request(await productionClient()));
+    expect(failureKey(error)).toBe("unexpected");
+    expect(failureKey(error, { fallback: "startFailed" })).toBe("startFailed");
+  });
+
+  it("got an answer, when the connection broke in the middle of it", async () => {
+    const body = new ReadableStream({ start: (stream) => stream.error(new TypeError("network error")) });
+    vi.stubGlobal("fetch", async () => new Response(body, { status: 200 }));
+    const error = await failureOf(request(await productionClient()));
+    expect(failureKey(error)).toBe("unexpected");
   });
 
   it("got none, when the request failed", async () => {

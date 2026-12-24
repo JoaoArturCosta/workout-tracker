@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { TRPCClientError } from "@trpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NoAnswerError } from "@/lib/no-answer";
 import { exportLocalWorkout } from "@/lib/offline-workouts/store";
 import { ConfirmHost } from "@/components/ui/confirm";
 import { Marked, render, untranslatedText } from "@/test/locale";
@@ -38,7 +39,7 @@ describe("SyncConflictDialog", () => {
   });
 
   it("explains a failure and can be tried again", async () => {
-    const onUseServerVersion = setup(vi.fn().mockRejectedValueOnce(TRPCClientError.from(new TypeError("Failed to fetch"))).mockResolvedValue(undefined));
+    const onUseServerVersion = setup(vi.fn().mockRejectedValueOnce(TRPCClientError.from(new NoAnswerError(new TypeError("Failed to fetch")))).mockResolvedValue(undefined));
     await useServer();
     expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server. Try again when connected.");
     await useServer();
@@ -75,7 +76,7 @@ describe("SyncConflictDialog", () => {
   });
 
   it("has no text outside the messages, in its question and failure too", async () => {
-    const fail = vi.fn().mockRejectedValue(TRPCClientError.from(new TypeError("Failed to fetch")));
+    const fail = vi.fn().mockRejectedValue(TRPCClientError.from(new NoAnswerError(new TypeError("Failed to fetch"))));
     render(<><SyncConflictDialog sessionId="workout" block={null} onUseServerVersion={fail} /><ConfirmHost /></>, { wrapper: Marked });
     expect(untranslatedText()).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "⟦Use server version⟧" }));
