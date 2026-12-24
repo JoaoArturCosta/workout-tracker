@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { z } from "zod";
 
-import { CreateWorkoutTemplateSchema, TEMPLATE_NAME_MAX } from "@/lib/schemas";
+import { CreateWorkoutTemplateSchema, OpenedAtSchema, TEMPLATE_NAME_MAX } from "@/lib/schemas";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { writeAsClient } from "@/server/coaching/access";
 import { Db } from "@/server/effect/db";
@@ -85,13 +85,15 @@ export const templateRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
+        // An older build does not send it, and its save still counts.
+        updatedAt: OpenedAtSchema.optional(),
         data: TemplateInputSchema.partial(),
       })
     )
     .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = writeAsClient(ctx.self, (me) =>
-        updateTemplate(me, input)
+        updateTemplate(me, { ...input, updatedAt: input.updatedAt })
       );
       return runProcedure(
         ctx.runtime,
@@ -104,7 +106,7 @@ export const templateRouter = createTRPCRouter({
     .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = writeAsClient(ctx.self, (me) =>
-        archiveTemplate(me, input.id)
+        archiveTemplate(me, { id: input.id, updatedAt: undefined })
       );
       return runProcedure(
         ctx.runtime,
@@ -117,7 +119,7 @@ export const templateRouter = createTRPCRouter({
     .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = writeAsClient(ctx.self, (me) =>
-        restoreTemplate(me, input.id)
+        restoreTemplate(me, { id: input.id, updatedAt: undefined })
       );
       return runProcedure(
         ctx.runtime,

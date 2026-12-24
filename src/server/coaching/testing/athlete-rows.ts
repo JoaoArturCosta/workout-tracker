@@ -24,6 +24,8 @@ const localDate = (time: number) => new Date(time).toISOString().slice(0, 10);
 /** Two weeks ago, so that dates on both sides of it are in the past. */
 export const START_DATE = localDate(Date.now() - 14 * DAY);
 const HALF_HOUR = 1_800_000;
+/** The version of every template here, which a change of one has to name. */
+export const TEMPLATE_UPDATED_AT = new Date("2026-01-01T00:00:00.000Z");
 
 /**
  * Who may receive a value. `shared`: also the coach, while the relationship is
@@ -180,7 +182,13 @@ export function athleteRows(
     });
     await db
       .insert(workoutTemplates)
-      .values({ id: ids.templateId, userId, name: text("template"), dayNumber: 1 });
+      .values({
+        id: ids.templateId,
+        userId,
+        name: text("template"),
+        dayNumber: 1,
+        updatedAt: TEMPLATE_UPDATED_AT,
+      });
     await db.insert(templateExercises).values({
       id: ids.templateExerciseId,
       templateId: ids.templateId,
@@ -196,6 +204,7 @@ export function athleteRows(
         name: row.name,
         dayNumber: 3 + index,
         coachRelationshipId: row.coachRelationshipId,
+        updatedAt: TEMPLATE_UPDATED_AT,
       }))
     );
     await db.insert(templateExercises).values(

@@ -10,6 +10,7 @@ A coach writes workout templates for a client and reads what the client trained,
 - `prog-badge` marks it `From your coach` for the client, who can start and copy it only.
 - `prog-offline` records a set of a Coached template without a connection.
 - `prog-frozen` leaves an Active workout as it was when the coach changes its template.
+- `prog-stale` refuses a save from a page that has not seen the last change, and keeps what was typed.
 - `prog-refused` keeps what the coach typed when the client has ended the coaching.
 - `prog-returned` lets the former client edit the template, and the coach read nothing.
 - `prog-again` keeps what the client typed when the template became Coached meanwhile.
@@ -27,15 +28,16 @@ Preconditions:
 - Baseline state, launched with `VERIFY_APP=build`, and English browsers.
 - `$V seed coaching` ran once. Carla coaches Ines since the Monday five weeks ago. Ines has `Carla Leg Day` (Day 1, from Carla), `Ines Arm Day` (Day 3, her own) and seven workouts. Six are of `Carla Leg Day`, with two in week 3 and a Partial one in week 5. One of `Ines Arm Day` is from before the start.
 
-- **One browser for each person.** Ines has a second device too, for a later step.
+- **One browser for each person.** Ines has a second device too, and Carla a second window, for later steps.
 
   ```bash
   coach() { agent-browser --session "$AB_SESSION-coach" "$@"; }
   client() { agent-browser --session "$AB_SESSION-client" "$@"; }
   b() { agent-browser --session "$AB_SESSION-b" "$@"; }
+  spare() { agent-browser --session "$AB_SESSION-spare" "$@"; }
   shoot() { local s="$1" n="$2" w; for w in 390 1280; do "$s" set viewport $w 1000; "$s" wait 300; "$s" eval "document.documentElement.scrollWidth <= innerWidth" | grep -q true; "$s" screenshot --full "$EVIDENCE/$n-$w.png"; done; }
   clean() { local s; for s in "$@"; do "$s" errors --json | grep -q '"errors":\[\]'; done; }
-  $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines; $V login "$AB_SESSION-b" ines
+  $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines; $V login "$AB_SESSION-b" ines; $V login "$AB_SESSION-spare" carla
   CLIENT=$BASE/coach/clients/44444444-4444-4444-8444-444444444444
   ```
 
@@ -104,6 +106,21 @@ Preconditions:
   client find role button click --name "Workout options"; client find role menuitem click --name "Discard"; answer "Discard" client; client wait --text "Discarded"
   ```
 
+- **Save from an old page.** Carla has the template open in two windows. The second window saves 2 sets. The first one's save is refused, and its dialog keeps the 5 that was typed. Opened again, it shows the 2, and it can save.
+
+  ```bash
+  coach click '[aria-label="Edit Carla Push Day"]'; coach wait 'input[name="exercises.0.sets"]'; coach fill 'input[name="exercises.0.sets"]' 5
+  spare open $CLIENT; spare wait '[aria-label="Edit Carla Push Day"]'; spare click '[aria-label="Edit Carla Push Day"]'; spare wait 'input[name="exercises.0.sets"]'; spare fill 'input[name="exercises.0.sets"]' 2
+  spare find role button click --name "Save changes"; spare wait --text "Template updated"
+  coach find role button click --name "Save changes"; coach wait --text "This template has changed since you opened it, so your change was not saved."
+  coach get value 'input[name="exercises.0.sets"]' | grep -qx 5; coach screenshot "$EVIDENCE/prog-stale.png"
+  $V expect "select e.sets from template_exercises e join workout_templates t on t.id = e.template_id where t.name = 'Carla Push Day'" 2
+  coach press Escape; coach wait --fn "document.querySelectorAll('[role=dialog]').length===0"
+  coach click '[aria-label="Edit Carla Push Day"]'; coach wait 'input[name="exercises.0.sets"]'; coach get value 'input[name="exercises.0.sets"]' | grep -qx 2
+  coach fill 'input[name="exercises.0.sets"]' 4; coach find role button click --name "Save changes"; coach wait --fn "document.querySelectorAll('[role=dialog]').length===0"
+  $V expect "select e.sets from template_exercises e join workout_templates t on t.id = e.template_id where t.name = 'Carla Push Day'" 4
+  ```
+
 - **End it while the coach edits.** Ines ends the coaching. The coach's save is refused with one sentence, and the dialog keeps the 5 that was typed. When it closes, nothing of Ines is left.
 
   ```bash
@@ -145,7 +162,7 @@ Preconditions:
   coach open $CLIENT; coach wait --text "Carla Push Day"; coach find role button click --name "Account"; coach wait '[role=menuitemradio]'; coach wait 300; coach find role menuitemradio click --name "Português"; coach wait --text "Criado por ti"
   coach press Escape; coach wait 500; shoot coach prog-programme-pt
   coach find role tab click --name "Treinos"; coach wait --text "30 × 10"; coach wait --text "Semana 6"; shoot coach prog-training-pt
-  clean coach client b
+  clean coach client b spare
   ```
 
 ## Gotchas

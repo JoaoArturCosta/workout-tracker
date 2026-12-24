@@ -123,6 +123,8 @@ export const ProgrammeTemplateOutput = z.object({
   name: z.string(),
   dayNumber: z.number(),
   archivedAt: z.date().nullable(),
+  /** A change sends it back, so that it cannot undo one that this page has not seen. */
+  updatedAt: z.date(),
   /** Written in this relationship, so this coach may change it. */
   editable: z.boolean(),
   template_exercises: z.array(TemplateExerciseOutput),

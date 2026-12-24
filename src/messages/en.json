@@ -259,6 +259,7 @@
     "templateEmpty": "Add at least one exercise to this template before starting.",
     "templateCoached": "Your coach wrote this template, so only they can change it. You can start it or make your own copy.",
     "templateNotCoached": "This template belongs to your client, so you can't change it.",
+    "templateChanged": "This template has changed since you opened it, so your change was not saved. Open it again to see the latest version.",
     "exerciseRepeated": "This template has the same exercise twice in the same mode. Remove one of them.",
     "exerciseNotAvailable": "This template has an exercise that is not available. Remove it and add another.",
     "exerciseNotFound": "This exercise is not available, or it is not yours to change.",

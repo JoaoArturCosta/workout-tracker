@@ -11,7 +11,7 @@ import {
   EffectiveFromSchema,
   TargetValuesSchema,
 } from "@/lib/coaching/profile";
-import { CreateWorkoutTemplateSchema } from "@/lib/schemas";
+import { CreateWorkoutTemplateSchema, OpenedAtSchema } from "@/lib/schemas";
 import {
   coachClientProcedure,
   coachProcedure,
@@ -151,6 +151,7 @@ const clientsRouter = createTRPCRouter({
 const TemplateDataSchema = CreateWorkoutTemplateSchema.omit({ userId: true }).strict();
 const OneClientSchema = z.object({ clientId: clientIdInput }).strict();
 const OneTemplateSchema = OneClientSchema.extend({ templateId: z.string().uuid() });
+const OpenedTemplateSchema = OneTemplateSchema.extend({ updatedAt: OpenedAtSchema });
 
 /** The client's templates. A coach changes only those written in this relationship. */
 const programmeRouter = createTRPCRouter({
@@ -204,7 +205,7 @@ const programmeRouter = createTRPCRouter({
     ),
 
   update: coachProcedure
-    .input(OneTemplateSchema.extend({ data: TemplateDataSchema.partial() }))
+    .input(OpenedTemplateSchema.extend({ data: TemplateDataSchema.partial() }))
     .output(TemplateIdOutput)
     .mutation(({ ctx, input }) =>
       runProcedure(
@@ -212,7 +213,11 @@ const programmeRouter = createTRPCRouter({
         Db.use((db) =>
           db.transaction(
             writeAsCoach(ctx.coach, input.clientId, (subject) =>
-              updateTemplate(subject, { id: input.templateId, data: input.data })
+              updateTemplate(subject, {
+                id: input.templateId,
+                updatedAt: input.updatedAt,
+                data: input.data,
+              })
             )
           )
         )
@@ -220,7 +225,7 @@ const programmeRouter = createTRPCRouter({
     ),
 
   archive: coachProcedure
-    .input(OneTemplateSchema)
+    .input(OpenedTemplateSchema)
     .output(TemplateIdOutput)
     .mutation(({ ctx, input }) =>
       runProcedure(
@@ -228,7 +233,10 @@ const programmeRouter = createTRPCRouter({
         Db.use((db) =>
           db.transaction(
             writeAsCoach(ctx.coach, input.clientId, (subject) =>
-              archiveTemplate(subject, input.templateId)
+              archiveTemplate(subject, {
+                id: input.templateId,
+                updatedAt: input.updatedAt,
+              })
             )
           )
         )
@@ -236,7 +244,7 @@ const programmeRouter = createTRPCRouter({
     ),
 
   restore: coachProcedure
-    .input(OneTemplateSchema)
+    .input(OpenedTemplateSchema)
     .output(TemplateIdOutput)
     .mutation(({ ctx, input }) =>
       runProcedure(
@@ -244,7 +252,10 @@ const programmeRouter = createTRPCRouter({
         Db.use((db) =>
           db.transaction(
             writeAsCoach(ctx.coach, input.clientId, (subject) =>
-              restoreTemplate(subject, input.templateId)
+              restoreTemplate(subject, {
+                id: input.templateId,
+                updatedAt: input.updatedAt,
+              })
             )
           )
         )

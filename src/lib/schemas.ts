@@ -156,6 +156,8 @@ export const TemplateExerciseSchema = TemplateExerciseSchemaBase.superRefine(
 );
 
 export const TEMPLATE_NAME_MAX = 50;
+/** The `updatedAt` of the template that a page shows, as the API answered it. */
+export const OpenedAtSchema = z.string().datetime().transform((at) => new Date(at));
 
 /** The column holds five digits, two of them decimals. */
 export const BODY_WEIGHT_MIN = 0.01;

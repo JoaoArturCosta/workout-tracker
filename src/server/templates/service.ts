@@ -18,12 +18,19 @@ export class TemplateError extends DomainError("TemplateError", {
   TEMPLATE_COACHED: "CONFLICT",
   /** The athlete wrote it, or a former coach did. */
   TEMPLATE_NOT_COACHED: "CONFLICT",
+  /** Someone changed it after this page read it. */
+  TEMPLATE_CHANGED: "CONFLICT",
   EXERCISE_REPEATED: "CONFLICT",
   EXERCISE_NOT_AVAILABLE: "NOT_FOUND",
 }) {}
 
 type TemplateInput = Omit<CreateWorkoutTemplate, "userId">;
 type TemplateScope = { userId: string; id: string };
+/**
+ * `updatedAt` is that of the template as the page read it. The key is required, so that
+ * no caller leaves it out unseen. Only an athlete's change may have none.
+ */
+type Opened = { id: string; updatedAt: Date | undefined };
 
 /**
  * The athlete, or their coach. Only `writeAsClient` and `writeAsCoach` make one, so
@@ -35,6 +42,7 @@ const messages = {
   TEMPLATE_NOT_FOUND: "NOT_FOUND",
   TEMPLATE_COACHED: "Your coach wrote this template, so only they can change it",
   TEMPLATE_NOT_COACHED: "You did not write this template for this client",
+  TEMPLATE_CHANGED: "The template has changed since it was opened",
   EXERCISE_REPEATED: "A template can have an exercise only once in each mode",
   EXERCISE_NOT_AVAILABLE: "An exercise of this template is not available",
 };
@@ -47,14 +55,15 @@ export const orNotFound = <A>(template: A | null | undefined) =>
 const isOwn = ({ userId, id }: TemplateScope) =>
   and(eq(workoutTemplates.id, id), eq(workoutTemplates.userId, userId));
 
-/** Locks a template that this editor may change. */
-const lockEditable = (editor: TemplateEditor, id: string) =>
+/** Locks a template that this editor may change, and has seen as it is. */
+const lockEditable = (editor: TemplateEditor, { id, updatedAt }: Opened) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
     const [row] = yield* tx.run((q) =>
       q
         .select({
           archivedAt: workoutTemplates.archivedAt,
+          updatedAt: workoutTemplates.updatedAt,
           writtenIn: workoutTemplates.coachRelationshipId,
           coached: isCoached,
         })
@@ -69,6 +78,10 @@ const lockEditable = (editor: TemplateEditor, id: string) =>
       if (template.coached) return yield* refuse("TEMPLATE_COACHED");
     } else if (template.writtenIn !== editor.actor.relationshipId) {
       return yield* refuse("TEMPLATE_NOT_COACHED");
+    }
+    // Both are cut to milliseconds. A default `now()` in the column has more.
+    if (updatedAt && updatedAt.getTime() !== template.updatedAt.getTime()) {
+      return yield* refuse("TEMPLATE_CHANGED");
     }
     return template;
   });
@@ -171,29 +184,32 @@ export const createTemplate = (
 export const updateTemplate = (
   editor: TemplateEditor,
   {
-    id,
     data: { name, dayNumber, exercises: items },
-  }: { id: string; data: Partial<TemplateInput> }
+    ...opened
+  }: Opened & { data: Partial<TemplateInput> }
 ) =>
   Effect.gen(function* () {
-    yield* lockEditable(editor, id);
-    if (items) yield* setExercises(editor, id, items);
-    return yield* change(id, { name, dayNumber, updatedAt: yield* DateTime.nowAsDate });
+    yield* lockEditable(editor, opened);
+    if (items) yield* setExercises(editor, opened.id, items);
+    return yield* change(opened.id, { name, dayNumber, updatedAt: yield* DateTime.nowAsDate });
   });
 
 /** An archived template counts as not found. */
-export const archiveTemplate = (editor: TemplateEditor, id: string) =>
+export const archiveTemplate = (editor: TemplateEditor, opened: Opened) =>
   Effect.gen(function* () {
-    const { archivedAt } = yield* lockEditable(editor, id);
+    const { archivedAt } = yield* lockEditable(editor, opened);
     yield* orNotFound(archivedAt === null);
     const now = yield* DateTime.nowAsDate;
-    return yield* change(id, { archivedAt: now, updatedAt: now });
+    return yield* change(opened.id, { archivedAt: now, updatedAt: now });
   });
 
-export const restoreTemplate = (editor: TemplateEditor, id: string) =>
+export const restoreTemplate = (editor: TemplateEditor, opened: Opened) =>
   Effect.gen(function* () {
-    yield* lockEditable(editor, id);
-    return yield* change(id, { archivedAt: null, updatedAt: yield* DateTime.nowAsDate });
+    yield* lockEditable(editor, opened);
+    return yield* change(opened.id, {
+      archivedAt: null,
+      updatedAt: yield* DateTime.nowAsDate,
+    });
   });
 
 /** The copy is active and the athlete's own, whoever wrote the source. */

@@ -10,6 +10,7 @@ import {
   exercisesOf,
   TemplateForm,
   type TemplateFormValues,
+  useOpened,
   valuesOf,
 } from "@/components/templates/template-form";
 import { Badge } from "@/components/ui/badge";
@@ -89,6 +90,7 @@ export function ProgrammeTab({ clientId }: { clientId: string }) {
                   (template.archivedAt ? restore : archive).mutate({
                     clientId,
                     templateId: template.id,
+                    updatedAt: template.updatedAt,
                   })
                 }
               />
@@ -254,6 +256,7 @@ function EditForm({
   const t = useTranslations("templateEditor");
   // Not cached after closing, so opening again never starts from old values.
   const query = api.coach.programme.get.useQuery({ clientId, templateId }, { gcTime: 0 });
+  const opened = useOpened(query.data);
   const exercises = api.coach.programme.exercises.useQuery({ clientId });
   const update = api.coach.programme.update.useMutation({
     onSuccess: () => {
@@ -262,14 +265,16 @@ function EditForm({
     },
     onError,
   });
-  if (!query.data) return <ReadStatus what="template" query={query} />;
+  if (!opened) return <ReadStatus what="template" query={query} />;
   return (
     <TemplateForm
-      initial={valuesOf(query.data)}
+      initial={valuesOf(opened)}
       exercises={exercises}
-      named={exercisesOf(query.data)}
+      named={exercisesOf(opened)}
       submitLabel={t("save")}
-      onSave={(data) => update.mutateAsync({ clientId, templateId, data })}
+      onSave={(data) =>
+        update.mutateAsync({ clientId, templateId, updatedAt: opened.updatedAt, data })
+      }
     />
   );
 }

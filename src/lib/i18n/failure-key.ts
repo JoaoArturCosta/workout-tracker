@@ -72,6 +72,7 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   TEMPLATE_ARCHIVED: "templateArchived",
   TEMPLATE_COACHED: "templateCoached",
   TEMPLATE_NOT_COACHED: "templateNotCoached",
+  TEMPLATE_CHANGED: "templateChanged",
   EXERCISE_REPEATED: "exerciseRepeated",
   EXERCISE_NOT_AVAILABLE: "exerciseNotAvailable",
   EXERCISE_NOT_FOUND: "exerciseNotFound",

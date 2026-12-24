@@ -61,13 +61,22 @@ export const matrix: Matrix = {
     clientId,
     data: templateData(exerciseId),
   }),
-  "coach.programme.update": ({ clientId, templateId, exerciseId }) => ({
+  "coach.programme.update": ({ clientId, templateId, updatedAt, exerciseId }) => ({
     clientId,
     templateId,
+    updatedAt,
     data: templateData(exerciseId),
   }),
-  "coach.programme.archive": ({ clientId, templateId }) => ({ clientId, templateId }),
-  "coach.programme.restore": ({ clientId, templateId }) => ({ clientId, templateId }),
+  "coach.programme.archive": ({ clientId, templateId, updatedAt }) => ({
+    clientId,
+    templateId,
+    updatedAt,
+  }),
+  "coach.programme.restore": ({ clientId, templateId, updatedAt }) => ({
+    clientId,
+    templateId,
+    updatedAt,
+  }),
 
   "coach.training.log": ({ clientId, date }) => ({ clientId, until: date }),
 

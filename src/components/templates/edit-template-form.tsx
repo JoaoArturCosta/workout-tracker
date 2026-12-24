@@ -2,7 +2,12 @@ import { useTranslations } from "use-intl";
 
 import { message } from "@/components/message";
 import { ReadStatus } from "@/components/read-status";
-import { exercisesOf, TemplateForm, valuesOf } from "@/components/templates/template-form";
+import {
+  exercisesOf,
+  TemplateForm,
+  useOpened,
+  valuesOf,
+} from "@/components/templates/template-form";
 import { useExerciseList } from "@/components/templates/use-exercise-list";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/trpc";
@@ -20,6 +25,7 @@ export function EditTemplateForm({
     { id: templateId },
     { gcTime: 0 }
   );
+  const opened = useOpened(query.data);
   const exercises = useExerciseList();
   const utils = api.useUtils();
   const update = api.template.update.useMutation({
@@ -27,18 +33,20 @@ export function EditTemplateForm({
       toast.success(message("templateEditor.updated"));
       onSuccess();
     },
-    // The list behind this form may show a template that has changed hands.
+    // The list behind this form may show a template that has changed, or changed hands.
     onError: () => void utils.template.getAll.invalidate(),
   });
 
-  if (!query.data) return <ReadStatus what="template" query={query} />;
+  if (!opened) return <ReadStatus what="template" query={query} />;
   return (
     <TemplateForm
-      initial={valuesOf(query.data)}
+      initial={valuesOf(opened)}
       exercises={exercises}
-      named={exercisesOf(query.data)}
+      named={exercisesOf(opened)}
       submitLabel={t("save")}
-      onSave={(data) => update.mutateAsync({ id: templateId, data })}
+      onSave={(data) =>
+        update.mutateAsync({ id: templateId, updatedAt: opened.updatedAt, data })
+      }
     />
   );
 }

@@ -7,7 +7,7 @@ import type { Database } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { appRouter, type AppRouter } from "@/server/api/root";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
-import type { AthleteIds } from "./athlete-rows";
+import { TEMPLATE_UPDATED_AT, type AthleteIds } from "./athlete-rows";
 import {
   checkinWeekday,
   COACHES,
@@ -64,6 +64,8 @@ export interface Ids extends AthleteIds {
   date: string;
   /** The first day of the current Coaching week of the client that is named. */
   weekStart: string;
+  /** The version of the template that is named, so a change of it is not refused as old. */
+  updatedAt: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = {
@@ -324,6 +326,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       get: (values, key: keyof Ids) => {
         if (key === "invite") return inviteFor(invite);
         if (key === "date") return target.date ?? START_DATE;
+        if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
         if (key === "weekStart") {
           const name = activeOf(client);
           return name ? currentWeek(name) : START_DATE;
@@ -350,6 +353,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         get: (_, key: string) => {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
+          if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
           return key === "date" || key === "weekStart" ? PROBE_DATE : unknown;
         },
       })

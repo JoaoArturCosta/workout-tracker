@@ -56,6 +56,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
       .where(eq(templateExercises.templateId, id))
       .orderBy(templateExercises.orderIndex),
   });
+  /** What a page that was opened now sends back with its save. */
+  const version = async (id: string) =>
+    (await stored(id)).template?.updatedAt.toISOString() ?? "2026-01-01T00:00:00.000Z";
   const item = (exerciseId: string, orderIndex = 0) => ({
     exerciseId,
     orderIndex,
@@ -73,6 +76,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
     timeZone: "Europe/Lisbon",
   });
   const deviceId = "cd000000-0000-4000-8000-00000000dddd";
+  const theirs = athleteIds.coachActive.exerciseId;
+  const CHANGED = "CONFLICT TEMPLATE_CHANGED";
 
   describe("on the client's side", () => {
     const { template, session, coaching } = process.env.TEST_DATABASE_URL
@@ -110,6 +115,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
         name: "Mine now",
         coachRelationshipId: relationship.ended,
       });
+    });
+
+    it("refuses the client's save from an old page, and takes one from an old build", async () => {
+      const id = own.templateId;
+      const { updatedAt } = await template.getById({ id });
+      const page = { id, updatedAt: updatedAt.toISOString() };
+      expect(await outcome(template.update({ ...page, data: { name: "Newer" } }))).toBe("ok");
+      const saved = await stored(id);
+      expect(await outcome(template.update({ ...page, data: { name: "Older" } }))).toBe(CHANGED);
+      expect(await stored(id)).toEqual(saved);
+      // An old build does not send it.
+      expect(await outcome(template.update({ id, data: { name: "Old build" } }))).toBe("ok");
+      expect((await stored(id)).template.name).toBe("Old build");
     });
 
     it("says which templates are Coached, and not by whom", async () => {
@@ -251,10 +269,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
     });
     const writes = (templateId: string) =>
       [
-        ["update", () => programme.update({ clientId, templateId, data: data() })],
-        ["archive", () => programme.archive({ clientId, templateId })],
-        ["restore", () => programme.restore({ clientId, templateId })],
+        [
+          "update",
+          async (updatedAt?: string) =>
+            programme.update({
+              clientId,
+              templateId,
+              updatedAt: updatedAt ?? (await version(templateId)),
+              data: data(),
+            }),
+        ],
+        [
+          "archive",
+          async (updatedAt?: string) =>
+            programme.archive({
+              clientId,
+              templateId,
+              updatedAt: updatedAt ?? (await version(templateId)),
+            }),
+        ],
+        [
+          "restore",
+          async (updatedAt?: string) =>
+            programme.restore({
+              clientId,
+              templateId,
+              updatedAt: updatedAt ?? (await version(templateId)),
+            }),
+        ],
       ] as const;
+    const OLD = "2020-01-01T00:00:00.000Z";
 
     it("lists every template of the client, and says which this coach may change", async () => {
       await as("client").template.archive({ id: own.templateId });
@@ -289,6 +333,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
         );
         for (const [what, write] of writes(templateId)) {
           expect(await outcome(write()), what).toBe("NOT_FOUND TEMPLATE_NOT_FOUND");
+          // An old page learns no more than a new one.
+          expect(await outcome(write(OLD)), what).toBe("NOT_FOUND TEMPLATE_NOT_FOUND");
         }
         expect(await stored(templateId)).toEqual(before);
       }
@@ -321,9 +367,80 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
         const before = await stored(templateId);
         for (const [what, write] of writes(templateId)) {
           expect(await outcome(write()), what).toBe("CONFLICT TEMPLATE_NOT_COACHED");
+          expect(await outcome(write(OLD)), what).toBe("CONFLICT TEMPLATE_NOT_COACHED");
         }
         expect(await stored(templateId)).toEqual(before);
       }
+    });
+
+    it("refuses the second of two saves from pages of the same age", async () => {
+      const templateId = own.coachedTemplateId;
+      const { updatedAt } = await programme.get({ clientId, templateId });
+      const page = { clientId, templateId, updatedAt: updatedAt.toISOString() };
+      const newer = { ...data(), exercises: [item(own.exerciseId), item(theirs, 1)] };
+      expect(await outcome(programme.update({ ...page, data: newer }))).toBe("ok");
+      const saved = await stored(templateId);
+      expect(saved.rows).toHaveLength(2);
+
+      expect(await outcome(programme.update({ ...page, data: data() }))).toBe(CHANGED);
+      expect(await stored(templateId)).toEqual(saved);
+      // Opened again, it can be saved.
+      const again = { ...page, updatedAt: await version(templateId) };
+      expect(await outcome(programme.update({ ...again, data: data() }))).toBe("ok");
+    });
+
+    it("does not undo a newer archive or restore from an old page", async () => {
+      for (const [index, first, second] of [
+        [1, "archive", "restore"],
+        [2, "restore", "archive"],
+      ] as const) {
+        await world.seed();
+        await world.seedAthletes();
+        const templateId = own.coachedTemplateId;
+        const input = async () => ({ clientId, templateId, updatedAt: await version(templateId) });
+        if (first === "restore") await programme.archive(await input());
+        // This page shows `second`. Elsewhere the template goes there and back.
+        await programme[first](await input());
+        const page = await input();
+        await programme[second](await input());
+        await programme[first](await input());
+        const saved = await stored(templateId);
+        expect(await outcome(programme[second](page)), `${index} ${second}`).toBe(CHANGED);
+        expect(await stored(templateId)).toEqual(saved);
+      }
+    });
+
+    it("does not undo what the client saved between two coachings", async () => {
+      const templateId = own.coachedTemplateId;
+      const relationshipId = relationship.active;
+      const page = await version(templateId);
+      await as("client").coaching.end({ relationshipId });
+      await as("client").template.update({ id: templateId, data: { name: "Mine now" } });
+      const { token } = await as("coachActive").coach.invites.reinvite({
+        relationshipId,
+        startDate: START_DATE,
+      });
+      await as("client").coaching.invite.accept(terms(token, "active"));
+
+      const saved = await stored(templateId);
+      for (const [what, write] of writes(templateId)) {
+        expect(await outcome(write(page)), what).toBe(CHANGED);
+        expect(await stored(templateId), what).toEqual(saved);
+      }
+      expect(await outcome(writes(templateId)[0][1]())).toBe("ok");
+    });
+
+    it("refuses a change that does not say which version it saw", async () => {
+      const one = { clientId, templateId: own.coachedTemplateId };
+      const before = await stored(one.templateId);
+      for (const change of [
+        () => programme.update({ ...one, data: data() } as never),
+        () => programme.archive(one as never),
+        () => programme.restore(one as never),
+      ]) {
+        expect(await outcome(change())).toMatch(/^BAD_REQUEST/);
+      }
+      expect(await stored(one.templateId)).toEqual(before);
     });
 
     it("offers the exercises that its save takes, and no others", async () => {
@@ -368,6 +485,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
               programme.update({
                 clientId,
                 templateId: own.coachedTemplateId,
+                updatedAt: await version(own.coachedTemplateId),
                 data: data(exerciseId),
               })
             ),
@@ -470,7 +588,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
                     coachRelationshipId: relationship.open,
                   });
                 });
-                return yield* updateTemplate(me, { id, data: { name: "Saved" } });
+                return yield* updateTemplate(me, {
+                  id,
+                  updatedAt: undefined,
+                  data: { name: "Saved" },
+                });
               })
             )
           )

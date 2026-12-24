@@ -32,6 +32,7 @@ const coached: Template = {
   name: "Lower",
   dayNumber: 1,
   archivedAt: null,
+  updatedAt: "2027-01-02T10:00:00.123Z",
   editable: true,
   template_exercises: [
     row(),
@@ -39,7 +40,7 @@ const coached: Template = {
   ],
 };
 const own: Template = { ...coached, id: "t-own", name: "Beach day", dayNumber: 3, editable: false, template_exercises: [row()] };
-const gone: Template = { ...coached, id: "t-gone", name: "Old lower", archivedAt: "2027-01-01T00:00:00.000Z" };
+const gone: Template = { ...coached, id: "t-gone", name: "Old lower", archivedAt: "2027-01-01T00:00:00.000Z", updatedAt: "2027-01-01T00:00:00.000Z" };
 
 beforeEach(() => toast.dismiss());
 
@@ -130,6 +131,7 @@ describe("the programme of a client", () => {
 
   it.each([
     ["TEMPLATE_NOT_COACHED", 409, /^This template belongs to your client/],
+    ["TEMPLATE_CHANGED", 409, /^This template has changed since you opened it/],
     ["EXERCISE_REPEATED", 409, /^This template has the same exercise twice/],
     ["EXERCISE_NOT_AVAILABLE", 404, /^This template has an exercise that is not available/],
     ["CLIENT_NOT_FOUND", 404, /^This person is not your client/],
@@ -150,8 +152,28 @@ describe("the programme of a client", () => {
     expect(sent(request, "coach.programme.update")[0]).toMatchObject({
       clientId: CLIENT,
       templateId: coached.id,
+      updatedAt: coached.updatedAt,
       data: { name: "Lower", exercises: [{ sets: 5 }, { sets: 2 }] },
     });
+  });
+
+  it("saves over the version that the form shows, not one that was read later", async () => {
+    let version = coached;
+    const { user, request, queryClient } = open({ "coach.programme.get": () => version });
+    await user.click((await card("Lower")).getByRole("button", { name: "Edit Lower" }));
+    const form = within(await screen.findByRole("dialog"));
+    const name = await form.findByLabelText("Template name");
+    version = { ...coached, name: "Changed elsewhere", updatedAt: "2027-01-03T00:00:00.000Z" };
+    await queryClient.refetchQueries();
+    await waitFor(() => expect(sent(request, "coach.programme.get")).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(name).toHaveValue("Lower");
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(sent(request, "coach.programme.update")).toMatchObject([
+        { updatedAt: coached.updatedAt, data: { name: "Lower" } },
+      ])
+    );
   });
 
   it("archives and restores, and says why it could not", async () => {
@@ -162,10 +184,13 @@ describe("the programme of a client", () => {
     await user.click((await card("Lower")).getByRole("button", { name: "Archive Lower" }));
     expect(await screen.findByText("Template archived")).toBeVisible();
     expect(sent(request, "coach.programme.archive")).toEqual([
-      { clientId: CLIENT, templateId: coached.id },
+      { clientId: CLIENT, templateId: coached.id, updatedAt: coached.updatedAt },
     ]);
     await user.click((await card("Old lower")).getByRole("button", { name: "Restore Old lower" }));
     expect(await screen.findByText("Template restored")).toBeVisible();
+    expect(sent(request, "coach.programme.restore")).toEqual([
+      { clientId: CLIENT, templateId: gone.id, updatedAt: gone.updatedAt },
+    ]);
     refused = true;
     await user.click((await card("Old lower")).getByRole("button", { name: "Restore Old lower" }));
     expect(await screen.findByText("This template is not available.")).toBeVisible();

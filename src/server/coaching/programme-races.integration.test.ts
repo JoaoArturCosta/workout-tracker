@@ -94,6 +94,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("programme writes at the same ti
     expect(seen).toEqual({ "save: ok": ROUNDS, "start: ok": ROUNDS });
   }, 60_000);
 
+  it("two saves from pages of the same age leave one, and the other is told so", async () => {
+    const { programme } = as("coachActive").coach;
+    const one = { clientId: person.client, templateId: own.coachedTemplateId };
+    // Without a coach there is no relationship to lock, so only the template orders these.
+    const { template } = as("solo");
+    const id = athleteIds.solo.templateId;
+    const pages = [
+      {
+        read: () => programme.get(one),
+        save: (updatedAt: string, name: string) =>
+          programme.update({ ...one, updatedAt, data: { name } }),
+      },
+      {
+        read: () => template.getById({ id }),
+        save: (updatedAt: string, name: string) =>
+          template.update({ id, updatedAt, data: { name } }),
+      },
+    ];
+    for (const { read, save } of pages) {
+      const { seen, note } = tally();
+      for (let round = 0; round < ROUNDS; round++) {
+        const updatedAt = (await read()).updatedAt.toISOString();
+        const names = [`A ${round}`, `B ${round}`];
+        const saved = await Promise.all(names.map((name) => note("save", save(updatedAt, name))));
+        expect((await read()).name).toBe(names[saved.findIndex(Boolean)]);
+      }
+      expect(seen).toEqual({ "save: ok": ROUNDS, "save: CONFLICT TEMPLATE_CHANGED": ROUNDS });
+    }
+  }, 60_000);
+
   it("a delete and a save of the same exercise never deadlock", async () => {
     const client = as("client");
     const { seen, note } = tally();
@@ -189,11 +219,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("programme writes at the same ti
     const coachSave = () =>
       note(
         "coach save",
-        coach.coach.programme.update({
-          clientId,
-          templateId: own.coachedTemplateId,
-          data: { exercises: mix() },
-        })
+        coach.coach.programme
+          .get({ clientId, templateId: own.coachedTemplateId })
+          .then(({ id, updatedAt }) =>
+            coach.coach.programme.update({
+              clientId,
+              templateId: id,
+              updatedAt: updatedAt.toISOString(),
+              data: { exercises: mix() },
+            })
+          )
       );
     const clientSave = () =>
       note(

@@ -38,7 +38,13 @@ const row = {
   restTimeSeconds: 90,
   exercise: exercise(),
 };
-const template = { id: TEMPLATE, name: "Push", dayNumber: 2, template_exercises: [row] };
+const template = {
+  id: TEMPLATE,
+  name: "Push",
+  dayNumber: 2,
+  updatedAt: "2027-01-02T10:00:00.123Z",
+  template_exercises: [row],
+};
 
 const showEdit = (over = {}, options?: Parameters<typeof renderWithApi>[2]) =>
   renderWithApi(<EditTemplateForm templateId={TEMPLATE} onSuccess={vi.fn()} />, {
@@ -63,6 +69,7 @@ describe("template form", () => {
     await waitFor(() => expect(saves(request, "template.update")).toHaveLength(1));
     expect(saves(request, "template.update")[0][1]).toEqual({
       id: TEMPLATE,
+      updatedAt: template.updatedAt,
       data: {
         name: "Push",
         dayNumber: 2,
@@ -179,6 +186,7 @@ describe("template form", () => {
 
   it.each([
     ["TEMPLATE_COACHED", 409, /^Your coach wrote this template/],
+    ["TEMPLATE_CHANGED", 409, /^This template has changed since you opened it/],
     ["EXERCISE_REPEATED", 409, /^This template has the same exercise twice/],
     ["EXERCISE_NOT_AVAILABLE", 404, /^This template has an exercise that is not available/],
     ["TEMPLATE_NOT_FOUND", 404, "This template is not available."],
@@ -234,19 +242,26 @@ describe("template form", () => {
     expect(untranslatedText(data)).toEqual([]);
   });
 
-  it("keeps a chosen day when the template is read again", async () => {
+  it("keeps a chosen day, and the version it opened, when the template is read again", async () => {
     const user = userEvent.setup();
-    let name = "Push";
+    let now = template;
     const { queryClient, request } = showEdit({
-      "template.getById": () => ({ ...template, name }),
+      "template.getById": () => now,
     });
     await user.click(await box("Day"));
     await user.click(await screen.findByRole("option", { name: "Day 5" }));
-    name = "Changed elsewhere";
+    now = { ...template, name: "Changed elsewhere", updatedAt: "2027-01-03T00:00:00.000Z" };
     await queryClient.refetchQueries();
     await waitFor(() => expect(saves(request, "template.getById")).toHaveLength(2));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(await box("Day")).toHaveTextContent("Day 5");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(saves(request, "template.update")[0]?.[1]).toMatchObject({
+        updatedAt: template.updatedAt,
+        data: { name: "Push", dayNumber: 5 },
+      })
+    );
   });
 
   it("says the template could not be read, and reads it again", async () => {

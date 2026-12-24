@@ -123,6 +123,16 @@ interface TemplateFormProps {
   onSave: (values: TemplateFormValues) => Promise<unknown>;
 }
 
+/**
+ * The first answer. The form keeps the values it started from when its template is read
+ * again, so a save must name the version of those and not of a later answer.
+ */
+export function useOpened<T>(answer: T | undefined) {
+  const [opened, setOpened] = useState(answer);
+  if (opened === undefined && answer !== undefined) setOpened(answer);
+  return opened;
+}
+
 export function TemplateForm({
   initial,
   exercises,

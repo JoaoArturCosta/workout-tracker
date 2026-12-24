@@ -18,6 +18,7 @@ const template = (id: string, name: string, over: Partial<Template> = {}): Templ
   name,
   dayNumber: 1,
   archivedAt: null,
+  updatedAt: "2027-01-01T00:00:00.000Z",
   editable: true,
   template_exercises: [],
   ...over,

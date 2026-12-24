@@ -58,7 +58,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
         db.transaction(
           Effect.gen(function* () {
             yield* writeAsClient(signedInAs(userId), (me) =>
-              updateTemplate(me, { id: push.id, data: { name: "Half", exercises: [] } })
+              updateTemplate(me, { id: push.id, updatedAt: undefined, data: { name: "Half", exercises: [] } })
             );
             const tx = yield* Tx;
             const inside = yield* tx.run((q) => getTemplate(q, push));
@@ -76,8 +76,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
   it("undoes a save when the next write does not find its template", async () => {
     const before = await getTemplate(db, push);
     const both = Effect.andThen(
-      writeAsClient(signedInAs(userId), (me) => updateTemplate(me, { id: push.id, data: { name: "Half" } })),
-      writeAsClient(signedInAs(userId), (me) => archiveTemplate(me, missing))
+      writeAsClient(signedInAs(userId), (me) => updateTemplate(me, { id: push.id, updatedAt: undefined, data: { name: "Half" } })),
+      writeAsClient(signedInAs(userId), (me) => archiveTemplate(me, { id: missing, updatedAt: undefined }))
     );
     // `catchTag` compiles only while the type still names the refusal.
     const refusal = await runtime.runPromise(
@@ -97,12 +97,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
     const first = writeAsClient(signedInAs(userId), (me) =>
       updateTemplate(me, {
         id: push.id,
+        updatedAt: undefined,
         data: { name: "First", exercises: [{ ...item, mode: "Reps", repsMin: 5, repsMax: 5 }] },
       })
     );
     const second = writeAsClient(signedInAs(userId), (me) =>
       updateTemplate(me, {
         id: push.id,
+        updatedAt: undefined,
         data: { name: "Second", exercises: [{ ...item, mode: "Duration", targetSeconds: 45 }] },
       })
     );

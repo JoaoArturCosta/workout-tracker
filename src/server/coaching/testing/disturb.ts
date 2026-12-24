@@ -63,7 +63,16 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
   ],
   users: ["id", "name", "email"],
   // `created_at` decides the order of two templates on one day.
-  workout_templates: ["id", "user_id", "name", "day_number", "archived_at", "created_at"],
+  // `updated_at` is the version that a save names. The consent text covers templates.
+  workout_templates: [
+    "id",
+    "user_id",
+    "name",
+    "day_number",
+    "archived_at",
+    "created_at",
+    "updated_at",
+  ],
   template_exercises: [
     "id",
     "template_id",

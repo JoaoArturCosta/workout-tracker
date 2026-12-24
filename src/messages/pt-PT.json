@@ -259,6 +259,7 @@
     "templateEmpty": "Adiciona pelo menos um exercício a este plano antes de começares.",
     "templateCoached": "O teu treinador criou este plano, por isso não o podes alterar. Podes começá-lo ou fazer a tua própria cópia.",
     "templateNotCoached": "Este plano pertence ao teu cliente, por isso não o podes alterar.",
+    "templateChanged": "Este plano foi alterado depois de o abrires, por isso a tua alteração não foi guardada. Volta a abri-lo para veres a versão mais recente.",
     "exerciseRepeated": "Este plano tem o mesmo exercício duas vezes no mesmo modo. Remove um deles.",
     "exerciseNotAvailable": "Este plano tem um exercício que não está disponível. Remove-o e adiciona outro.",
     "exerciseNotFound": "Este exercício não está disponível ou não o podes alterar.",
