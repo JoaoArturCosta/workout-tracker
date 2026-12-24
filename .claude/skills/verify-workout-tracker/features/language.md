@@ -188,6 +188,7 @@ Preconditions:
   $V expect "select count(*) from session_sets where external_load_kg = 70" 1
   b set offline off; b wait '[data-testid=sync-conflict-dialog]'; b wait --text "Conflito de sincronização"; shoot lang-conflict b
   b find role button click --name "Exportar cópia local"
+  b wait '[data-testid=sync-conflict-dialog] button:not([disabled])'   # both are disabled during the export
   b find role button click --name "Usar versão do servidor"; answer "Usar versão do servidor" b
   b wait --fn "!document.querySelector('[data-testid=sync-conflict-dialog]')"; b wait --text "Exportar cópia de recuperação"
   $V expect "select count(*) from session_sets where external_load_kg = 99" 0
