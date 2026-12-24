@@ -209,6 +209,96 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual([]);
   });
 
+  it("fails when a bug in a callback was caught inside", async () => {
+    const bug = new TypeError("bug");
+    const cause = await failure(
+      transaction(
+        Effect.flatMap(Tx, (tx) =>
+          Effect.ignore(
+            tx.run(async (q) => {
+              await insert(q, "a");
+              throw bug;
+            })
+          )
+        )
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { _tag: "DatabaseFailure", cause: bug } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("fails when a statement that never reached Postgres was caught inside", async () => {
+    // Drizzle calls a Date method on it while it builds the statement.
+    const notADate = "2026-01-01" as unknown as Date;
+    const cause = await failure(
+      transaction(
+        Effect.gen(function* () {
+          yield* add("a");
+          const tx = yield* Tx;
+          yield* Effect.ignore(
+            tx.run((q) => q.insert(users).values({ ...row("b"), createdAt: notADate }))
+          );
+        })
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      {
+        _tag: "Fail",
+        error: { _tag: "DatabaseFailure", sqlState: null, cause: expect.any(TypeError) },
+      },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("dies when a forked Tx.run is still running at the end", async () => {
+    let settled = Promise.resolve();
+    const cause = await failure(
+      transaction(
+        Effect.gen(function* () {
+          const tx = yield* Tx;
+          const inserted = yield* Deferred.make<void>();
+          yield* Effect.forkChild(
+            tx.run((q) => {
+              const both = async () => {
+                await insert(q, "a");
+                Effect.runSync(Deferred.succeed(inserted, undefined));
+                await sleep(60);
+                await insert(q, "b");
+              };
+              const running = both();
+              settled = running.catch(() => {});
+              return running;
+            })
+          );
+          yield* Deferred.await(inserted);
+        })
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      {
+        _tag: "Die",
+        defect: { message: "Db.transaction ended while a Tx.run was still running" },
+      },
+    ]);
+    await settled;
+    expect(await stored()).toEqual([]);
+  });
+
+  it("dies when a Tx.run was forked as the last step", async () => {
+    const cause = await failure(
+      transaction(Effect.andThen(add("a"), Effect.forkChild(add("b"))))
+    );
+    expect(cause.reasons).toMatchObject([
+      {
+        _tag: "Die",
+        defect: { message: "Db.transaction ended while a Tx.run was still running" },
+      },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
   it("commits nothing of a callback that timed out", async () => {
     const cause = await failure(
       transaction(

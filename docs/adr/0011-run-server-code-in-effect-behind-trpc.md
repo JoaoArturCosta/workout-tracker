@@ -14,7 +14,9 @@ There is one runtime for the whole server, in `src/server/effect/runtime.ts`. It
 
 - `Db.transaction` sends `begin`, `commit` and `rollback` itself on a client it owns. Drizzle's own `transaction` never releases the client when `begin` fails, and does not look at the answer to `commit`.
 - Once begun, a transaction runs to its end, also when its caller is interrupted. So does each `Tx.run`.
-- **A failed statement fails the whole transaction, even when the code catches it.** Postgres accepts nothing after it and answers the commit with a rollback. Going on would need a savepoint, which we do not offer, because a caught inner failure could then commit half of the work. For a duplicate you expect, use `onConflictDoNothing`.
+- **A failed `Tx.run` fails the whole transaction, even when the effect catches it.** That covers a statement Postgres refused, one that never reached Postgres, and a bug in the callback. Going on would need a savepoint, which we do not offer, because a caught inner failure could then commit half of the work. For a duplicate you expect, use `onConflictDoNothing`.
+- A `Tx.run` that is still running at the end rolls the transaction back and is reported as a bug. Join every fiber you fork: one that reaches its `Tx.run` only after the end dies there, and the transaction has committed without it.
+- Inside a callback, await every promise and catch nothing. A promise nobody awaits can lose the statements it has not sent yet. An error the callback itself catches is noticed only if Postgres saw it, because Postgres then answers the commit with a rollback.
 - After its end a transaction refuses every statement, including those of a forgotten fiber or promise. They would otherwise commit by themselves, or join the transaction of the next request on that client.
 - Nesting is a bug and fails loudly. So does `Db.run` inside a transaction: it would take a second client, miss the rollback, and could wait forever for a row its own transaction locked. The one place that writes outside on purpose gets a named way to do so when the alert engine is converted.
 - Work that must follow the commit comes after `Db.transaction` returns.

@@ -32,11 +32,13 @@ export class Db extends Context.Service<
       query: (db: Database) => PromiseLike<A>
     ) => Effect.Effect<A, DatabaseError>;
     /**
-     * Commits if the effect succeeds and rolls back otherwise. Once begun it
-     * runs to its end, also when the caller is interrupted.
+     * Commits if the effect succeeds, no `Tx.run` in it failed and none is still
+     * running. Rolls back otherwise. Once begun it runs to its end, also when
+     * the caller is interrupted.
      *
-     * A failed statement always fails the whole transaction, even if the effect
-     * catches it. For a duplicate you expect, use `onConflictDoNothing`.
+     * A failed `Tx.run` always fails the whole transaction, even if the effect
+     * catches it. For a duplicate you expect, use `onConflictDoNothing`. Join
+     * every fiber you fork: one still in `Tx.run` at the end is a bug and dies.
      */
     readonly transaction: <A, E, R>(
       effect: Effect.Effect<A, E, R>
@@ -60,7 +62,7 @@ const makeDb = (db: Database): Db["Service"] => ({
         : attempt(() => query(db))
     ),
 
-  transaction: (effect) =>
+  transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       if (Option.isSome(yield* Effect.serviceOption(Tx))) {
         return yield* Effect.die(new Error("Db.transaction cannot be nested"));
@@ -71,6 +73,7 @@ const makeDb = (db: Database): Db["Service"] => ({
       client.on("error", ignoreError);
       let open = true;
       let healthy = false;
+      let running = 0;
       let failed: DatabaseError | undefined;
 
       // A callback can leave statements behind, for instance in a Promise.all
@@ -85,38 +88,47 @@ const makeDb = (db: Database): Db["Service"] => ({
       });
       const tx = drizzle(whileOpen, { schema });
       const run: Tx["Service"]["run"] = (query) =>
-        Effect.suspend(() =>
-          open
-            ? attempt(() => query(tx))
-            : Effect.die(new Error("Tx.run was used after its transaction ended"))
-        ).pipe(
-          Effect.tapError((error) => Effect.sync(() => void (failed ??= error))),
-          Effect.uninterruptible
-        );
+        Effect.suspend(() => {
+          if (!open) {
+            return Effect.die(new Error("Tx.run was used after its transaction ended"));
+          }
+          running++;
+          return attempt(() => query(tx)).pipe(
+            Effect.tapError((error) => Effect.sync(() => void (failed ??= error))),
+            Effect.ensuring(Effect.sync(() => void running--))
+          );
+        }).pipe(Effect.uninterruptible);
       const statement = (text: "begin" | "commit" | "rollback") =>
         attempt(() => client.query(text));
 
       return yield* Effect.gen(function* () {
         yield* statement("begin");
         const exit = yield* Effect.exit(Effect.provideService(effect, Tx, { run }));
+        // Let a fiber that was forked last start its Tx.run, so it is counted.
+        yield* Effect.yieldNow;
         open = false;
+        const result: Exit.Exit<A, E | DatabaseError> = Exit.isFailure(exit)
+          ? exit
+          : failed
+            ? Exit.fail(failed)
+            : running > 0
+              ? Exit.die(new Error("Db.transaction ended while a Tx.run was still running"))
+              : exit;
         const end = yield* Effect.exit(
-          statement(Exit.isSuccess(exit) ? "commit" : "rollback")
+          statement(Exit.isSuccess(result) ? "commit" : "rollback")
         );
         healthy = Exit.isSuccess(end);
-        if (Exit.isFailure(exit)) return yield* exit;
-        // After a failed statement Postgres answers a commit with "ROLLBACK".
+        if (Exit.isFailure(result)) return yield* result;
+        // A callback can hide a failed statement in its own try/catch. Postgres
+        // then answers the commit with "ROLLBACK".
         const { command } = yield* end;
         if (command !== "COMMIT") {
-          return yield* Effect.fail(
-            failed ??
-              new DatabaseFailure({
-                sqlState: null,
-                cause: new Error("Postgres rolled back instead of committing"),
-              })
-          );
+          return yield* new DatabaseFailure({
+            sqlState: null,
+            cause: new Error("Postgres rolled back instead of committing"),
+          });
         }
-        return exit.value;
+        return result.value;
       }).pipe(
         Effect.ensuring(
           Effect.sync(() => {
