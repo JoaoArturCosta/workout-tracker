@@ -24,6 +24,10 @@ const MESSAGES: Record<Locale, typeof en> = { en, "pt-PT": pt };
 /** This device's copy of the account's language, for an offline start. */
 const STORAGE_KEY = "locale";
 
+/** Another tab adopted a language. A null key means it cleared everything. */
+export const isLocaleChange = ({ key }: StorageEvent) =>
+  key === STORAGE_KEY || key === null;
+
 interface LocaleChoice {
   locale: Locale;
   /** Use the account's language here. Null follows the device. */
@@ -50,9 +54,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, [locale]);
 
   useEffect(() => {
-    // Another tab adopted a language. A null key means it cleared everything.
-    const onStorage = ({ key }: StorageEvent) => {
-      if (key === STORAGE_KEY || key === null) setLocale(readLocale());
+    const onStorage = (event: StorageEvent) => {
+      if (isLocaleChange(event)) setLocale(readLocale());
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);

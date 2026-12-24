@@ -222,6 +222,22 @@ it("can go back to the account's language after another tab changed it", async (
   expect(await heading("Sessions")).toBeVisible();
 });
 
+it("does not let a read from before a pick in another tab undo it", async () => {
+  const read = later<Preferences>();
+  let reads = 0;
+  open({
+    "preferences.get": () => (reads++ === 0 ? read.promise : account({ locale: "pt-PT" })),
+  });
+  await waitFor(() => expect(reads).toBe(1));
+  pickInAnotherTab("pt-PT");
+  await heading("Treinos");
+  await read.settle(account({ locale: "en" }));
+  expect(await heading("Treinos")).toBeVisible();
+  expect(stored.get("locale")).toBe("pt-PT");
+  // The read was stopped, so the account is asked again.
+  expect(reads).toBe(2);
+});
+
 it("takes one pick at a time", async () => {
   const saved = later<Preferences>();
   open({

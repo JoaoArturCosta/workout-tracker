@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { useLocaleChoice } from "@/components/locale-provider";
+import { isLocaleChange, useLocaleChoice } from "@/components/locale-provider";
 import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 
@@ -8,6 +8,7 @@ import { api } from "@/lib/trpc";
 export function PreferencesSync() {
   const signedIn = useSession().status === "authenticated";
   const { adopt } = useLocaleChoice();
+  const utils = api.useUtils();
   const { data } = api.preferences.get.useQuery(undefined, {
     enabled: signedIn,
   });
@@ -23,6 +24,18 @@ export function PreferencesSync() {
   useEffect(() => {
     if (data) adopt(data.locale);
   }, [data, adopt]);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    // A read from before the pick in the other tab must not undo it.
+    const onStorage = async (event: StorageEvent) => {
+      if (!isLocaleChange(event)) return;
+      await utils.preferences.get.cancel();
+      await utils.preferences.get.invalidate();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [signedIn, utils]);
 
   useEffect(() => {
     if (!data || !signedIn) return;
