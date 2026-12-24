@@ -7,7 +7,7 @@ import { useAfterClick } from "@/hooks/use-after-click";
 import type { Limit } from "@/lib/coaching/limits";
 import { formatDecimal, parseDecimal } from "@/lib/i18n/format";
 
-/** Only the fields someone typed in, as typed. The others follow what is stored. */
+/** Only the fields someone changed, as typed. The others follow what is stored. */
 export type Typed<Name extends string> = { readonly [name in Name]?: string };
 
 /** Half a date. The browser gives it as an empty value, which would clear the field. */
@@ -48,6 +48,8 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
   // Refused fields that were left or that stopped a save. They are explained
   // until they are valid, so never while typing a new value.
   const [reported, setReported] = useState<Name[]>([]);
+  // Until it is left: 9000 over a stored 900 passes 900, and must not start again.
+  const [typingIn, setTypingIn] = useState<Name | null>(null);
 
   /** The value to save, or undefined for a text that is not one. */
   const read = (name: Name, text: string): Values[Name] | undefined => {
@@ -74,12 +76,29 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
   const { changes, refused } = readAll(typed);
   const fieldId = (name: Name) => `${id}-${name}`;
 
+  /** What a field holds while nobody typed in it. */
+  const shownIn = (name: Name) => {
+    const stored = saved?.[name] ?? null;
+    return isNumber(limits[name]) && stored !== null
+      ? formatDecimal(locale, stored)
+      : String(stored ?? "");
+  };
+
   const type = (name: Name, text: string) => {
     const stillRefused = readAll({ ...typed, [name]: text }).refused;
     setReported((now) =>
       now.filter((other) => refused.includes(other) && stillRefused.includes(other))
     );
-    setTyped((now) => ({ ...now, [name]: text }));
+    // A field that was put back follows what is stored again, which can be newer
+    // elsewhere. Not during a save: then it is a change to what is being saved.
+    const putBack = !saving && text === shownIn(name);
+    setTyped((now) => {
+      const next: { [name in Name]?: string } = { ...now };
+      if (putBack) delete next[name];
+      else next[name] = text;
+      return next;
+    });
+    setTypingIn(name);
   };
   /** Half a date in an empty field is no change to the browser. */
   const noteHalfDate = (name: Name, input: Control) => {
@@ -113,20 +132,19 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
     canSave: !saving && Object.keys(typed).length > 0,
     field: (name: Name) => {
       const limit = limits[name];
-      const stored = saved?.[name] ?? null;
       const text = typed[name];
-      const shown = isNumber(limit) && stored !== null ? formatDecimal(locale, stored) : String(stored ?? "");
       return {
         limit,
         refused: reported.includes(name) && refused.includes(name),
-        typed: text !== undefined,
+        typed: text !== undefined || typingIn === name,
         control: {
           id: fieldId(name),
-          value: text === undefined ? shown : isDate(limit) && text === INCOMPLETE ? "" : text,
+          value: text === undefined ? shownIn(name) : isDate(limit) && text === INCOMPLETE ? "" : text,
           onChange: ({ currentTarget }: ControlEvent) => type(name, textOf(currentTarget)),
           onKeyUp: ({ currentTarget }: ControlEvent) => noteHalfDate(name, currentTarget),
           onBlur: ({ currentTarget }: ControlEvent) => {
             noteHalfDate(name, currentTarget);
+            setTypingIn(null);
             const left = typed[name] ?? (textOf(currentTarget) === INCOMPLETE ? INCOMPLETE : undefined);
             if (left !== undefined && read(name, left) === undefined) {
               afterClick(() => setReported((now) => [...now, name]));

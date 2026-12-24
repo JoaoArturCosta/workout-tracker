@@ -189,6 +189,18 @@ describe("the Daily targets", () => {
     );
   });
 
+  it("takes a number that starts with the stored one, and has nothing to save once it is put back", async () => {
+    open(() => profile);
+    const targets = await card(TARGETS);
+    const sleep = targets.getByLabelText("Sleep (h)");
+    await replace(sleep, "7.55");
+    expect(sleep).toHaveValue("7.55");
+    expect(targets.getByRole("button", { name: "Save" })).toBeEnabled();
+    await userEvent.keyboard("{Backspace}");
+    expect(sleep).toHaveValue("7.5");
+    expect(targets.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
   it("refuses a number with a point for the thousands", async () => {
     const view = open(() => profile);
     const targets = await card(TARGETS);

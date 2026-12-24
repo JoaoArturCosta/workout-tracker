@@ -169,7 +169,7 @@ describe("the intake", () => {
     Object.defineProperty(date, "validity", { configurable: true, value: { badInput: false } });
     fireEvent.keyUp(date, { key: "Backspace" });
     await userEvent.click(save());
-    await waitFor(() => expect(sent(view)).toEqual([{ goal: "Correr", targetDate: null }]));
+    await waitFor(() => expect(sent(view)).toEqual([{ goal: "Correr" }]));
   });
 
   it("keeps what was typed when it could not be saved", async () => {
@@ -215,6 +215,50 @@ describe("the intake", () => {
     await userEvent.click(save());
     await waitFor(() => expect(sent(view)).toHaveLength(2));
     expect(sent(view)[1]).toEqual({ goal: "Correr mais" });
+  });
+
+  it("does not send a field that was typed and put back", async () => {
+    let stored = intake;
+    const view = open(() => ({ ...blank, intake: stored }), {
+      "coaching.profile.updateIntake": () => ({ ok: true }),
+    });
+    const goal = await field("Goal");
+    await userEvent.type(goal, "!");
+    expect(save()).toBeEnabled();
+    await userEvent.type(goal, "{Backspace}");
+    expect(goal).toHaveValue("Correr 10 km");
+    expect(save()).toBeDisabled();
+    // Written on another device after this page was read.
+    stored = { ...intake, goal: "Correr 21 km" };
+    await userEvent.type(await field("Medication"), "Nenhuma");
+    await userEvent.click(save());
+    await waitFor(() => expect(goal).toHaveValue("Correr 21 km"));
+    expect(sent(view)).toEqual([{ medication: "Nenhuma" }]);
+  });
+
+  it("keeps a field that was put back while the other value was saving", async () => {
+    let answer = () => {};
+    let stored = intake;
+    const view = open(() => ({ ...blank, intake: stored }), {
+      "coaching.profile.updateIntake": (changes: object) =>
+        new Promise((done) => {
+          answer = () => {
+            stored = { ...stored, ...changes };
+            done({ ok: true });
+          };
+        }),
+    });
+    const goal = await field("Goal");
+    await userEvent.type(goal, "!");
+    await userEvent.click(save());
+    await waitFor(() => expect(sent(view)).toEqual([{ goal: "Correr 10 km!" }]));
+    await userEvent.type(goal, "{Backspace}");
+    await act(async () => answer());
+    await screen.findByText("Saved");
+    expect(goal).toHaveValue("Correr 10 km");
+    await waitFor(() => expect(save()).toBeEnabled());
+    await userEvent.click(save());
+    await waitFor(() => expect(sent(view)[1]).toEqual({ goal: "Correr 10 km" }));
   });
 
   it("can be skipped, until something is stored", async () => {
