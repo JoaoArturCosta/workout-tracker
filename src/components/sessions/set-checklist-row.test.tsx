@@ -493,4 +493,138 @@ describe("SetChecklistRow", () => {
       expect(weight).toHaveValue("62,5");
     });
   });
+
+  describe("a refused field", () => {
+    const LOAD = "Enter a weight from 0 to 1000 kg, with up to two decimals.";
+    const REPS = "Enter a whole number from 1 to 100.";
+    const SECONDS = "Enter a whole number from 1 to 3600.";
+    const RPE = "Enter a whole number from 6 to 10, or leave it empty.";
+    const completed = { ...baseProps, status: "Completed" as const, current: false, externalLoadKg: 60, actualReps: 8 };
+    const checkbox = () => screen.getByRole("checkbox", { name: "Complete Squat set 1" });
+    const typeOver = async (user: ReturnType<typeof userEvent.setup>, label: string, text: string) => {
+      await user.clear(screen.getByLabelText(label));
+      await user.type(screen.getByLabelText(label), text);
+    };
+
+    it("is explained on leaving it, not while typing, until it is right", async () => {
+      const user = userEvent.setup();
+      render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={vi.fn()} />);
+      const weight = screen.getByLabelText("Weight");
+
+      await typeOver(user, "Weight", "61,235");
+      expect(screen.getByLabelText("Weight")).not.toHaveAccessibleDescription();
+      await user.tab();
+      expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(LOAD);
+      expect(weight).toHaveAttribute("aria-invalid", "true");
+
+      await user.click(weight);
+      await user.keyboard("61,2");
+      expect(screen.getByLabelText("Weight")).not.toHaveAccessibleDescription();
+      expect(weight).not.toHaveAttribute("aria-invalid");
+
+      // Wrong again: wait until the field is left again.
+      await user.keyboard("x");
+      expect(screen.getByLabelText("Weight")).not.toHaveAccessibleDescription();
+      await user.tab();
+      expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(LOAD);
+    });
+
+    it.each([
+      [{}, "Weight", "abc", LOAD],
+      [{}, "Weight", " ", LOAD],
+      [{}, "Weight", "1000,5", LOAD],
+      [{}, "Reps", "101", REPS],
+      [{ mode: "Duration", actualSeconds: 30 }, "Seconds", "3601", SECONDS],
+      [{}, "RPE", "11", RPE],
+    ])("%o says what %s needs, and only there", async (props, label, text, message) => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      render(<SetChecklistRow {...baseProps} selected actualReps={8} {...props} onComplete={onComplete} />);
+
+      await typeOver(user, label, text);
+      await user.click(checkbox());
+
+      expect(onComplete).not.toHaveBeenCalled();
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription(message);
+      expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1);
+      await vi.waitFor(() => expect(screen.getByLabelText(label)).toHaveFocus());
+    });
+
+    it("is explained in Portuguese", async () => {
+      const user = userEvent.setup();
+      inPortuguese(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={vi.fn()} />);
+
+      await typeOver(user, "Weight", "abc");
+      await user.tab();
+
+      expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(
+        "Escreve um peso de 0 a 1000 kg, com duas casas decimais no máximo."
+      );
+    });
+
+    it("says nothing about reps the athlete only passed through", async () => {
+      const user = userEvent.setup();
+      render(<SetChecklistRow {...baseProps} selected onComplete={vi.fn()} />);
+
+      await user.click(screen.getByLabelText("Reps"));
+      await user.tab();
+      expect(screen.getByLabelText("Reps")).not.toHaveAccessibleDescription();
+
+      await user.click(checkbox());
+      expect(screen.getByLabelText("Reps")).toHaveAccessibleDescription(REPS);
+    });
+
+    it("keeps a completed row open until it is corrected and saved", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => true);
+      const onSelect = vi.fn();
+      const row = (selected: boolean) => <SetChecklistRow {...completed} selected={selected} onSave={onSave} onSelect={onSelect} />;
+      const { rerender } = render(row(true));
+
+      await user.clear(screen.getByLabelText("Weight"));
+      await user.tab();
+      rerender(row(false));
+      expect(screen.getByText("60 kg · 8 reps")).toBeInTheDocument();
+      expect(screen.getByLabelText("Weight")).toHaveValue("");
+      expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(LOAD);
+      expect(onSave).not.toHaveBeenCalled();
+
+      // Going back to it selects it, so it stays open while the text gets right.
+      onSelect.mockClear();
+      await user.click(screen.getByLabelText("Weight"));
+      expect(onSelect).toHaveBeenCalled();
+      rerender(row(true));
+      await user.keyboard("62,5");
+      await user.tab();
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 62.5, actualReps: 8, rpe: null });
+
+      rerender(row(false));
+      expect(screen.queryByTestId("set-inline-editor")).not.toBeInTheDocument();
+    });
+
+    it("is explained after the click that left it, which it would move away", async () => {
+      const user = userEvent.setup();
+      render(<><SetChecklistRow {...completed} selected onSave={vi.fn()} /><button>Below</button></>);
+      const weight = screen.getByLabelText("Weight");
+      await user.clear(weight);
+
+      await user.pointer({ keys: "[MouseLeft>]", target: screen.getByText("Below") });
+      expect(weight).not.toHaveFocus();
+      expect(weight).not.toHaveAccessibleDescription();
+
+      await user.pointer({ keys: "[/MouseLeft]" });
+      await vi.waitFor(() => expect(weight).toHaveAccessibleDescription(LOAD));
+    });
+
+    it("does not keep a pending or a read-only row open", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<SetChecklistRow {...baseProps} selected />);
+      await user.clear(screen.getByLabelText("Weight"));
+      rerender(<SetChecklistRow {...baseProps} />);
+      expect(screen.queryByTestId("set-inline-editor")).not.toBeInTheDocument();
+
+      rerender(<SetChecklistRow {...completed} readOnly />);
+      expect(screen.queryByTestId("set-inline-editor")).not.toBeInTheDocument();
+    });
+  });
 });

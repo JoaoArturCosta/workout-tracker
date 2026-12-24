@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { useLocaleChoice } from "@/components/locale-provider";
+import { useAfterClick } from "@/hooks/use-after-click";
 import { formatDecimal, parseDecimal } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemMedia, ItemTitle } from "@/components/ui/item";
 import type { PriorSetValues } from "@/lib/types";
@@ -60,11 +62,8 @@ export interface SetChecklistRowProps {
  * Only the fields the athlete typed in, as typed. The others keep following
  * the saved or prior values, which can still change.
  */
-interface Typed {
-  load?: string;
-  actual?: string;
-  effort?: string;
-}
+type Typed = { [field in FieldName]?: string };
+type FieldName = "load" | "actual" | "effort";
 
 interface Draft {
   typed: Typed;
@@ -72,6 +71,8 @@ interface Draft {
 }
 
 const CLEAN: Draft = { typed: {}, submitting: false };
+
+const inRange = (value: number, min: number, max: number) => value >= min && value <= max;
 
 export function SetChecklistRow({
   setId,
@@ -100,6 +101,7 @@ export function SetChecklistRow({
   onSave,
 }: SetChecklistRowProps) {
   const { locale } = useLocaleChoice();
+  const t = useTranslations("setRow");
   const completed = status === "Completed";
   const skipped = status === "Skipped";
   const value = mode === "Duration" ? actualSeconds : actualReps;
@@ -112,14 +114,14 @@ export function SetChecklistRow({
   const { typed } = draft;
   const untypedLoad = hasOwnResult ? externalLoadKg ?? 0 : priorLoad ?? externalLoadKg ?? 0;
   const load = typed.load ?? formatDecimal(locale, untypedLoad);
-  const actual = typed.actual ?? String(value ?? priorValue ?? "");
-  const effort = typed.effort ?? String(hasOwnResult ? rpe ?? "" : priorEffort ?? rpe ?? "");
+  const untypedActual = String(value ?? priorValue ?? "");
+  const actual = typed.actual ?? untypedActual;
+  const untypedEffort = String(hasOwnResult ? rpe ?? "" : priorEffort ?? rpe ?? "");
+  const effort = typed.effort ?? untypedEffort;
   const togglingCompletionRef = useRef(false);
   const loadInputRef = useRef<HTMLInputElement>(null);
   const actualValueInputRef = useRef<HTMLInputElement>(null);
-  // Editing follows selection. Pending sets complete only through the checkbox
-  // or the second input's keyboard action; completed results save on blur.
-  const editable = !readOnly && selected;
+  const effortInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!selected || !focusInput) return;
@@ -135,20 +137,47 @@ export function SetChecklistRow({
     if (!loadIsTyped && input && input === document.activeElement) input.select();
   }, [load, loadIsTyped]);
 
-  const edit = (change: Typed) =>
-    setDraft({ typed: { ...typed, ...change }, submitting: false });
+  /** The result to save, or null with the fields that hold no valid value. */
+  const readResult = (values: Typed): { result: SetChecklistResult | null; refused: FieldName[] } => {
+    const loadValue = values.load === undefined ? untypedLoad : parseDecimal(values.load);
+    const actualText = values.actual ?? untypedActual;
+    const parsed = Number(actualText);
+    const effortText = values.effort ?? untypedEffort;
+    const effortValue = effortText.trim() === "" ? null : Number(effortText);
 
-  const readResult = (): SetChecklistResult | null => {
-    const loadValue = typed.load === undefined ? untypedLoad : parseDecimal(typed.load);
-    const parsed = Number(actual);
-    if (loadValue === null || loadValue < 0 || loadValue > 1000 || actual.trim() === "" || !Number.isInteger(parsed) || parsed < 1 || (mode === "Duration" ? parsed > 3600 : parsed > 100)) return null;
+    const refused: FieldName[] = [];
+    if (loadValue === null || !inRange(loadValue, 0, 1000)) refused.push("load");
+    if (actualText.trim() === "" || !Number.isInteger(parsed) || !inRange(parsed, 1, mode === "Duration" ? 3600 : 100)) refused.push("actual");
+    if (effortValue !== null && (!Number.isInteger(effortValue) || !inRange(effortValue, 6, 10))) refused.push("effort");
+    if (loadValue === null || refused.length > 0) return { result: null, refused };
 
-    const effortValue = effort.trim() === "" ? null : Number(effort);
-    if (effortValue != null && (!Number.isInteger(effortValue) || effortValue < 6 || effortValue > 10)) return null;
+    return {
+      result: mode === "Duration"
+        ? { externalLoadKg: loadValue, actualSeconds: parsed, rpe: effortValue }
+        : { externalLoadKg: loadValue, actualReps: parsed, rpe: effortValue },
+      refused,
+    };
+  };
+  const { result, refused } = readResult(typed);
 
-    return mode === "Duration"
-      ? { externalLoadKg: loadValue, actualSeconds: parsed, rpe: effortValue }
-      : { externalLoadKg: loadValue, actualReps: parsed, rpe: effortValue };
+  // Refused fields the athlete left or tried to complete the set with. They
+  // are explained until they are valid, so never while typing a new value.
+  const [reported, setReported] = useState<FieldName[]>([]);
+  const afterClick = useAfterClick();
+  const explained = reported.filter((field) => refused.includes(field));
+
+  // Editing follows selection, but a completed row whose edit was refused stays
+  // open: closed, it would look saved. Pending sets complete only through the
+  // checkbox or the second input's keyboard action; completed results save on
+  // blur.
+  const hasRefusedEdit = completed && refused.some((field) => typed[field] !== undefined);
+  const editable = !readOnly && (selected || hasRefusedEdit);
+
+  const edit = (field: FieldName, text: string) => {
+    const next = { ...typed, [field]: text };
+    const stillRefused = readResult(next).refused;
+    setReported(explained.filter((name) => stillRefused.includes(name)));
+    setDraft({ typed: next, submitting: false });
   };
 
   const submit = async (save: () => Promise<boolean>) => {
@@ -161,18 +190,22 @@ export function SetChecklistRow({
     );
   };
 
-  const saveOnBlur = () => {
-    if (!completed || togglingCompletionRef.current || !onSave || draft.submitting || Object.keys(typed).length === 0) return;
-    const result = readResult();
+  const leave = (field: FieldName) => {
+    if (togglingCompletionRef.current) return;
+    if (typed[field] !== undefined && refused.includes(field)) {
+      afterClick(() => setReported((now) => [...now, field]));
+    }
+    if (!completed || !onSave || draft.submitting || Object.keys(typed).length === 0) return;
     if (result) void submit(() => onSave(result));
   };
 
   const complete = () => {
     if (!onComplete || draft.submitting) return;
-    const result = readResult();
     if (!result) {
+      const inputs = { load: loadInputRef, actual: actualValueInputRef, effort: effortInputRef };
+      setReported(refused);
       onSelect?.();
-      window.setTimeout(() => (actual.trim() === "" ? actualValueInputRef : loadInputRef).current?.focus(), 0);
+      window.setTimeout(() => inputs[refused[0]].current?.focus(), 0);
       return;
     }
 
@@ -254,28 +287,31 @@ export function SetChecklistRow({
         />
       </ItemActions>
       {editable && <ItemFooter className="pt-1" data-testid="set-inline-editor">
-        <div className="grid w-full gap-3 sm:grid-cols-3">
-          <Field disabled={disabled}>
+        <div className="grid w-full gap-3 sm:grid-cols-3" onFocus={() => { if (!selected) onSelect?.(); }}>
+          <Field disabled={disabled} invalid={explained.includes("load")}>
             <FieldLabel htmlFor={`set-${setId}-external-load`}>Weight</FieldLabel>
-            <Input ref={loadInputRef} id={`set-${setId}-external-load`} type="text" inputMode="decimal" autoComplete="off" enterKeyHint="next" value={load} disabled={disabled} onFocus={(event) => event.currentTarget.select()} onChange={(event) => edit({ load: event.target.value })} onKeyDown={(event) => {
+            <Input ref={loadInputRef} id={`set-${setId}-external-load`} type="text" inputMode="decimal" autoComplete="off" enterKeyHint="next" value={load} disabled={disabled} onFocus={(event) => event.currentTarget.select()} onChange={(event) => edit("load", event.target.value)} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
               actualValueInputRef.current?.focus();
-            }} onBlur={saveOnBlur} />
+            }} onBlur={() => leave("load")} />
+            <FieldError>{t("loadRefused")}</FieldError>
           </Field>
-          <Field disabled={disabled}>
+          <Field disabled={disabled} invalid={explained.includes("actual")}>
             <FieldLabel htmlFor={`set-${setId}-actual-value`}>{mode === "Duration" ? "Seconds" : "Reps"}</FieldLabel>
-            <Input ref={actualValueInputRef} id={`set-${setId}-actual-value`} type="number" inputMode="numeric" enterKeyHint="done" min="1" max={mode === "Duration" ? 3600 : 100} step="1" value={actual} disabled={disabled} onChange={(event) => edit({ actual: event.target.value })} onKeyDown={(event) => {
+            <Input ref={actualValueInputRef} id={`set-${setId}-actual-value`} type="number" inputMode="numeric" enterKeyHint="done" min="1" max={mode === "Duration" ? 3600 : 100} step="1" value={actual} disabled={disabled} onChange={(event) => edit("actual", event.target.value)} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
               // Leaving the field saves a completed set.
               if (completed) event.currentTarget.blur();
               else complete();
-            }} onBlur={saveOnBlur} />
+            }} onBlur={() => leave("actual")} />
+            <FieldError>{t(mode === "Duration" ? "secondsRefused" : "repsRefused")}</FieldError>
           </Field>
-          <Field disabled={disabled}>
+          <Field disabled={disabled} invalid={explained.includes("effort")}>
             <FieldLabel htmlFor={`set-${setId}-rpe`}>RPE</FieldLabel>
-            <Input id={`set-${setId}-rpe`} type="number" min="6" max="10" step="1" placeholder="Optional" value={effort} disabled={disabled} onChange={(event) => edit({ effort: event.target.value })} onBlur={saveOnBlur} />
+            <Input ref={effortInputRef} id={`set-${setId}-rpe`} type="number" min="6" max="10" step="1" placeholder="Optional" value={effort} disabled={disabled} onChange={(event) => edit("effort", event.target.value)} onBlur={() => leave("effort")} />
+            <FieldError>{t("rpeRefused")}</FieldError>
           </Field>
         </div>
       </ItemFooter>}
