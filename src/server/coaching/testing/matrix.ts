@@ -80,6 +80,8 @@ export const matrix: Matrix = {
 
   "coach.training.log": ({ clientId, date }) => ({ clientId, until: date }),
 
+  "coach.checkins.week": ({ clientId, date }) => ({ clientId, date }),
+
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({
     relationshipId,

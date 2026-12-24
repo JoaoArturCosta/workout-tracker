@@ -57,3 +57,6 @@ export const OwnWeekSchema = z
   .object({ date: CheckinDateSchema, today: CheckinDateSchema })
   .strict();
 export type OwnWeekToRead = z.infer<typeof OwnWeekSchema>;
+
+/** Any day of the week to show. Null: the current week where the client is. */
+export const ClientWeekSchema = z.object({ date: CheckinDateSchema.nullable() });

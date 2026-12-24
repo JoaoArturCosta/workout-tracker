@@ -12,7 +12,7 @@ import {
   type Call,
 } from "./testing/harness";
 import { matrix } from "./testing/matrix";
-import { createWorld, type Person } from "./testing/world";
+import { createWorld, START_DATE, type Person } from "./testing/world";
 
 /**
  * A constraint ties these to another column, so none of them can change alone. An
@@ -146,6 +146,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     expect(read("workout_templates", "id").sort()).toEqual(
       [templateId, coachedTemplateId, formerTemplateId].sort()
     );
+  });
+
+  // The weekly one belongs to the right relationship, so only its week hides it.
+  it("holds a check-in from before the start for hidden", async () => {
+    const { isReadable } = createDisturbance(db, world, "coachActive", "coach");
+    const rows = (await harness.storedRows()).filter((row) => isReadable(row, ["client"]));
+    const read = (table: string) => rows.filter((row) => row.table === table);
+    expect(read("daily_checkins").map(({ row }) => row.local_date)).toEqual([START_DATE]);
+    expect(read("weekly_checkins").map(({ row }) => row.id)).toEqual([
+      world.weeklyId("active", 0),
+    ]);
   });
 
   it.each(scopes)("$name comes from nothing hidden", async ({ reader, side, clients, calls }) => {

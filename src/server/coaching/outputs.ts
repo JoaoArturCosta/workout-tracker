@@ -210,7 +210,7 @@ const WeeklyOutput = z.object({
   summary: z.string().nullable(),
 });
 const AverageOutput = z.object({ average: z.number().nullable(), days: z.number() });
-const WeekOutput = z.object({
+export const ClientWeekOutput = z.object({
   weekStart: z.string(),
   days: z.array(DayOutput),
   /** Null until the client sends it. */
@@ -245,7 +245,7 @@ const WeekOutput = z.object({
 });
 
 /** The client reads this. Nothing in it may come from `coach_notes`. */
-export const OwnWeekOutput = WeekOutput.extend({
+export const OwnWeekOutput = ClientWeekOutput.extend({
   /** The first day that the coach sees. An earlier one counts in no number. */
   sharedFrom: z.string(),
   /** The date where the client is. */

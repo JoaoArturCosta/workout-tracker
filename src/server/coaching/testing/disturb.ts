@@ -135,6 +135,8 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
   client_profiles: INTAKE,
   coach_notes: ["plan_label", "next_payment_date", "notes"],
   daily_targets: TARGETS,
+  daily_checkins: DAYS,
+  weekly_checkins: WEEKLY,
 };
 
 /**

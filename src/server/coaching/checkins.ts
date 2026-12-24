@@ -11,11 +11,11 @@ import {
   weeksToReport,
 } from "@/lib/checkins/window";
 import { targetsInForce } from "@/lib/coaching/targets";
-import { addDays, weekStartOf } from "@/lib/coaching/weeks";
+import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { dailyCheckins, weeklyCheckins, workoutSessions } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
-import type { LockedAthlete, Membership } from "./access";
+import type { LockedAthlete, Membership, Subject } from "./access";
 import { listTargets, relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
 import { sinceInstant } from "./since";
@@ -100,6 +100,19 @@ const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string) => 
     changedAt: saves.length > 0 ? new Date(Math.max(...saves)) : null,
   };
 };
+
+/** Without a date it is the current week where the client is, not where the coach is. */
+export const readClientWeek = (
+  db: ReadDatabase,
+  subject: Subject,
+  date: string | null,
+  now: Date
+) =>
+  readWeek(
+    db,
+    subject,
+    weekStartOf(date ?? localDateIn(subject.timeZone, now), subject.checkinWeekday)
+  );
 
 /**
  * The client's own week, with what their screen needs to log more. They also see their

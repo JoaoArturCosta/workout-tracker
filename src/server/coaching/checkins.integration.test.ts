@@ -5,6 +5,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONSENT_VERSION } from "@/lib/coaching";
 import { DAY_LIMITS, SCORE_LIMITS, WEEKLY_NOTE_LIMIT } from "@/lib/coaching/limits";
 import { addDays } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
@@ -24,9 +25,11 @@ import { createTestDatabase } from "@/test/db";
 import { createTestContext, signedInAs } from "@/test/server-context";
 import { writeAsClient } from "./access";
 import { saveDay, saveWeek } from "./checkins";
+import { ClientWeekOutput } from "./outputs";
 import { edgesOf } from "./testing/edges";
 import { untilBlockedBy } from "./testing/locks";
 import {
+  checkinWeekday,
   createWorld,
   currentWeek,
   START_DATE,
@@ -137,6 +140,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         updatedAt: past,
       }))
     );
+
+  const setTargets = (rows: Record<string, Partial<Record<keyof typeof NO_TARGETS, number | null>>>) =>
+    db.insert(dailyTargets).values(
+      Object.entries(rows).map(([effectiveFrom, values]) => ({
+        relationshipId: relationship.active,
+        effectiveFrom,
+        ...values,
+        updatedAt: past,
+      }))
+    );
+  const answer = (
+    weekStart: string,
+    summary: string,
+    name: RelationshipName = "active",
+    updatedAt = past
+  ) =>
+    db.insert(weeklyCheckins).values({
+      relationshipId: relationship[name],
+      weekStart,
+      ...SCORES,
+      summary,
+      updatedAt,
+    });
 
   /** Sets the clock, and gives the client Monday weeks in Lisbon from `startDate` on. */
   const at = async (
@@ -403,29 +429,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
   });
 
   describe("the client's week", () => {
-    const setTargets = (rows: Record<string, Partial<Record<keyof typeof NO_TARGETS, number | null>>>) =>
-      db.insert(dailyTargets).values(
-        Object.entries(rows).map(([effectiveFrom, values]) => ({
-          relationshipId: relationship.active,
-          effectiveFrom,
-          ...values,
-          updatedAt: past,
-        }))
-      );
-    const answer = (
-      weekStart: string,
-      summary: string,
-      name: RelationshipName = "active",
-      updatedAt = past
-    ) =>
-      db.insert(weeklyCheckins).values({
-        relationshipId: relationship[name],
-        weekStart,
-        ...SCORES,
-        summary,
-        updatedAt,
-      });
-
     it("holds their days, their answers, the targets and the numbers", async () => {
       await at("2026-08-05T12:00:00Z");
       const changedAt = new Date("2026-08-04T09:00:00Z");
@@ -637,6 +640,174 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         openDays: { from: "2026-07-27", to: today },
       });
     });
+  });
+
+  describe("the coach's week", () => {
+    const clientId = person.client;
+    const coachWeek = (date: string | null, name: Person = "coachActive") =>
+      as(name).coach.checkins.week({ clientId, date });
+
+    it("has the client's numbers, and nothing from before the start", async () => {
+      // The start is a Thursday.
+      await at("2026-08-05T12:00:00Z", { startDate: "2026-07-30" });
+      await db.delete(dailyTargets).where(eq(dailyTargets.relationshipId, relationship.active));
+      await setTargets({ "2026-07-06": { steps: 5000 } });
+      await answer("2026-07-20", "Before the start");
+      await answer("2026-07-27", "The week of the start");
+      await logDays("client", {
+        "2026-07-22": { weightKg: 95, steps: 1 },
+        "2026-07-29": { weightKg: 90, steps: 1, cardioMinutes: 500 },
+        "2026-07-30": { weightKg: 80, steps: 6000, cardioMinutes: 20 },
+        "2026-08-04": { weightKg: 79 },
+      });
+      const own = (date: string) => mine.week({ date, today: "2026-08-05" });
+      const datesOf = ({ days }: { days: { localDate: string }[] }) =>
+        days.map(({ localDate }) => localDate);
+
+      const [coach, client] = [await coachWeek("2026-08-02"), await own("2026-08-02")];
+      expect(datesOf(coach)).toEqual(["2026-07-30"]);
+      expect(datesOf(client)).toEqual(["2026-07-29", "2026-07-30"]);
+      expect(coach.summary).toMatchObject({
+        averages: { weightKg: { average: 80, days: 1 }, steps: { average: 6000, days: 1 } },
+        weightChangeKg: null,
+        cardioMinutes: { total: 20, days: 1 },
+        met: { steps: true },
+      });
+      // The client's answer is the coach's, with their own days and what their form needs.
+      const same = ClientWeekOutput.parse(client);
+      expect(coach).toEqual({ ...same, days: [client.days[1]] });
+      expect(coach.checkin?.summary).toBe("The week of the start");
+
+      const [after, before] = [await coachWeek("2026-08-03"), await coachWeek("2026-07-22")];
+      expect(after.summary.weightChangeKg).toBe(-1);
+      expect(before).toMatchObject({ days: [], checkin: null, changedAt: null });
+      expect(before.summary).toEqual((await own("2026-07-22")).summary);
+    });
+
+    it.each([
+      // One moment, on both sides of a Check-in day.
+      ["Europe/Lisbon", "2026-08-03"],
+      ["America/Sao_Paulo", "2026-07-27"],
+    ])("without a date is the current one where the client is: %s", async (timeZone, week) => {
+      await at("2026-08-03T01:00:00Z", { timeZone });
+      expect((await coachWeek(null)).weekStart).toBe(week);
+    });
+
+    it("of a client who came back starts at the new date", async () => {
+      const coach = as("coachActive").coach;
+      const startDate = addDays(START_DATE, 7);
+      const seen = async () => {
+        const { days, checkin } = await coachWeek(START_DATE);
+        return { days: days.length, sent: checkin !== null };
+      };
+      expect(await seen()).toEqual({ days: 1, sent: true });
+      await coach.clients.end({ clientId });
+      expect(await refusal(coachWeek(START_DATE))).toBe("CLIENT_NOT_FOUND");
+      const { token } = await coach.invites.reinvite({
+        relationshipId: relationship.active,
+        startDate,
+      });
+      expect(await refusal(coachWeek(START_DATE))).toBe("CLIENT_NOT_FOUND");
+      await as("client").coaching.invite.accept({
+        token,
+        consentVersion: CONSENT_VERSION,
+        startDate,
+        checkinWeekday: checkinWeekday("active"),
+        locale: "pt-PT",
+        timeZone: "Europe/Lisbon",
+      });
+      expect(await seen()).toEqual({ days: 0, sent: false });
+    });
+
+    it("of another coach has the days from their start, and no answer to the first", async () => {
+      const startDate = addDays(START_DATE, 1);
+      const later = { weightKg: 77 };
+      await logDays("client", { [startDate]: later });
+      // Both relationships now have the same Coaching weeks, with an answer in the first.
+      const weekday = checkinWeekday("active");
+      await db
+        .update(coachingRelationships)
+        .set({ startDate, checkinWeekday: weekday })
+        .where(eq(coachingRelationships.id, relationship.invited));
+      await db
+        .delete(weeklyCheckins)
+        .where(eq(weeklyCheckins.relationshipId, relationship.invited));
+      expect((await coachWeek(startDate)).checkin).not.toBeNull();
+      await as("coachActive").coach.clients.end({ clientId });
+      await as("client").coaching.invite.accept({
+        token: world.token("invited"),
+        consentVersion: CONSENT_VERSION,
+        startDate,
+        checkinWeekday: weekday,
+        locale: "pt-PT",
+        timeZone: "Europe/Lisbon",
+      });
+      expect(await refusal(coachWeek(startDate))).toBe("CLIENT_NOT_FOUND");
+      const week = await coachWeek(startDate, "coachInvited");
+      expect(week.days).toEqual([{ localDate: startDate, ...NO_DAY, ...later }]);
+      expect(week.checkin).toBeNull();
+      expect((await mine.week({ date: startDate, today })).checkin).toBeNull();
+    });
+  });
+
+  it("saves, targets, an end and an accept at the same time never wait in a circle", async () => {
+    const clientId = person.client;
+    const coach = as("coachActive").coach.clients;
+    const weekStart = addDays(currentWeek("active"), -7);
+    const answers: Record<string, number> = {};
+    const count = async (name: string, answer: Promise<unknown>) => {
+      const key = `${name}: ${await refusal(answer)}`;
+      answers[key] = (answers[key] ?? 0) + 1;
+    };
+    /** Another coach invited this client again. It works once the end is committed. */
+    const acceptOther = async () => {
+      for (;;) {
+        const accepted = as("client").coaching.invite.accept({
+          token: world.token("invited"),
+          consentVersion: CONSENT_VERSION,
+          startDate: START_DATE,
+          checkinWeekday: checkinWeekday("invited"),
+          locale: "pt-PT",
+          timeZone: "Europe/Lisbon",
+        });
+        if ((await refusal(accepted)) !== "HAS_COACH") return accepted;
+      }
+    };
+    for (let round = 0; round < ROUNDS; round++) {
+      await world.seed();
+      const actions = [
+        () => count("day", mine.saveDay({ date: today, values: { steps: round } })),
+        () => count("week", mine.saveWeek({ weekStart, ...WEEK })),
+        () =>
+          count(
+            "targets",
+            coach.setTargets({
+              clientId,
+              effectiveFrom: currentWeek("active"),
+              values: { ...NO_TARGETS, steps: round },
+            })
+          ),
+        () => count("end", coach.end({ clientId })),
+        () => count("accept", acceptOther()),
+        () => count("day", mine.saveDay({ date: today, values: { weightKg: 80 } })),
+        () => count("read", mine.week({ date: today, today })),
+      ];
+      // Another one goes first in each round.
+      const from = round % actions.length;
+      await Promise.all(
+        [...actions.slice(from), ...actions.slice(0, from)].map((action) => action())
+      );
+    }
+    const known = Object.entries({
+      day: ["accepted", "RELATIONSHIP_NOT_FOUND"],
+      // The new coach has other Coaching weeks.
+      week: ["accepted", "RELATIONSHIP_NOT_FOUND", "CHECKIN_WEEK_NOT_OPEN"],
+      targets: ["accepted", "CLIENT_NOT_FOUND"],
+      end: ["accepted"],
+      accept: ["accepted"],
+      read: ["accepted", "RELATIONSHIP_NOT_FOUND"],
+    }).flatMap(([name, all]) => all.map((answer) => `${name}: ${answer}`));
+    expect(Object.keys(answers).filter((answer) => !known.includes(answer))).toEqual([]);
   });
 
   describe("a value the tables cannot hold", () => {
