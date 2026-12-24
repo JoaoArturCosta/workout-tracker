@@ -37,12 +37,19 @@ describe("the rule against text outside the messages", () => {
     ["a deep choice", '<p>{a ? t("a") : b ? t("b") : c ? t("c") : d ? t("d") : "Else"}</p>'],
     ["a constant literal", '<p>{"Hi" as const}</p>'],
     ["a unit", "<p>{n} kg</p>"],
+    ["text in a fragment", "<>Save</>"],
+    ["the answer no to a question", 'confirm({ title: t("sure"), cancelLabel: "Keep" })'],
+    ["an error's words, taken out", "{ const { message } = error; toast.error(message); }"],
+    ["an error's words, renamed", "{ const { message: words } = query.error; return <p>{words}</p>; }"],
+    ["a caught error's words", "{ try { save(); } catch ({ message }) { toast.error(message); } }"],
+    ["the words of a refused promise", "save().catch(({ message }) => toast.error(message))"],
+    ["the words given to a handler", "useSave({ onError: ({ message }) => toast.error(message) })"],
   ])("refuses %s", async (_name, code) => {
     expect(await refused(`export const x = () => ${code};`)).toBe(1);
   });
 
   it.each([
-    "aria-description", "aria-valuetext", "aria-roledescription",
+    "title", "alt", "aria-description", "aria-valuetext", "aria-roledescription",
     "heading", "subtitle", "description", "label", "tooltip", "hint", "helperText",
     "message", "error", "emptyText", "confirmLabel", "cancelLabel", "submitLabel", "children",
   ])("refuses text in the %s of a component", async (name) => {
@@ -68,6 +75,7 @@ describe("the rule against text outside the messages", () => {
     '<img alt="" />',
     "<p>{a}&nbsp;{b}</p>",
     'setError("offline")',
+    "{ const { message } = view; return <p>{tFailure(message)}</p>; }",
     'askFirst({ title: t("sure"), description: t("ends") }, end)',
   ])("accepts %s", async (code) => {
     expect(await refused(`export const x = () => ${code};`)).toBe(0);
