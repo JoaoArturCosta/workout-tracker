@@ -49,21 +49,33 @@ export function DraftFields<Name extends FieldName>({
           const long = "maxLength" in limit && limit.maxLength > ONE_LINE;
           const about = hint?.(name);
           return (
-            <Field key={name} invalid={refused} className={cn("gap-2", long && (compact ? "col-span-2" : "sm:col-span-2"))}>
-              <FieldLabel htmlFor={control.id}>{labels[name] ?? text.label(name)}</FieldLabel>
-              {"decimals" in limit ? (
-                <DecimalInput
-                  {...control}
-                  typed={typed}
-                  inputMode={limit.decimals === 0 ? "numeric" : "decimal"}
-                />
-              ) : long ? (
-                <Textarea {...control} />
-              ) : (
-                <Input {...control} type={"min" in limit ? "date" : "text"} autoComplete="off" />
+            <Field
+              key={name}
+              invalid={refused}
+              // The two rows are the grid's own, so a label on two lines moves its neighbour too.
+              className={cn(
+                "row-span-2 grid grid-rows-subgrid gap-2",
+                long && (compact ? "col-span-2" : "sm:col-span-2")
               )}
-              {about && <FieldDescription>{about}</FieldDescription>}
-              <FieldError>{refusal(limit)}</FieldError>
+            >
+              <FieldLabel htmlFor={control.id} className="self-end">
+                {labels[name] ?? text.label(name)}
+              </FieldLabel>
+              <div className="space-y-2">
+                {"decimals" in limit ? (
+                  <DecimalInput
+                    {...control}
+                    typed={typed}
+                    inputMode={limit.decimals === 0 ? "numeric" : "decimal"}
+                  />
+                ) : long ? (
+                  <Textarea {...control} />
+                ) : (
+                  <Input {...control} type={"min" in limit ? "date" : "text"} autoComplete="off" />
+                )}
+                {about && <FieldDescription>{about}</FieldDescription>}
+                <FieldError>{refusal(limit)}</FieldError>
+              </div>
             </Field>
           );
         })}

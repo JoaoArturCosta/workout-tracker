@@ -8,9 +8,13 @@ const read = () => plainDateOf(new Date());
  * The date on this device, and a function that reads it again. It is read again
  * when the page is back in view: a phone is left open overnight.
  */
-export function useDeviceDate(): [date: string, readAgain: () => void] {
+export function useDeviceDate(): [date: string, readAgain: () => string] {
   const [date, setDate] = useState(read);
-  const readAgain = useCallback(() => setDate(read()), []);
+  const readAgain = useCallback(() => {
+    const now = read();
+    setDate(now);
+    return now;
+  }, []);
   useEffect(() => {
     const back = () => {
       if (document.visibilityState === "visible") readAgain();
