@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
@@ -13,7 +13,9 @@ import {
   workoutSessions,
   workoutTemplates,
 } from "@/lib/db/schema";
+import { sessionRouter } from "@/server/api/routers/session";
 import { createTestDatabase } from "@/test/db";
+import { createTestContext } from "@/test/server-context";
 import { startWorkout } from "./start-workout";
 
 const ids = {
@@ -204,5 +206,83 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         );
       expect(activeSessions).toEqual([{ id: replacement.id }]);
     });
+
+    it("lets one of two starts at the same moment win and tells the other", async () => {
+      await db.delete(workoutSessions).where(eq(workoutSessions.userId, ids.user));
+      // One template each, so the starts meet only at the Active workout.
+      const starts = [
+        { templateId: ids.template, deviceId: ids.oldDevice },
+        {
+          templateId: "50000000-0000-4000-8000-000000000011",
+          deviceId: "50000000-0000-4000-8000-000000000012",
+        },
+      ];
+      await db.insert(workoutTemplates).values({
+        id: starts[1].templateId,
+        userId: ids.user,
+        name: "Second template",
+        dayNumber: 2,
+      });
+      await db.insert(templateExercises).values({
+        templateId: starts[1].templateId,
+        exerciseId: ids.exercise,
+        orderIndex: 0,
+        sets: 1,
+        mode: "Reps",
+        repsMin: 8,
+        repsMax: 10,
+      });
+      await db
+        .insert(workoutDevices)
+        .values({ userId: ids.user, deviceId: starts[1].deviceId });
+
+      // Hold both device rows until each start has passed its check for an
+      // Active workout and waits here. Without this, one start can finish first
+      // and the other then rightly replaces its workout.
+      const caller = sessionRouter.createCaller(
+        createTestContext({ db, userId: ids.user })
+      );
+      const gate = await pool.connect();
+      let results: PromiseSettledResult<unknown>[];
+      try {
+        await gate.query("begin");
+        await gate.query(
+          "select id from workout_devices where user_id = $1 for update",
+          [ids.user]
+        );
+        const { rows } = await gate.query("select pg_backend_pid() as pid");
+        const running = Promise.allSettled(
+          starts.map((start) => caller.start(start))
+        );
+        await expect
+          .poll(
+            async () => {
+              const waiting = await db.execute<{ count: number }>(
+                sql`select count(*)::int as count from pg_stat_activity
+                    where ${rows[0].pid} = any(pg_blocking_pids(pid))`
+              );
+              return waiting.rows[0].count;
+            },
+            { timeout: 10_000, interval: 20 }
+          )
+          .toBe(2);
+        await gate.query("rollback");
+        results = await running;
+      } finally {
+        // Closing the connection also ends the transaction after a failure.
+        gate.release(true);
+      }
+
+      expect(results.map((result) => result.status).sort()).toEqual([
+        "fulfilled",
+        "rejected",
+      ]);
+      const lost = results.find((result) => result.status === "rejected");
+      expect(lost?.reason).toMatchObject({
+        code: "CONFLICT",
+        message: "Another workout started first; try again",
+        cause: { code: "ACTIVE_WORKOUT_EXISTS" },
+      });
+    }, 20_000);
   }
 );
