@@ -99,7 +99,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       clients: [client],
       calls: harness.paths
         .filter((path) => isAsClient(path) && !harness.isMutation(path))
-        .map((path): Call => ({ path, caller: client, target: {} })),
+        .flatMap((path) =>
+          harness.targetsOf(path).map((target): Call => ({ path, caller: client, target }))
+        ),
     })),
     // Everyone's templates, so that a refusal depends on nothing hidden either.
     ...clients.map((client) => ({

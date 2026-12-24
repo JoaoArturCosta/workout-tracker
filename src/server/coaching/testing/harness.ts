@@ -4,6 +4,7 @@ import { is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 
 import type { Database } from "@/lib/db";
+import { addDays } from "@/lib/coaching/weeks";
 import * as schema from "@/lib/db/schema";
 import { appRouter, type AppRouter } from "@/server/api/root";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
@@ -60,12 +61,19 @@ export interface Ids extends AthleteIds {
   relationshipId: string;
   /** What the person who opens the link sees. */
   invite: { token: string; startDate: string; checkinWeekday: number };
-  /** The last date the coach may not read, then the first one they may. */
+  /**
+   * A date in the week before the start, the last one the coach may not read, then
+   * the first one they may.
+   */
   date: string;
   /** The first day of the current Coaching week of the client that is named. */
   weekStart: string;
   /** The version of the template that is named, so a change of it is not refused as old. */
   updatedAt: string;
+  /** The date now. Every caller can log it. */
+  today: string;
+  /** The first day of the caller's last whole Coaching week. */
+  lastWeek: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = {
@@ -198,7 +206,9 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
       : row?.client === caller && row.status === "Active";
     if (!mine) return "RELATIONSHIP_NOT_FOUND";
   }
-  if (path === "coaching.profile.updateIntake" && !activeOf(caller)) {
+  const needsCoach =
+    path.startsWith("checkin.") || path === "coaching.profile.updateIntake";
+  if (needsCoach && !activeOf(caller)) {
     return "RELATIONSHIP_NOT_FOUND";
   }
   if (path.startsWith("coach.programme.") && target.athlete) {
@@ -301,9 +311,15 @@ export const personalTables = () => {
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 const DATE = /\d{4}-\d{2}-\d{2}(?!\d|-)/g;
 const PROBE_DATE = "1999-12-31";
-const DAY_BEFORE_START = new Date(Date.parse(START_DATE) - 86_400_000)
-  .toISOString()
-  .slice(0, 10);
+const DATE_IDS = ["date", "weekStart", "today", "lastWeek"];
+// One value for the whole run, also if it passes midnight. Yesterday is still open.
+const TODAY = new Date().toISOString().slice(0, 10);
+/** The first date is in the week before the start, whatever the Check-in day. */
+const DATES = [addDays(START_DATE, -7), addDays(START_DATE, -1), START_DATE];
+const lastWeekOf = (caller: Caller) => {
+  const name = activeOf(caller);
+  return name ? addDays(currentWeek(name), -7) : START_DATE;
+};
 
 export interface StoredRow {
   table: string;
@@ -323,7 +339,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     startDate: START_DATE,
     checkinWeekday: invite && invite !== "unknown" ? checkinWeekday(invite) : 1,
   });
-  const idsFor = (target: Target): Ids => {
+  const idsFor = (target: Target, caller: Caller): Ids => {
     const { client, relationship: row, athlete, invite } = target;
     const names: Partial<Ids> =
       athlete && athlete !== "unknown" ? world.athleteIds[athlete] : {};
@@ -332,6 +348,8 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         if (key === "invite") return inviteFor(invite);
         if (key === "date") return target.date ?? START_DATE;
         if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
+        if (key === "today") return TODAY;
+        if (key === "lastWeek") return lastWeekOf(caller);
         if (key === "weekStart") {
           const name = activeOf(client);
           return name ? currentWeek(name) : START_DATE;
@@ -359,7 +377,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
           if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
-          return key === "date" || key === "weekStart" ? PROBE_DATE : unknown;
+          return DATE_IDS.includes(key) ? PROBE_DATE : unknown;
         },
       })
     );
@@ -368,12 +386,12 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
 
   /**
    * What a line of the matrix wrote itself where the harness must choose: any
-   * id, and any date of a query that names a client.
+   * id, and any date of a coaching query.
    */
   const hardCoded = (path: ProcedurePath) => {
-    const { used, input } = probe(path);
+    const { input } = probe(path);
     const found = (input.match(UUID) ?? []).filter((id) => id !== unknown);
-    if (used.has("clientId") && !isMutation(path)) {
+    if (isCoaching(path) && !isMutation(path)) {
       found.push(...(input.match(DATE) ?? []).filter((date) => date !== PROBE_DATE));
     }
     return found;
@@ -387,7 +405,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const vary = (more: Target[]) => {
       targets = targets.flatMap((target) => more.map((one) => ({ ...target, ...one })));
     };
-    used.delete("weekStart");
+    for (const key of ["weekStart", "today", "lastWeek"]) used.delete(key);
     if (used.delete("clientId")) vary(people.map((client) => ({ client })));
     if (used.delete("relationshipId")) {
       vary(
@@ -400,7 +418,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       const open = relationships.filter(([, { status }]) => status === "Invited");
       vary([...open.map(([name]) => name), "unknown" as const].map((invite) => ({ invite })));
     }
-    if (used.delete("date")) vary([DAY_BEFORE_START, START_DATE].map((date) => ({ date })));
+    if (used.delete("date")) vary(DATES.map((date) => ({ date })));
     if (used.has("templateId")) {
       vary((Object.keys(TEMPLATES) as TemplateKind[]).map((template) => ({ template })));
     }
@@ -409,7 +427,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   };
 
   const call = async ({ path, caller, target }: Call): Promise<Answer> => {
-    const input = JSON.stringify(matrix[path](idsFor(target)));
+    const input = JSON.stringify(matrix[path](idsFor(target, caller)));
     const url = `http://localhost/api/trpc/${path}`;
     const response = await fetchRequestHandler({
       endpoint: "/api/trpc",
@@ -471,8 +489,14 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const { caller, target } = one;
     if (caller === "signedOut") return false;
     if (one.path in WRITES || Object.values(WRITES).includes(table)) {
+      if (WRITES[one.path] !== table) return false;
+      // Only the day and the week that the matrix sends.
+      if (table === "daily_checkins") {
+        return row.user_id === person[caller] && row.local_date === TODAY;
+      }
+      if (table === "weekly_checkins" && row.week_start !== lastWeekOf(caller)) return false;
       const of = relationships.find(([name]) => relationship[name] === row.relationship_id);
-      return WRITES[one.path] === table && !!of && isBetween(of[0], one);
+      return !!of && isBetween(of[0], one);
     }
     const isConsent = table === "coaching_consents";
     // Accepting adds a consent and ending closes it. An invite changes none.
