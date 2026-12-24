@@ -53,6 +53,12 @@ Trace one rest ID through these delivery event types:
 4. `ShowResolved` or `ShowFailed`
 5. `Tap`, when the athlete opens the alert
 
+`WorkerReceived` and `ShowResolved` are sent separately, so either can arrive
+first or be missing; `workerReportedAt` in the event detail has the device's own
+time. The reason in `PushRejected` is the push service's, or says why there was
+no answer: `Timeout` after five seconds, or a network code such as
+`ECONNREFUSED`. QStash then tries again.
+
 `ShowResolved` means the browser accepted presentation. It does not prove the
 athlete saw the alert. The service target counts a presentation as on time only
 when its ACK arrives within ten seconds of the stored due time.
@@ -61,6 +67,12 @@ For stale or duplicate callbacks, check the workout is still `Active`, the rest
 is still `Scheduled`, the token and controller epoch match, the stored Current
 set is still Pending, and the controlling device has one active ready
 subscription.
+
+If the test alert fails on one device, run `Set up alerts` again there. Every
+run asks the browser for a new subscription.
+
+Replacing the alert worker file (see `worker/index.ts`) does not stop alerts,
+but each device must run Alert setup again once its `Rest alerts` are opened.
 
 ## Prune subscriptions
 

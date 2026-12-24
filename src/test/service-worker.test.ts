@@ -52,7 +52,7 @@ describe("generated service worker", () => {
     expect(fingerprint).toBe(
       createHash("sha256").update(worker).digest("hex").slice(0, 32)
     );
-    expect(fingerprint).toBe("70b8cfb03279a115361a1b294c244226");
+    expect(fingerprint).toBe("e6b3f9a82c69ef80c5bad85124579e3c");
   });
 
   it("stays out of API requests and API pages", () => {

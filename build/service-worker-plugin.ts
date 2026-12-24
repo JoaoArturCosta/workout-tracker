@@ -6,9 +6,10 @@ import { CACHE_PREFIX, SHELL_PATH } from "../src/lib/app-update.ts";
 /**
  * Handles push alerts. Its bytes are frozen: the server ties each device's
  * alert setup to their hash, and it must stay the only imported script (see
- * src/components/push/worker-fingerprint.ts). Built from worker/index.ts.
+ * src/components/push/worker-fingerprint.ts). worker/index.ts says how to
+ * replace it.
  */
-export const ALERT_WORKER = "worker-pC7ViPz8WK0wU0RnlfgGW.js";
+export const ALERT_WORKER = "worker-e6b3f9a82c69.js";
 
 export function serviceWorkerOptions(
   clientDir: string,

@@ -45,6 +45,12 @@ export interface PushProviderDetail {
   providerReason?: string;
 }
 
+/**
+ * Sending a rest alert locks its rest, and saving the next set waits for that
+ * lock. A push service normally answers well within a second.
+ */
+export const PUSH_LIMIT_MS = 5_000;
+
 interface RestDisplayInput {
   alertId: string;
   sessionId: string;
@@ -100,20 +106,24 @@ export function createWebPushSender(
       const payload = pushPayloadSchema.parse(unsafePayload);
 
       try {
-        const response = await transport.sendNotification(
-          {
-            endpoint: subscription.endpoint,
-            keys: {
-              p256dh: subscription.p256dh,
-              auth: subscription.auth,
+        const response = await withinLimit(
+          transport.sendNotification(
+            {
+              endpoint: subscription.endpoint,
+              keys: {
+                p256dh: subscription.p256dh,
+                auth: subscription.auth,
+              },
             },
-          },
-          JSON.stringify(payload),
-          {
-            TTL: 60,
-            urgency: "high",
-            vapidDetails: vapid,
-          }
+            JSON.stringify(payload),
+            {
+              TTL: 60,
+              urgency: "high",
+              vapidDetails: vapid,
+              // Closes a silent connection.
+              timeout: PUSH_LIMIT_MS,
+            }
+          )
         );
 
         return {
@@ -125,7 +135,7 @@ export function createWebPushSender(
         if (providerStatus === 404 || providerStatus === 410) {
           return { status: "expired", providerStatus };
         }
-        const providerReason = readProviderReason(error);
+        const providerReason = readProviderReason(error) ?? readErrorCode(error);
         return {
           status: "rejected",
           ...(providerStatus === undefined ? {} : { providerStatus }),
@@ -148,6 +158,36 @@ export function getPushProviderDetail(
       : {}),
   };
   return Object.keys(detail).length === 0 ? null : detail;
+}
+
+/**
+ * web-push's own timeout is not enough: it starts again with every byte, and a
+ * connection lost during the answer leaves its promise open.
+ */
+async function withinLimit<T>(sending: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(Object.assign(new Error("No answer"), { code: "Timeout" })),
+      PUSH_LIMIT_MS
+    );
+  });
+  try {
+    return await Promise.race([sending, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Why there was no answer, such as `ECONNREFUSED`. */
+function readErrorCode(error: unknown): string | undefined {
+  return typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^[A-Za-z][A-Za-z0-9_]{0,99}$/.test(error.code)
+    ? error.code
+    : undefined;
 }
 
 function readStatusCode(error: unknown): number | undefined {

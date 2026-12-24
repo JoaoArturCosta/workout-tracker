@@ -1,8 +1,12 @@
 /**
- * The source of the push alert worker, which is no longer built. Devices run
- * the frozen file named by ALERT_WORKER in build/service-worker-plugin.ts, so
- * a change here reaches nobody until that file is replaced, and replacing it
- * makes every device set up alerts again.
+ * The source of the push alert worker, which the app build does not include.
+ * Devices run the frozen file named by ALERT_WORKER in
+ * build/service-worker-plugin.ts, so a change here reaches nobody until that
+ * file is replaced. A replacement needs a new name, and makes every device set
+ * up alerts again the next time its Rest alerts are opened:
+ *
+ *   npx esbuild worker/index.ts --bundle --minify --target=es2020 \
+ *     --outfile=public/worker-<version>.js
  */
 type WorkerAckEvent =
   | "WorkerReceived"
@@ -72,16 +76,19 @@ export async function handlePushPayload(
   payload: WorkerPushPayload,
   runtime: WorkerRuntime
 ): Promise<void> {
-  await ignoreAckFailure(
-    runtime.postAck({
-      alertId: payload.alertId,
-      ...(payload.kind === "readiness-test"
-        ? { attemptNonce: payload.attemptNonce }
-        : {}),
-      event: "WorkerReceived",
-      occurredAt: new Date().toISOString(),
-    })
-  );
+  const report = (event: WorkerAckEvent) =>
+    ignoreAckFailure(
+      runtime.postAck({
+        alertId: payload.alertId,
+        ...(payload.kind === "readiness-test"
+          ? { attemptNonce: payload.attemptNonce }
+          : {}),
+        event,
+        occurredAt: new Date().toISOString(),
+      })
+    );
+  // Not awaited yet: a slow connection must not hold back the alert.
+  const received = report("WorkerReceived");
 
   const view =
     payload.kind === "readiness-test"
@@ -103,36 +110,19 @@ export async function handlePushPayload(
     deepLink: payload.deepLink,
   };
 
-  try {
-    await runtime.showNotification(view.title, {
+  const shown = await runtime
+    .showNotification(view.title, {
       body: view.body,
       tag: view.tag,
       icon: "/icons/icon-192x192.png",
       badge: "/icons/icon-96x96.png",
       data,
-    });
-    await ignoreAckFailure(
-      runtime.postAck({
-        alertId: payload.alertId,
-        ...(payload.kind === "readiness-test"
-          ? { attemptNonce: payload.attemptNonce }
-          : {}),
-        event: "ShowResolved",
-        occurredAt: new Date().toISOString(),
-      })
+    })
+    .then(
+      () => "ShowResolved" as const,
+      () => "ShowFailed" as const
     );
-  } catch {
-    await ignoreAckFailure(
-      runtime.postAck({
-        alertId: payload.alertId,
-        ...(payload.kind === "readiness-test"
-          ? { attemptNonce: payload.attemptNonce }
-          : {}),
-        event: "ShowFailed",
-        occurredAt: new Date().toISOString(),
-      })
-    );
-  }
+  await Promise.all([received, report(shown)]);
 }
 
 export async function handleNotificationClick(
@@ -170,7 +160,7 @@ async function ignoreAckFailure(ack: Promise<void>): Promise<void> {
   try {
     await ack;
   } catch {
-    // The notification has already reached its terminal display state.
+    // Reports are for diagnosis; the alert does not depend on them.
   }
 }
 
