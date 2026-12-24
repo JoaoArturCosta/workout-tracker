@@ -1,9 +1,12 @@
+import { inspect } from "node:util";
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { pushSubscriptions, users } from "@/lib/db/schema";
 import { acceptWorkerAck } from "@/server/alerts/ack-service";
+import { logServerError } from "@/server/api/log-error";
 import { createTestDatabase } from "@/test/db";
 import { createTestContext } from "@/test/server-context";
 import { deviceRouter } from "./device";
@@ -46,8 +49,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("alert setup", () => {
   });
 
   const device = () => deviceRouter.createCaller(createTestContext({ db, userId }));
-  const subscribeOnly = () =>
-    device().replacePushSubscription({
+  const subscribeOnly = (caller = device()) =>
+    caller.replacePushSubscription({
       deviceId,
       endpoint: "https://web.push.apple.com/alert-setup-test",
       p256dh: "p".repeat(32),
@@ -99,14 +102,61 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("alert setup", () => {
     });
   });
 
+  it("says so when the subscription is revoked while the test starts", async () => {
+    const { subscriptionId } = await subscribe();
+    // Hold the start between its first look at the subscription and its second.
+    const gate = await pool.connect();
+    try {
+      await gate.query("begin");
+      await gate.query("lock table readiness_attempts in access exclusive mode");
+      const { rows } = await gate.query("select pg_backend_pid() as pid");
+      const refused = expect(
+        device().startReadinessTest({ deviceId, subscriptionId })
+      ).rejects.toMatchObject({
+        code: "PRECONDITION_FAILED",
+        message: "Active push subscription not found",
+      });
+      await expect
+        .poll(
+          async () => {
+            // By its query: other test files may wait for the same table.
+            const waiting = await pool.query(
+              `select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))
+               and query like 'select count(*) from "readiness_attempts"%'`,
+              [rows[0].pid]
+            );
+            return waiting.rowCount;
+          },
+          { timeout: 5_000, interval: 20 }
+        )
+        .toBe(1);
+      await db
+        .update(pushSubscriptions)
+        .set({ revokedAt: new Date() })
+        .where(eq(pushSubscriptions.id, subscriptionId));
+      await gate.query("rollback");
+      await refused;
+      expect(sendNotification).not.toHaveBeenCalled();
+    } finally {
+      // Closing the connection also ends the transaction after a failure.
+      gate.release(true);
+    }
+  }, 10_000);
+
   it("keeps the reason of a failed setup for the log", async () => {
-    await device().register({ deviceId });
-    const broken = new Error("connection lost");
-    const transaction = vi.spyOn(db, "transaction").mockRejectedValueOnce(broken);
-    await expect(subscribeOnly()).rejects.toMatchObject({
-      code: "INTERNAL_SERVER_ERROR",
-      cause: broken,
-    });
-    transaction.mockRestore();
+    const closed = createTestDatabase();
+    await closed.pool.end();
+    const caller = deviceRouter.createCaller(createTestContext({ db: closed.db, userId }));
+    const error = await subscribeOnly(caller).then(
+      () => expect.fail("expected a failure"),
+      (reason) => reason
+    );
+    expect(error).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    logServerError({ path: "device.replacePushSubscription", error });
+    const logged = inspect(log.mock.calls, { depth: 10 });
+    log.mockRestore();
+    expect(logged).toContain("Cannot use a pool after calling end on the pool");
   });
 });

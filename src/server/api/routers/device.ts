@@ -369,6 +369,9 @@ function mapDeviceError(error: unknown): TRPCError {
   if (message === "Push endpoint belongs to another device") {
     return new TRPCError({ code: "CONFLICT", message });
   }
+  if (message === "Active push subscription not found") {
+    return new TRPCError({ code: "PRECONDITION_FAILED", message });
+  }
   if (message === "Too many readiness tests. Wait one minute.") {
     return new TRPCError({ code: "TOO_MANY_REQUESTS", message });
   }
