@@ -1,6 +1,7 @@
 import type { SessionWithExercises } from "@/lib/types";
 import type { WorkoutCommand } from "@/lib/workouts/contracts";
 import { transact, type OfflineTransaction } from "./db";
+import { LocalWorkoutError } from "./local-error";
 import type {
   Block,
   LocalWorkout,
@@ -28,11 +29,10 @@ const WORKOUT_STORES: Parameters<typeof transact>[0] = [
   "recovery",
 ];
 
-export class LocalWorkoutError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "LocalWorkoutError";
-  }
+export interface StoredWorkout {
+  sessionId: string;
+  /** Null in records that have none. */
+  name: string | null;
 }
 
 /** The server keeps failing on the first command without refusing it. */
@@ -149,12 +149,12 @@ const listQueued = () =>
 /** This account's workouts with commands the server has not acknowledged. */
 export async function listUnsyncedWorkouts(
   userId: string | null
-): Promise<Array<{ sessionId: string; name: string }>> {
+): Promise<StoredWorkout[]> {
   return (await listQueued())
     .filter(({ snapshot }) => !isForeign(snapshot, userId))
     .map(({ sessionId, snapshot }) => ({
       sessionId,
-      name: snapshot?.data?.templateName ?? "Workout",
+      name: snapshot?.data?.templateName ?? null,
     }));
 }
 
@@ -183,7 +183,7 @@ export async function listUnclaimedWorkouts(): Promise<string[]> {
 export async function findStoredActiveWorkout(
   userId: string | null,
   deviceId: string
-): Promise<{ sessionId: string; name: string } | null> {
+): Promise<StoredWorkout | null> {
   const snapshots = await transact(WORKOUT_STORES, (tx) =>
     tx.objectStore("snapshots").getAll()
   );
@@ -200,7 +200,7 @@ export async function findStoredActiveWorkout(
   if (!newest) return null;
   return {
     sessionId: newest.sessionId,
-    name: newest.data.templateName ?? "Workout",
+    name: newest.data.templateName ?? null,
   };
 }
 
@@ -247,12 +247,20 @@ export function enqueue(
 ): Promise<void> {
   return change(sessionId, async (tx) => {
     const { snapshot, queue, block } = await read(tx, sessionId);
-    if (!snapshot) throw new LocalWorkoutError("The workout has not loaded");
+    if (!snapshot) {
+      throw new LocalWorkoutError("NOT_LOADED", "The workout has not loaded");
+    }
     if (block) {
-      throw new LocalWorkoutError("This workout is read-only until sync resolves");
+      throw new LocalWorkoutError(
+        "BLOCKED",
+        "This workout is read-only until sync resolves"
+      );
     }
     if (snapshot.controllerDeviceId !== deviceId) {
-      throw new LocalWorkoutError("Another device controls this workout");
+      throw new LocalWorkoutError(
+        "NOT_CONTROLLING",
+        "Another device controls this workout"
+      );
     }
 
     const data = applyToWorkout(snapshot.data, command, now);

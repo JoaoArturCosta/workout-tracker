@@ -11,6 +11,7 @@ An athlete starts a workout from a template, records each set, rests between set
 - `log-skip` skips the Current set.
 - `log-finish` confirms on the last set and ends the workout.
 - `log-prior` prefills values from the last workout of the same template.
+- `log-open` opens a pending set on the first tick and completes it on the second.
 - `log-end` ends early as Partial.
 - `log-discard` discards the workout and hides it from history.
 - `log-home` starts a template from Home, and asks first when a workout is Active.
@@ -100,6 +101,19 @@ Preconditions:
   ab get value '[data-testid=set-inline-editor] input'
   ```
 
+- **Tick a closed set.** Type 9 reps on set 2, choose set 1, then tick set 2. The first tick only opens set 2, showing `62.5` and `9`, and stores nothing. The second stores what it shows.
+
+  ```bash
+  ab fill '[data-testid=set-row-2] [id$=-actual-value]' 9
+  ab click '[data-testid=set-row-1] [role=button]'; ab wait '[data-testid=set-row-1] [data-testid=set-inline-editor]'
+  ab find role checkbox click --name "Complete Bench Press set 2"; ab wait '[data-testid=set-row-2] [data-testid=set-inline-editor]'
+  ab get value '[data-testid=set-row-2] [id$=-external-load]' | grep -qx 62.5; ab get value '[data-testid=set-row-2] [id$=-actual-value]' | grep -qx 9
+  ab screenshot "$EVIDENCE/log-open.png"; ab wait 1000; ab wait --text "0/3 sets"
+  $V expect "select count(*) from session_sets s join session_exercises e on e.id = s.session_exercise_id join workout_sessions w on w.id = e.session_id where w.status = 'Active' and s.status = 'Completed'" 0
+  ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "62.5 kg · 9 reps"
+  $V expect "select s.external_load_kg::float || 'x' || s.actual_reps from session_sets s join session_exercises e on e.id = s.session_exercise_id join workout_sessions w on w.id = e.session_id where w.status = 'Active' and s.status = 'Completed'" 62.5x9 | tee "$EVIDENCE/log-open-db.txt"
+  ```
+
 - **End early.** Choose `Workout options`, then `Complete`, and confirm. The header reads `Partial`.
 
   ```bash
@@ -149,7 +163,7 @@ Preconditions:
   $V expect "select count(*) from workout_sessions" 5
   ```
 
-- **Rest without alert keys.** Needs its own launch, on the dev server (a production build refuses to start without the keys): `$V down`, `VERIFY_ALERTS=off $V up`, then `env` and `login` again. Run Start and Complete a set. The rest card stays after a reload, one row is `Scheduled`, and nothing is published.
+- **Rest without alert keys.** Needs its own launch, on the dev server (a production build refuses to start without the keys): `$V down`, `VERIFY_ALERTS=off $V up`, then `env` and `$V login "$AB_SESSION"` again. Run Start and Complete a set. The rest card stays after a reload, one row is `Scheduled`, and nothing is published.
 
   ```bash
   ab reload; ab wait '[data-testid=rest-timer]'; ab screenshot "$EVIDENCE/log-rest-local.png"

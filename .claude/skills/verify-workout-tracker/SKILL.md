@@ -23,7 +23,7 @@ Then, **in every new shell**:
 
 ```bash
 eval "$(.claude/skills/verify-workout-tracker/scripts/verify.sh env)"   # sets V, BASE, EVIDENCE, APP_LOG, QSTASH_LOG, ab() and answer()
-$V login                                                                # once: signs the browser session in, opens /sessions
+$V login "$AB_SESSION"                                                  # once: signs the browser session in, opens /sessions
 ```
 
 | Resource | Value | Isolation |
@@ -35,6 +35,8 @@ $V login                                                                # once: 
 `VERIFY_ALERTS=off $V up` launches without QStash and VAPID keys, like an ordinary dev setup. It refuses if a `.env` file sets them. It does not work with `VERIFY_APP=build`: production requires the keys.
 
 `VERIFY_APP=build $V up` builds the app and serves the production build, the only one with a service worker. Use it to prove offline opening, updates and response headers. `vite dev` registers no worker.
+
+`$V update` then builds the checkout again and serves it as a second version, with the same address and database.
 
 Use one checkout per instance: a build replaces `.output`, which another instance could be serving.
 

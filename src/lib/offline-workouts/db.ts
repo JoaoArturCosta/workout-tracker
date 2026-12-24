@@ -118,13 +118,18 @@ async function begin(
 
 /** Delete all local offline data. Call only from an explicit user action. */
 export async function deleteOfflineDb(): Promise<void> {
-  const open = connection;
-  connection = undefined;
-  if (open) (await open).close();
+  const close = async () => {
+    const open = connection;
+    connection = undefined;
+    if (open) (await open).close();
+  };
+  await close();
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.deleteDatabase(OFFLINE_DB_NAME);
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
+    // Late work opened a connection meanwhile. The deletion waits for it.
+    request.onblocked = () => void close();
   });
 }
 

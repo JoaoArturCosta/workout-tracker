@@ -196,8 +196,8 @@ describe("drainOutbox", () => {
 
   it("reports a storage failure as itself, not as a conflict", async () => {
     await change(1);
-    vi.spyOn(store, "acknowledge").mockRejectedValueOnce(new Error("Disk full"));
-    await expect(drainOutbox(SESSION_ID, vi.fn(accept), USER_A)).rejects.toThrow("Disk full");
+    vi.spyOn(store, "acknowledge").mockRejectedValueOnce(new Error("storage"));
+    await expect(drainOutbox(SESSION_ID, vi.fn(accept), USER_A)).rejects.toThrow("storage");
     expect((await read()).block).toBeNull();
 
     // The next drain sends it again; the server answers from its receipt.
@@ -254,7 +254,7 @@ describe("deriveSyncView", () => {
     expect(await view({ lastOutcome: "signed-out" })).toMatchObject({
       reason: "signed-out",
     });
-    expect(await view({ storageError: "Disk full" })).toMatchObject({
+    expect(await view({ storageError: "storage" })).toMatchObject({
       type: "storage-error",
     });
   });

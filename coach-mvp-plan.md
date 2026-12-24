@@ -206,7 +206,7 @@ Signing out already reloads the app, so no data of the account stays in memory. 
 - Work that must happen after commit is sequenced after `Db.transaction` returns, never inside it.
 - A transaction is uninterruptible once begun, and nesting one inside another is a defect. Drizzle 0.44 nests with savepoints, which would let a caught inner failure commit partial writes.
 - Domain modules are plain functions that return Effects. `Context.Service` and `Layer` (the v4 names) are for something with a second implementation or an outside resource: `Db`, `Tx`, and the alert senders in Phase E4. Tests swap one of those instead of passing fake stores.
-- A write requires `Tx`, and the outermost caller opens the transaction once. A check made before the transaction opens is only an early refusal. ADR 0011 has the rule and the lock order for Phase 2.
+- A write requires `Tx`, and the outermost caller opens the transaction once. A check made before the transaction opens is only an early refusal. ADR 0012 has the rule and the lock order for Phase 2.
 - Time comes from Effect's `Clock`, replacing the `now = new Date()` parameters.
 
 **Rules while both styles exist.**

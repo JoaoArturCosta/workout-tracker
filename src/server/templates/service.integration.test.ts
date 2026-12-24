@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Data, Effect } from "effect";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -84,6 +84,55 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
     expect(refusal).toMatchObject({ code: "TEMPLATE_NOT_FOUND", status: "NOT_FOUND" });
     expect(await getTemplate(db, push)).toEqual(before);
   });
+
+  // A save that deletes before it locks the template misses the rows of a save
+  // that has not committed yet, and both lists stay.
+  it("keeps only the last list when two saves overlap", async () => {
+    const item = { exerciseId, orderIndex: 0, sets: 3, restTimeSeconds: 60 };
+    const first = updateTemplate({
+      ...push,
+      data: { name: "First", exercises: [{ ...item, mode: "Reps", repsMin: 5, repsMax: 5 }] },
+    });
+    const second = updateTemplate({
+      ...push,
+      data: { name: "Second", exercises: [{ ...item, mode: "Duration", targetSeconds: 45 }] },
+    });
+    let secondSave: Promise<unknown> | undefined;
+    await runtime.runPromise(
+      Db.use((service) =>
+        service.transaction(
+          Effect.gen(function* () {
+            yield* first;
+            const tx = yield* Tx;
+            const { rows } = yield* tx.run((q) =>
+              q.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)
+            );
+            secondSave = runtime.runPromise(Db.use((other) => other.transaction(second)));
+            // Commit the first save only once the second waits for it.
+            yield* Effect.promise(() =>
+              expect
+                .poll(
+                  async () => {
+                    const waiting = await db.execute<{ count: number }>(
+                      sql`select count(*)::int as count from pg_stat_activity
+                          where ${rows[0].pid} = any(pg_blocking_pids(pid))`
+                    );
+                    return waiting.rows[0].count;
+                  },
+                  { timeout: 10_000, interval: 20 }
+                )
+                .toBe(1)
+            );
+          })
+        )
+      )
+    );
+    await secondSave;
+    expect(await getTemplate(db, push)).toMatchObject({
+      name: "Second",
+      template_exercises: [{ mode: "Duration", targetSeconds: 45 }],
+    });
+  }, 20_000);
 
   it("reads the same inside and outside a transaction", async () => {
     const list = (q: Parameters<typeof listTemplates>[0]) =>
