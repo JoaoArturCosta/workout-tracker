@@ -575,6 +575,41 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         ]).toEqual([1, 2, 1]);
       });
 
+      it.each([
+        ["Pacific/Kiritimati", 14],
+        ["Pacific/Pago_Pago", -11],
+      ])("that the training log lists for the same week in %s", async (timeZone, ahead) => {
+        // The start is a Thursday, and each week starts on a Monday.
+        await at("2026-08-12T12:00:00Z", { startDate: "2026-07-30", timeZone });
+        const midnight = (date: string, minutes = 0) =>
+          new Date(Date.parse(date) + (minutes - ahead * 60) * 60_000).toISOString();
+        await train([
+          [midnight("2026-07-30", -1), "Completed"],
+          [midnight("2026-07-30"), "Completed"],
+          [midnight("2026-08-03", -1), "Partial"],
+          [midnight("2026-08-03"), "Completed"],
+          [midnight("2026-08-05"), "Discarded"],
+          [midnight("2026-08-06"), "Active"],
+          [midnight("2026-08-08"), "Partial"],
+          [midnight("2026-08-10", -1), "Completed"],
+          [midnight("2026-08-10"), "Completed"],
+        ]);
+        const { coach } = as("coachActive");
+        const clientId = person.client;
+        const log = await coach.training.log({ clientId, until: null });
+        const weeks = ["2026-07-27", "2026-08-03", "2026-08-10"];
+        const listed = weeks.map(
+          (week) => log.workouts.filter(({ weekStart }) => weekStart === week).length
+        );
+        const counted: number[] = [];
+        for (const date of weeks) {
+          counted.push((await coach.checkins.week({ clientId, date })).summary.workouts);
+        }
+        expect(counted).toEqual([2, 3, 1]);
+        expect(listed).toEqual(counted);
+        expect(await Promise.all(weeks.map(count))).toEqual(counted);
+      });
+
       it("from the start on, which the client sees too", async () => {
         await at("2026-08-05T12:00:00Z", { startDate: "2026-07-30" });
         await train([
