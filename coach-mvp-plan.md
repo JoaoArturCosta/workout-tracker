@@ -94,22 +94,28 @@ This migration is not neutral for the deployed code: `exercise.delete` on an exe
 ### `client_profiles` (new, one per relationship)
 
 - `relationship_id uuid` PK, references `coaching_relationships(id)` on delete cascade
-- Written by the client (intake): `birth_year smallint`, `height_cm smallint`, `goal text`, `target_weight_kg numeric(5,2)`, `target_date date`, `activity_level text`, `allergies text`, `disliked_foods text`, `restrictions text`, `medication text`
-- Written by the coach (plan): `plan_label varchar(80)`, `next_payment_date date`
-- `coach_notes text`: written by the coach and never returned to the client. The consent text of Phase 1 says the same of the plan name and the payment date, so Phase 3 keeps `plan_label` and `next_payment_date` from the client too, or the text changes first.
+- Written by the client only: `birth_year smallint`, `height_cm numeric(4,1)`, `goal text`, `target_weight_kg numeric(5,2)`, `target_date date`, `activity_level text`, `allergies text`, `disliked_foods text`, `food_restrictions text`, `medication text`
 - `updated_at timestamp not null`
 
-Every column except the key is nullable.
+Every column except the key and `updated_at` is nullable.
+
+### `coach_notes` (new, one per relationship)
+
+- `relationship_id uuid` PK, references `coaching_relationships(id)` on delete cascade
+- Written by the coach, and never returned to the client, as the consent text says: `plan_label varchar(80)`, `next_payment_date date`, `notes text`, all nullable
+- `updated_at timestamp not null`
+
+A table of its own, so that a query for the client cannot return a coach's field by mistake (ADR 0014).
 
 ### `daily_targets` (new)
 
 - `id uuid` PK, `relationship_id uuid not null` references `coaching_relationships(id)` on delete cascade
 - `effective_from date not null`
 - `steps int`, `calories_kcal int`, `protein_g int`, `carbs_g int`, `fat_g int`, `sleep_hours numeric(3,1)`, `cardio_minutes_week int`, `workouts_week smallint`, `water_l numeric(3,1)`: all nullable
-- `created_at`
+- `updated_at timestamp not null`: saving the same week again replaces its row
 - Unique `(relationship_id, effective_from)`
 
-Targets are dated because the coach's weekly adjustment is usually a target change. A week is judged against the row in force on its first day, so lowering calories while reviewing last week does not rewrite last week's compliance. New targets default to taking effect on the first day of the current Coaching week. Water is shown to the client as a target and has no compliance, because no water intake is logged.
+Targets are dated because the coach's weekly adjustment is usually a target change. A week is judged against the row in force on its first day, so lowering calories while reviewing last week does not rewrite last week's compliance. New targets take effect on the first day of the current Coaching week or of the next, and no other day is accepted. Water is shown to the client as a target and has no compliance, because no water intake is logged.
 
 ### `daily_checkins` (new)
 
@@ -334,8 +340,9 @@ Acceptance:
 
 ### Phase 3: Client profile and Daily targets (M)
 
-- Migration: `client_profiles`, `daily_targets`.
-- `coaching.profile.get` and `updateIntake` for the client; `coach.clients.profile`, `updatePlan` and `setTargets` for the coach. Each mutation accepts only its own columns.
+- Migration: `client_profiles`, `coach_notes`, `daily_targets`.
+- `src/lib/coaching/weeks.ts`: pure functions with table tests. The tests include the reference sheet's dates (start Monday 27 July 2026, Check-in day Monday), and 00:30 Lisbon time on a Check-in day.
+- `coaching.profile.get` and `updateIntake` for the client; `coach.clients.profile`, `updateNotes` and `setTargets` for the coach. Each mutation accepts only its own columns.
 - Screens: an intake form after accepting an invite and at `/profile`; a Profile tab for the coach; next payment date in the coach's client list.
 
 Acceptance: the client fills the intake and the coach sees it; the coach sets targets and a next payment date and the client sees the targets; the client never receives `coach_notes`, `plan_label` or `next_payment_date`; neither side can write the other's fields through the API; new targets leave an earlier week's targets as they were.
@@ -343,7 +350,7 @@ Acceptance: the client fills the intake and the coach sees it; the coach sets ta
 ### Phase 4a: Daily and weekly check-in (L)
 
 - Migration: `daily_checkins`, `weekly_checkins`.
-- `src/lib/coaching/weeks.ts` and `src/lib/checkins/summary.ts`: pure functions with table tests. The tests include the reference sheet's dates (start Monday 27 July 2026, Check-in day Monday), the last day of a week and the Check-in day itself, and a workout started at 00:30 Lisbon time on a Check-in day.
+- `src/lib/checkins/summary.ts`: pure functions with table tests, on top of `src/lib/coaching/weeks.ts` from Phase 3. The tests include the reference sheet's dates (start Monday 27 July 2026, Check-in day Monday), the last day of a week and the Check-in day itself, and a workout started at 00:30 Lisbon time on a Check-in day.
 - `checkin` router: upsert a day, read a week, upsert the weekly check-in. `coach.checkins.week` and `range` for the coach.
 - Screen: `/check-in`, built for a phone, showing today, the other days of the current week, and each value against its target. A card on the home page shows whether today is logged.
 
