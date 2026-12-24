@@ -8,8 +8,8 @@ There is one runtime for the whole server, in `src/server/effect/runtime.ts`. It
 
 - A refusal is a `DomainError`: a tag, a `code`, a message for the user and an HTTP status that belongs to the code. The code reaches the browser as `domainErrorCode`. It cannot answer 401, which the offline queue reads as "signed out".
 - Everything else is unexpected and becomes a 500 with one generic sentence: a database error nobody handled, a bug, an interruption. The offline queue tries a 500 again and blocks for good on most 4xx answers.
-- `src/server/api/log-error.ts` logs a failed procedure as a new object with chosen fields. A database error's message, detail and parameters can hold the athlete's values and are left out. Drizzle's query text is logged, because it holds placeholders only. If Postgres gave no answer, the driver's own fixed sentences are logged too. An error with no failed query behind it is logged with name, code, message and stack, and so is every error it wraps, so never put an athlete's value in an error message.
-- This covers what a tRPC procedure throws. Auth.js still uses its own logger, which can print the values of a failed sign-in query. A lost database connection is logged with its code and message, which hold no values.
+- `src/server/api/log-error.ts` describes an error for the log as a new object with chosen fields. A database error's message, detail and parameters can hold the athlete's values and are left out. Drizzle's query text is logged, because it holds placeholders only. If Postgres gave no answer, the driver's own fixed sentences are logged too. An error with no failed query behind it is logged with name, code, message and stack, and so is every error it wraps, so never put an athlete's value in an error message.
+- This covers what a tRPC procedure throws and post-commit work that fails on a replay. It does not cover an error that escapes `/api/push/ack` or `/api/rest-alerts/dispatch`, or Auth.js, whose own logger can print the values of a failed sign-in query. A lost database connection is logged with its code and message, which hold no values.
 
 ## Transactions
 
@@ -20,4 +20,5 @@ There is one runtime for the whole server, in `src/server/effect/runtime.ts`. It
 - Inside a callback, await every promise and catch nothing. A promise nobody awaits can lose the statements it has not sent yet. An error the callback itself catches is noticed only if Postgres saw it, because Postgres then answers the commit with a rollback.
 - After its end a transaction refuses every statement, including those of a forgotten fiber or promise. They would otherwise commit by themselves, or join the transaction of the next request on that client.
 - Nesting is a bug and fails loudly. So does `Db.run` inside a transaction: it would take a second client, miss the rollback, and could wait forever for a row its own transaction locked. The one place that writes outside on purpose gets a named way to do so when the alert engine is converted.
+- A read that is used both inside and outside a transaction is a plain function over `Pick<Database, "select">`, called through `Db.run` or `Tx.run`. If it called `Db.run` itself, it would compile inside a transaction and die there.
 - Work that must follow the commit comes after `Db.transaction` returns.
