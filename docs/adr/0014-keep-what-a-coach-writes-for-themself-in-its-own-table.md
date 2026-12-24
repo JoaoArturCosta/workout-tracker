@@ -24,6 +24,7 @@ A coach's private notes, plan name and next payment date live in `coach_notes`. 
 ## What this does not catch
 
 - A failed check or `not null` still prints the row in the Postgres log. A mistake in the code or SQL typed by hand can cause one.
+- With statement logging on, a normal save can put the client's text in the Postgres log too. `log_statement`, `log_min_duration_statement` and `log_parameter_max_length` decide that, not this repository. Read them on the live database before a coaching migration.
 - `writeAsClient` does not hold back a first invite, because its row names no client until it is accepted. That is harmless for the intake, which needs an Active coach.
 - Changing hidden data proves the answers of queries, of `invite.read` and of a client's own saves. Mutations on these tables must answer `{ ok: true }`, and the harness lists them in `WRITES`. Every other coaching mutation is in `NOT_IN_WRITES` with a reason, and nobody looks in its answer for a value derived from hidden data.
 - The harness counts a new router as coaching. Adding it to `ATHLETE_ROUTERS` takes it out of the strict rules.
