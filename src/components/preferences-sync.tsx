@@ -11,11 +11,14 @@ export function PreferencesSync() {
   const { data } = api.preferences.get.useQuery(undefined, {
     enabled: signedIn,
   });
+  /** Null after a failure: the account may hold either zone, so send again. */
+  const sentTimeZone = useRef<string | null>(undefined);
   // Nobody asked for this, so a failure is not worth a message.
   const { mutate: sendTimeZone } = api.preferences.setTimeZone.useMutation({
-    onError: () => {},
+    onError: () => {
+      sentTimeZone.current = null;
+    },
   });
-  const sentTimeZone = useRef<string>(undefined);
 
   useEffect(() => {
     if (data) adopt(data.locale);
@@ -26,7 +29,9 @@ export function PreferencesSync() {
     const check = () => {
       if (document.visibilityState !== "visible") return;
       const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-      if (timeZone === (sentTimeZone.current ?? data.timeZone)) return;
+      const known =
+        sentTimeZone.current === undefined ? data.timeZone : sentTimeZone.current;
+      if (timeZone === known) return;
       sentTimeZone.current = timeZone;
       sendTimeZone({ timeZone });
     };

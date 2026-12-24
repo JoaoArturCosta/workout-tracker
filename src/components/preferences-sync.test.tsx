@@ -87,6 +87,18 @@ async function pick(name: string) {
   await user.click(await screen.findByRole("menuitemradio", { name }));
 }
 
+function pickInAnotherTab(locale: string) {
+  stored.set("locale", locale);
+  act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "locale" })));
+}
+
+/** The app returns to the front, and anything it sends is answered. */
+const comeBack = () =>
+  act(async () => {
+    fireEvent(document, new Event("visibilitychange"));
+    await new Promise((done) => setTimeout(done, 20));
+  });
+
 /** An answer to send by hand. Wait for the page to have taken it in. */
 function later<T>() {
   let resolve!: (value: T) => void;
@@ -204,8 +216,7 @@ it("can go back to the account's language after another tab changed it", async (
     "preferences.setLocale": () => account({ locale: "en" }),
   });
   await waitFor(() => expect(stored.get("locale")).toBe("en"));
-  stored.set("locale", "pt-PT");
-  act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "locale" })));
+  pickInAnotherTab("pt-PT");
   await heading("Treinos");
   await pick("English");
   expect(await heading("Sessions")).toBeVisible();
@@ -271,4 +282,47 @@ it("says nothing when the time zone could not be stored", async () => {
   await waitFor(() => expect(sent("preferences.setTimeZone")).toHaveLength(1));
   await act(async () => {});
   expect(screen.queryByText(/connection refused/)).toBeNull();
+});
+
+it("sends the time zone again on the next return when storing it failed", async () => {
+  let refuse = true;
+  const { sent } = open({
+    "preferences.get": () => account({ timeZone: null }),
+    "preferences.setTimeZone": () => {
+      if (refuse) throw new Error("connection refused");
+      return account();
+    },
+  });
+  await waitFor(() => expect(sent("preferences.setTimeZone")).toHaveLength(1));
+  await comeBack();
+  expect(sent("preferences.setTimeZone")).toHaveLength(2);
+  refuse = false;
+  await comeBack();
+  expect(sent("preferences.setTimeZone")).toHaveLength(3);
+  await comeBack();
+  expect(sent("preferences.setTimeZone")).toHaveLength(3);
+});
+
+it("sends the first time zone again when storing the way back to it failed", async () => {
+  let refuse = false;
+  const { sent } = open({
+    "preferences.get": () => account({ locale: "pt-PT" }),
+    "preferences.setTimeZone": () => {
+      if (refuse) throw new Error("connection refused");
+      return account();
+    },
+  });
+  await heading("Treinos");
+  deviceZone = "Atlantic/Madeira";
+  await comeBack();
+  refuse = true;
+  deviceZone = "Europe/Lisbon";
+  await comeBack();
+  refuse = false;
+  await comeBack();
+  expect(sent("preferences.setTimeZone")).toEqual([
+    { timeZone: "Atlantic/Madeira" },
+    { timeZone: "Europe/Lisbon" },
+    { timeZone: "Europe/Lisbon" },
+  ]);
 });
