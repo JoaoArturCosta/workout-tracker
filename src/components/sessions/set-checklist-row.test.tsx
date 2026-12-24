@@ -689,8 +689,11 @@ describe("SetChecklistRow", () => {
       [{}, "Weight", " ", LOAD],
       [{}, "Weight", "1000,5", LOAD],
       [{}, "Reps", "101", REPS],
+      [{}, "Reps", "0", REPS],
+      [{}, "Reps", "8.5", REPS],
       [{ mode: "Duration", actualSeconds: 30 }, "Seconds", "3601", SECONDS],
       [{}, "RPE", "11", RPE],
+      [{}, "RPE", "7.5", RPE],
     ])("%o says what %s needs, and only there", async (props, label, text, message) => {
       const user = userEvent.setup();
       const onComplete = vi.fn(async () => true);
