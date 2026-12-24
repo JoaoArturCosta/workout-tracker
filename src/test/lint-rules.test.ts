@@ -71,14 +71,23 @@ describe("the database client", () => {
 });
 
 describe("the coaching tables", () => {
+  const tables = [
+    "coachProfiles",
+    "coachingRelationships",
+    "coachingConsents",
+    "clientProfiles",
+    "coachNotes",
+    "dailyTargets",
+  ];
   const imports = [
-    'import { coachingRelationships } from "@/lib/db/schema";\nexport const a = coachingRelationships;',
+    ...tables.map(
+      (table) => `import { ${table} } from "@/lib/db/schema";\nexport const a = ${table};`
+    ),
     'import { coachProfiles as p } from "@/lib/db/schema";\nexport const a = p;',
-    'import { coachingConsents } from "@/lib/db/schema";\nexport const a = coachingConsents;',
     'import { coachProfiles } from "@/lib/db";\nexport const a = coachProfiles;',
     'import * as schema from "@/lib/db/schema";\nexport const a = schema.users;',
   ];
-  const members = ["coachProfiles", "coachingRelationships", "coachingConsents"].map(
+  const members = tables.map(
     (table) =>
       `import type { Database } from "@/lib/db";\nexport const a = (db: Database) => db.query.${table}.findMany();`
   );

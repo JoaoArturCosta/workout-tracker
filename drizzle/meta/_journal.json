@@ -57,6 +57,13 @@
       "when": 1798127482740,
       "tag": "0007_coaching",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798131720217,
+      "tag": "0008_client_profiles",
+      "breakpoints": true
     }
   ]
 }
