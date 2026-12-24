@@ -488,6 +488,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       message: "Number must be less than or equal to 7",
       path: [field],
     });
+    const dayNotWhole = (path: string[]) => ({
+      code: "invalid_type",
+      expected: "integer",
+      received: "float",
+      message: "Expected integer, received float",
+      path,
+    });
     const noName = (path: string[]) => ({
       code: "too_small",
       minimum: 1,
@@ -510,6 +517,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       ["getByDay", { dayNumber: 8 }, [dayTooHigh("dayNumber")]],
       ["getById", { id: "x" }, [uuid]],
       ["create", { name: " ", dayNumber: 8 }, [noName(["name"]), dayTooHigh("dayNumber")]],
+      ["create", { name: "Legs", dayNumber: 1.5 }, [dayNotWhole(["dayNumber"])]],
+      ["update", { id: push, data: { dayNumber: 1.5 } }, [dayNotWhole(["data", "dayNumber"])]],
       [
         "create",
         { name: "Legs", dayNumber: 1, exercises: [{ ...benchInput, repsMin: 12 }] },

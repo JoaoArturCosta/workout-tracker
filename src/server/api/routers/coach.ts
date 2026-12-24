@@ -148,9 +148,7 @@ const clientsRouter = createTRPCRouter({
     ),
 });
 
-const TemplateDataSchema = CreateWorkoutTemplateSchema.omit({ userId: true })
-  .extend({ dayNumber: z.number().int().min(1).max(7) })
-  .strict();
+const TemplateDataSchema = CreateWorkoutTemplateSchema.omit({ userId: true }).strict();
 const OneClientSchema = z.object({ clientId: clientIdInput }).strict();
 const OneTemplateSchema = OneClientSchema.extend({ templateId: z.string().uuid() });
 

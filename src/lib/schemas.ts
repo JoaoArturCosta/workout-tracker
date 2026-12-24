@@ -170,7 +170,7 @@ export const WorkoutTemplateSchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),
   name: z.string().trim().min(1, "Enter a name").max(TEMPLATE_NAME_MAX),
-  dayNumber: z.number().min(1).max(7),
+  dayNumber: z.number().int().min(1).max(7),
   createdAt: z.string().datetime().or(z.date()),
   updatedAt: z.string().datetime().or(z.date()),
   exercises: z.array(TemplateExerciseSchema).optional(),
