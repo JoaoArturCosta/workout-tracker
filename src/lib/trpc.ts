@@ -3,6 +3,7 @@ import { httpBatchLink, httpLink, loggerLink, splitLink } from "@trpc/client";
 import { type inferRouterInputs, type inferRouterOutputs } from "@trpc/server";
 
 import { ACCOUNT_HEADER } from "@/lib/account-header";
+import { fetchAnswer } from "@/lib/no-answer";
 import { type AppRouter } from "@/server/api/root";
 
 let account: string | null = null;
@@ -14,6 +15,7 @@ export function setRequestAccount(userId: string | null) {
 
 const linkOptions = {
   url: "/api/trpc",
+  fetch: fetchAnswer,
   headers: () => (account ? { [ACCOUNT_HEADER]: account } : {}),
 };
 
