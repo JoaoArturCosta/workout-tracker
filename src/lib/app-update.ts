@@ -11,6 +11,38 @@ export const markAppReplaced = () => {
   replaced = true;
 };
 
+/**
+ * Reload as soon as a newer version of the app takes over, for an address that
+ * this version does not know. Once in a tab for each version, so an address
+ * that no version knows cannot reload forever. Returns how to stop waiting.
+ */
+export function reloadIntoNewVersion(): () => void {
+  const worker = navigator.serviceWorker;
+  // Without a worker in charge, the page came from the server just now.
+  if (!worker?.controller) return () => undefined;
+  const reload = () => {
+    const key = `reloaded-from-${__BUILD_ID__}`;
+    try {
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, "yes");
+    } catch {
+      return; // Nothing would stop the next reload.
+    }
+    window.location.reload();
+  };
+  if (appWasReplaced()) {
+    reload();
+    return () => undefined;
+  }
+  // Not sooner: until it takes over, a reload shows the old version again.
+  worker.addEventListener("controllerchange", reload);
+  worker
+    .getRegistration()
+    .then((registration) => registration?.update())
+    .catch(() => undefined);
+  return () => worker.removeEventListener("controllerchange", reload);
+}
+
 const LEGACY_SEEN_KEY = "legacy-caches-seen";
 const LEGACY_GRACE_MS = 24 * 60 * 60 * 1000;
 

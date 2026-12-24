@@ -36,6 +36,8 @@ $V login                                                                # once: 
 
 `VERIFY_APP=build $V up` builds the app and serves the production build, the only one with a service worker. Use it to prove offline opening, updates and response headers. `vite dev` registers no worker.
 
+`$V update` then builds the checkout again and serves it as a second version, with the same address and database.
+
 Use one checkout per instance: a build replaces `.output`, which another instance could be serving.
 
 **What is stood in for.** Google sign-in: `login` sets a session cookie signed with the run's own secret. QStash: publishes go to `scripts/qstash-stub.mjs`, which records them and never calls back. Everything else is the real app.
