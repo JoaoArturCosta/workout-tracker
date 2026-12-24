@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
-import type { CoachNotes, IntakeChanges, TargetValues } from "@/lib/coaching/profile";
+import type { CoachNotesChanges, IntakeChanges, TargetValues } from "@/lib/coaching/profile";
 import { nextTargets, targetsInForce } from "@/lib/coaching/targets";
 import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
@@ -97,14 +97,14 @@ export const saveIntake = ({ membership }: LockedAthlete, intake: IntakeChanges)
     return ok;
   });
 
+/** Changes only the fields that were sent. */
 export const saveCoachNotes = (
   { actor: { relationshipId } }: LockedSubject,
-  { planLabel, nextPaymentDate, notes }: CoachNotes
+  notes: CoachNotesChanges
 ) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
-    const updatedAt = yield* DateTime.nowAsDate;
-    const changes = { planLabel, nextPaymentDate, notes, updatedAt };
+    const changes = { ...notes, updatedAt: yield* DateTime.nowAsDate };
     yield* tx.run((q) =>
       q
         .insert(coachNotes)

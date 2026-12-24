@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -200,7 +200,7 @@ describe("the Daily targets", () => {
 });
 
 describe("the coach's notes", () => {
-  it("are saved whole, with only the typed field changed", async () => {
+  it("are sent without the fields that were not typed, which can be newer elsewhere", async () => {
     const view = open(() => profile, { "coach.clients.updateNotes": () => ({ ok: true }) });
     const own = await card(NOTES);
     expect(own.getByText("Only you see this. Your client does not.")).toBeVisible();
@@ -210,7 +210,29 @@ describe("the coach's notes", () => {
     await userEvent.click(own.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved")).toBeVisible();
     expect(sent(view, "coach.clients.updateNotes")).toEqual([
-      { clientId: "c-ines", ...notes, notes: "Prefere manhãs. Dorme pouco" },
+      { clientId: "c-ines", notes: "Prefere manhãs. Dorme pouco" },
+    ]);
+  });
+
+  it("keep a newer note when a page that is out of date changes the payment date", async () => {
+    let stored = notes;
+    const view = open(() => ({ ...profile, notes: stored }), {
+      "coach.clients.updateNotes": ({ nextPaymentDate }: typeof notes) => {
+        stored = { ...stored, nextPaymentDate };
+        return { ok: true };
+      },
+    });
+    const own = await card(NOTES);
+    // Written on another device after this page was read.
+    stored = { ...stored, notes: "Lesionou o joelho" };
+    fireEvent.change(own.getByLabelText("Next payment date"), { target: { value: "2027-04-01" } });
+    await userEvent.click(own.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(own.getByLabelText("Private notes")).toHaveValue("Lesionou o joelho")
+    );
+    expect(stored).toEqual({ ...notes, notes: "Lesionou o joelho", nextPaymentDate: "2027-04-01" });
+    expect(sent(view, "coach.clients.updateNotes")).toEqual([
+      { clientId: "c-ines", nextPaymentDate: "2027-04-01" },
     ]);
   });
 

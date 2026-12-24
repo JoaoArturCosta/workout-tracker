@@ -13,7 +13,7 @@ A coach's private notes, plan name and next payment date live in `coach_notes`. 
 - A row holds all targets from the first day of one Coaching week, until a later row. A week is judged by the row in force on its first day, so a change today does not rewrite an earlier week.
 - Only this week and the next can be set. The server works out both days from the relationship's time zone and Check-in day, and refuses any other with `TARGETS_WEEK_PASSED`. The browser does no week arithmetic.
 - **So the Check-in day cannot change after the first acceptance.** With another day, the stored rows would no longer start where a week starts. A feature that changes it must move `daily_targets` in the same transaction.
-- The last save wins, for targets, notes and intake.
+- The last save wins. The notes and the intake are saved field by field: the page sends only what was typed, so one left open on another device does not undo a newer text. Targets are saved whole, because a row is all that holds for its week.
 
 ## Health data stays out of the logs and off the device
 

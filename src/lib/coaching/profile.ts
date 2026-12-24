@@ -60,15 +60,16 @@ export const IntakeSchema = z
   .strict();
 export type IntakeChanges = z.infer<typeof IntakeSchema>;
 
-/** Saved whole, so every field is needed. */
+/** As for the intake: null clears a field, and one that is absent keeps its value. */
 export const CoachNotesSchema = z
   .object({
     planLabel: text(NOTES_LIMITS.planLabel),
     nextPaymentDate: date(NOTES_LIMITS.nextPaymentDate).nullable(),
     notes: text(NOTES_LIMITS.notes),
   })
+  .partial()
   .strict();
-export type CoachNotes = z.infer<typeof CoachNotesSchema>;
+export type CoachNotesChanges = z.infer<typeof CoachNotesSchema>;
 
 /** The first day of a Coaching week. */
 export const EffectiveFromSchema = date(EFFECTIVE_FROM_LIMIT);

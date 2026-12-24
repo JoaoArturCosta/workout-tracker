@@ -3,7 +3,6 @@ import { useTranslations } from "use-intl";
 
 import { DraftFields } from "@/components/coaching/draft-fields";
 import { lostAccess } from "@/components/coaching/lost-access";
-import type { FieldName, FieldValue } from "@/components/coaching/profile-fields";
 import { useDraftForm, type Typed } from "@/components/coaching/use-draft-form";
 import { ValueList } from "@/components/coaching/value-list";
 import { useLocaleChoice } from "@/components/locale-provider";
@@ -17,7 +16,7 @@ import { INTAKE_LIMITS, NOTES_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limit
 import {
   CoachNotesSchema,
   TargetValuesSchema,
-  type CoachNotes,
+  type CoachNotesChanges,
   type TargetValues,
 } from "@/lib/coaching/profile";
 import { failureKey } from "@/lib/i18n/failure-key";
@@ -27,17 +26,14 @@ import { api, type RouterOutputs } from "@/lib/trpc";
 type Profile = RouterOutputs["coach"]["clients"]["profile"];
 type TargetDraft = Typed<keyof TargetValues>;
 
-const NOTES_NAMES = Object.keys(NOTES_LIMITS) as (keyof CoachNotes)[];
+const NOTES_NAMES = Object.keys(NOTES_LIMITS) as (keyof CoachNotesChanges)[];
 const TARGET_NAMES = Object.keys(TARGET_LIMITS) as (keyof TargetValues)[];
 
-/** Every field, also before the first save: the server takes only whole sets. */
-const whole = <Name extends FieldName, Values extends { [name in Name]: FieldValue }>(
-  names: readonly Name[],
-  saved: Values | null
-) =>
-  Object.fromEntries(names.map((name) => [name, saved?.[name] ?? null])) as {
-    [name in Name]: Values[name];
-  };
+/** Every target, also before the first save: a row is all that holds for its week. */
+const wholeTargets = (saved: TargetValues | null) =>
+  Object.fromEntries(
+    TARGET_NAMES.map((name) => [name, saved?.[name] ?? null])
+  ) as TargetValues;
 
 /** What the client wrote, what the coach asks of them, and the coach's own notes. */
 export function ProfileTab({ clientId }: { clientId: string }) {
@@ -79,8 +75,8 @@ export function ProfileTab({ clientId }: { clientId: string }) {
       />
       <Notes
         notes={notes}
-        save={async (values) => {
-          await updateNotes.mutateAsync({ clientId, ...values });
+        save={async (changes) => {
+          await updateNotes.mutateAsync({ clientId, ...changes });
           // The list shows the payment date.
           void coach.clients.list.invalidate();
           return readAgain();
@@ -200,7 +196,7 @@ function TargetsForm({
     saved,
     typed,
     setTyped,
-    save: (changes) => save({ ...whole(TARGET_NAMES, saved), ...changes }),
+    save: (changes) => save({ ...wholeTargets(saved), ...changes }),
   });
   return <DraftFields form={form} names={TARGET_NAMES} disabled={disabled} />;
 }
@@ -208,16 +204,16 @@ function TargetsForm({
 function Notes({
   notes,
   save,
-}: Pick<Profile, "notes"> & { save: (notes: CoachNotes) => Promise<boolean> }) {
+}: Pick<Profile, "notes"> & { save: (changes: CoachNotesChanges) => Promise<boolean> }) {
   const t = useTranslations("clientProfile");
-  const [typed, setTyped] = useState<Typed<keyof CoachNotes>>({});
-  const form = useDraftForm<CoachNotes>({
+  const [typed, setTyped] = useState<Typed<keyof CoachNotesChanges>>({});
+  const form = useDraftForm<Required<CoachNotesChanges>>({
     limits: NOTES_LIMITS,
     schema: CoachNotesSchema,
     saved: notes,
     typed,
     setTyped,
-    save: (changes) => save({ ...whole(NOTES_NAMES, notes), ...changes }),
+    save,
   });
   return (
     <Section title={t("notesTitle")} help={t("notesHelp")}>

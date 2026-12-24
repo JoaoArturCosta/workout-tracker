@@ -69,8 +69,17 @@ const clientsRouter = createTRPCRouter({
     )
   ),
 
+  /** Send only the fields that changed. */
   updateNotes: coachProcedure
-    .input(CoachNotesSchema.extend({ clientId: clientIdInput }))
+    .input(
+      CoachNotesSchema.extend({ clientId: clientIdInput }).refine(
+        (input) =>
+          Object.entries(input).some(
+            ([name, value]) => name !== "clientId" && value !== undefined
+          ),
+        "Send at least one field"
+      )
+    )
     .output(OkOutput)
     .mutation(({ ctx, input: { clientId, ...notes } }) =>
       runProcedure(

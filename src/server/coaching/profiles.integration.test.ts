@@ -282,7 +282,46 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("client profiles", { timeout: 60
   });
 
   describe("the coach's notes", () => {
-    it("are saved whole, and put the payment date in the list", async () => {
+    // A tab that was left open sends only what was typed in it.
+    it("keep a field that was not sent, so a stale page cannot undo a newer note", async () => {
+      await clients.updateNotes({ clientId, ...NOTES });
+      await clients.updateNotes({ clientId, notes: "Newer note" });
+      expect(await clients.updateNotes({ clientId, nextPaymentDate: "2027-03-01" })).toEqual({
+        ok: true,
+      });
+      expect((await clients.profile({ clientId })).notes).toEqual({
+        ...NOTES,
+        notes: "Newer note",
+        nextPaymentDate: "2027-03-01",
+      });
+      await clients.updateNotes({ clientId, notes: null });
+      expect((await clients.profile({ clientId })).notes).toMatchObject({
+        planLabel: NOTES.planLabel,
+        notes: null,
+      });
+    });
+
+    it("start with only the fields that were sent", async () => {
+      await db.delete(coachNotes).where(eq(coachNotes.relationshipId, relationship.active));
+      await Promise.all([
+        clients.updateNotes({ clientId, planLabel: "Changed" }),
+        clients.updateNotes({ clientId, notes: "Changed" }),
+      ]);
+      expect((await clients.profile({ clientId })).notes).toEqual({
+        planLabel: "Changed",
+        nextPaymentDate: null,
+        notes: "Changed",
+      });
+    });
+
+    it("are not touched by a request without a field", async () => {
+      const before = await stored();
+      const { status } = await post("coachActive", "coach.clients.updateNotes", { clientId });
+      expect(status).toBe(400);
+      expect(await stored()).toEqual(before);
+    });
+
+    it("put the payment date in the list", async () => {
       expect(await clients.updateNotes({ clientId, ...NOTES })).toEqual({ ok: true });
       expect((await clients.profile({ clientId })).notes).toEqual(NOTES);
       const dates = async () =>

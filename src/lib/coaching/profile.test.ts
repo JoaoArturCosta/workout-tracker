@@ -73,9 +73,11 @@ describe("what the coach saves", () => {
     expect(accepts(TargetValuesSchema, { ...values, [field]: null })).toBe(true);
     expect(accepts(TargetValuesSchema, { ...values, [field]: undefined })).toBe(false);
   });
-  it.each(Object.keys(notes))("needs %s, which may be null", (field) => {
-    expect(accepts(CoachNotesSchema, { ...notes, [field]: null })).toBe(true);
-    expect(accepts(CoachNotesSchema, { ...notes, [field]: undefined })).toBe(false);
+  it("holds only the notes that were sent", () => {
+    expect(CoachNotesSchema.parse({ planLabel: " ", notes: null })).toEqual({
+      planLabel: null,
+      notes: null,
+    });
   });
 
   it("refuses a field that nobody listed", () => {
