@@ -69,7 +69,7 @@ export function ControllerControls({ deviceId, devices, devicesError, controller
       </DialogTrigger>}
       <DialogContent data-testid="controller-controls">
         <DialogHeader>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pr-6">
             <DialogTitle>{t("title")}</DialogTitle>
             <Badge variant={controlling ? "default" : "secondary"}>{t(controlling ? "controlling" : "readOnly")}</Badge>
           </div>
@@ -78,10 +78,10 @@ export function ControllerControls({ deviceId, devices, devicesError, controller
           </DialogDescription>
         </DialogHeader>
         {controlling ? (
-          <div className="grid gap-3">
+          <div className="grid min-w-0 gap-3">
             {!others && <p className="text-sm text-muted-foreground" role={devicesError ? "alert" : "status"}>{devicesError ? t(`unavailable.${devicesError}`) : t("looking")}</p>}
-            {others && others.length > 0 && <ul className="grid gap-2" aria-label={t("devices")}>
-              {others.map((device) => <li key={device.deviceId} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+            {others && others.length > 0 && <ul className="grid min-w-0 gap-2" aria-label={t("devices")}>
+              {others.map((device) => <li key={device.deviceId} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border p-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{nameOf(device)}</p>
                   <p className="text-xs text-muted-foreground">{lastSeen(device.lastSeenAt)}</p>
