@@ -118,7 +118,9 @@
     "Active": "Active",
     "Completed": "Completed",
     "Partial": "Partial",
-    "Discarded": "Discarded"
+    "Discarded": "Discarded",
+    "Sync-conflicted": "Sync-conflicted",
+    "Sync-pending": "Sync-pending"
   },
   "storedWorkouts": {
     "activeWorkout": "Active workout",
@@ -171,7 +173,21 @@
     "loadRefused": "Enter a weight from 0 to 1000 kg, with up to two decimals.",
     "repsRefused": "Enter a whole number from 1 to 100.",
     "secondsRefused": "Enter a whole number from 1 to 3600.",
-    "rpeRefused": "Enter a whole number from 6 to 10, or leave it empty."
+    "rpeRefused": "Enter a whole number from 6 to 10, or leave it empty.",
+    "title": "Set {number}",
+    "options": "{exercise} set {number} options",
+    "skip": "Skip set",
+    "repsTarget": "Target {min}-{max}",
+    "durationTarget": "Target {seconds}s",
+    "skipped": "Skipped",
+    "current": "Current",
+    "waiting": "Waiting",
+    "complete": "Complete {exercise} set {number}",
+    "load": "Weight",
+    "reps": "Reps",
+    "seconds": "Seconds",
+    "rpe": "RPE",
+    "optional": "Optional"
   },
   "failure": {
     "unexpected": "Something went wrong. Please try again.",
@@ -227,6 +243,48 @@
     "minutes": "{minutes} min"
   },
   "workout": {
-    "unnamed": "Workout"
+    "unnamed": "Workout",
+    "setsDone": "{done}/{total} sets",
+    "noSets": "No sets in this workout.",
+    "exercises": "Exercises",
+    "exerciseSkipped": "{name} (skipped)",
+    "exerciseComplete": "{name} (complete)",
+    "skipped": "Skipped",
+    "complete": "Complete",
+    "allSetsSkipped": "All sets skipped",
+    "setsComplete": "{done} of {total} sets complete",
+    "setPosition": "Set {number} of {total}",
+    "repsResult": "{load} kg · {value} reps{rpe, select, none {} other { · RPE {rpe}}}",
+    "durationResult": "{load} kg · {value} sec{rpe, select, none {} other { · RPE {rpe}}}"
+  },
+  "workoutMode": {
+    "Reps": "Reps",
+    "Duration": "Duration"
+  },
+  "priorSets": {
+    "title": "Prior set values",
+    "none": "No prior completed set matches.",
+    "set": "Set {number}",
+    "mostRecent": "Most recent"
+  },
+  "restTimer": {
+    "title": "Rest period",
+    "remaining": "{time} remaining",
+    "finished": "Rest finished",
+    "started": "Started {time}",
+    "skip": "Skip rest"
+  },
+  "workoutActions": {
+    "restoreSet": "Restore set",
+    "undo": "Undo last completion",
+    "skipRest": "Skip rest",
+    "options": "Workout options",
+    "deviceControl": "Device control",
+    "complete": "Complete",
+    "completeTitle": "Complete this workout now?",
+    "completeBody": "Unfinished sets will be skipped.",
+    "discard": "Discard",
+    "discardTitle": "Discard this workout?",
+    "discardBody": "Its results will not count."
   }
 }

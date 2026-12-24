@@ -69,7 +69,13 @@ const READ_ALOUD = ["aria-label", "alt", "placeholder", "title"];
 export function untranslatedText(allowed: string[] = []): string[] {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const texts: string[] = [];
-  while (walker.nextNode()) texts.push(walker.currentNode.textContent ?? "");
+  while (walker.nextNode()) {
+    const { parentElement, textContent } = walker.currentNode;
+    // Reads out what the page also shows, and can still hold the words of an
+    // earlier test.
+    if (parentElement?.closest("[data-ui-sdk-announcer]")) continue;
+    texts.push(textContent ?? "");
+  }
   for (const element of document.body.querySelectorAll("*")) {
     for (const name of READ_ALOUD) texts.push(element.getAttribute(name) ?? "");
   }

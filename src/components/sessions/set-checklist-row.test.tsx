@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LocaleScope } from "@/components/locale-provider";
 import type { Locale } from "@/lib/i18n/locale";
-import { Portuguese, render } from "@/test/locale";
+import { Marked, Portuguese, render, untranslatedText } from "@/test/locale";
 
 import { SetChecklistRow, type SetChecklistResult } from "./set-checklist-row";
 
@@ -536,29 +536,29 @@ describe("SetChecklistRow", () => {
     });
 
     it.each([
-      ["78,5", "English", render],
-      ["78,5", "Portuguese", inPortuguese],
-      ["78.5", "Portuguese", inPortuguese],
-    ])("typed as %s in %s is 78.5", async (text, _language, show) => {
+      ["78,5", "English", render, "Weight", "Complete Squat set 1"],
+      ["78,5", "Portuguese", inPortuguese, "Peso", "Concluir a série 1 de Squat"],
+      ["78.5", "Portuguese", inPortuguese, "Peso", "Concluir a série 1 de Squat"],
+    ])("typed as %s in %s is 78.5", async (text, _language, show, label, name) => {
       const user = userEvent.setup();
       const onComplete = vi.fn(async () => true);
       show(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
 
-      await user.click(screen.getByLabelText("Weight"));
+      await user.click(screen.getByLabelText(label));
       await user.keyboard(text);
-      expect(screen.getByLabelText("Weight")).toHaveValue(text);
-      await user.click(checkbox());
+      expect(screen.getByLabelText(label)).toHaveValue(text);
+      await user.click(screen.getByRole("checkbox", { name }));
 
       expect(onComplete).toHaveBeenCalledWith({ externalLoadKg: 78.5, actualReps: 8, rpe: null });
     });
 
     it.each([
-      ["English", render, "78.5"],
-      ["Portuguese", inPortuguese, "78,5"],
-    ])("is written the way %s writes it", (_language, show, text) => {
+      ["English", render, "Weight", "78.5"],
+      ["Portuguese", inPortuguese, "Peso", "78,5"],
+    ])("is written the way %s writes it", (_language, show, label, text) => {
       show(<SetChecklistRow {...completed} externalLoadKg={78.5} onSave={vi.fn()} />);
 
-      expect(screen.getByLabelText("Weight")).toHaveValue(text);
+      expect(screen.getByLabelText(label)).toHaveValue(text);
       expect(screen.getByText(`${text} kg · 8 reps`)).toBeInTheDocument();
     });
 
@@ -567,10 +567,10 @@ describe("SetChecklistRow", () => {
       const onSave = vi.fn(async () => true);
       inPortuguese(<SetChecklistRow {...completed} externalLoadKg={61.235} onSave={onSave} />);
 
-      expect(screen.getByLabelText("Weight")).toHaveValue("61,235");
-      await user.click(screen.getByLabelText("Weight"));
-      await user.clear(screen.getByLabelText("Reps"));
-      await user.type(screen.getByLabelText("Reps"), "9");
+      expect(screen.getByLabelText("Peso")).toHaveValue("61,235");
+      await user.click(screen.getByLabelText("Peso"));
+      await user.clear(screen.getByLabelText("Repetições"));
+      await user.type(screen.getByLabelText("Repetições"), "9");
       await user.tab();
 
       expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 61.235, actualReps: 9, rpe: null });
@@ -611,9 +611,9 @@ describe("SetChecklistRow", () => {
       const { rerender } = render(inLocale("en"));
       expect(screen.getByLabelText("Weight")).toHaveValue("60.5");
       rerender(inLocale("pt-PT"));
-      expect(screen.getByLabelText("Weight")).toHaveValue("60,5");
+      expect(screen.getByLabelText("Peso")).toHaveValue("60,5");
 
-      await user.click(screen.getByLabelText("Weight"));
+      await user.click(screen.getByLabelText("Peso"));
       await user.keyboard("78,5");
       rerender(inLocale("en"));
       expect(screen.getByLabelText("Weight")).toHaveValue("78,5");
@@ -712,10 +712,10 @@ describe("SetChecklistRow", () => {
       const user = userEvent.setup();
       inPortuguese(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={vi.fn()} />);
 
-      await typeOver(user, "Weight", "abc");
+      await typeOver(user, "Peso", "abc");
       await user.tab();
 
-      expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(
+      expect(screen.getByLabelText("Peso")).toHaveAccessibleDescription(
         "Escreve um peso de 0 a 1000 kg, com duas casas decimais no máximo."
       );
     });
@@ -784,5 +784,50 @@ describe("SetChecklistRow", () => {
       rerender(<SetChecklistRow {...completed} readOnly />);
       expect(screen.queryByTestId("set-inline-editor")).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("SetChecklistRow in another language", () => {
+  const allowed = ["Squat", "Row"];
+  it.each([
+    ["current", {}],
+    ["waiting", { current: false }],
+    ["skipped", { status: "Skipped" }],
+    ["completed", { status: "Completed", actualReps: 8, externalLoadKg: 60, rpe: 8 }],
+    ["timed", { mode: "Duration", targetSeconds: 45 }],
+    ["timed and completed", { mode: "Duration", status: "Completed", actualSeconds: 45 }],
+  ])("has no text outside the messages when %s", (_name, props) => {
+    render(<SetChecklistRow {...baseProps} {...props} selected onSelect={vi.fn()} onSkip={vi.fn()} />, { wrapper: Marked });
+    expect(untranslatedText(allowed)).toEqual([]);
+  });
+
+  it("translates the skip menu", async () => {
+    render(<SetChecklistRow {...baseProps} onSkip={vi.fn()} />, { wrapper: Marked });
+    await userEvent.click(screen.getByRole("button", { name: /options/ }));
+    expect(await screen.findByRole("menuitem")).toHaveTextContent("⟦Skip set⟧");
+    expect(untranslatedText(allowed)).toEqual([]);
+  });
+
+  it("translates the mode, the status and the result", () => {
+    const row = () => screen.getByTestId("set-row-1").textContent;
+    const view = inPortuguese(<SetChecklistRow {...baseProps} />);
+    expect(row()).toBe("Série 1RepetiçõesObjetivo 7-10Atual");
+    view.rerender(<SetChecklistRow {...baseProps} mode="Duration" targetSeconds={45} current={false} />);
+    expect(row()).toBe("Série 1DuraçãoObjetivo 45 sPor fazer");
+    view.rerender(<SetChecklistRow {...baseProps} status="Skipped" />);
+    expect(row()).toBe("Série 1RepetiçõesObjetivo 7-10Saltada");
+    view.rerender(<SetChecklistRow {...baseProps} status="Completed" actualReps={8} externalLoadKg={62.5} rpe={8} />);
+    expect(row()).toBe("Série 1RepetiçõesObjetivo 7-1062,5 kg · 8 reps · RPE 8");
+    view.rerender(<SetChecklistRow {...baseProps} mode="Duration" status="Completed" actualSeconds={45} externalLoadKg={0} />);
+    expect(row()).toBe("Série 1Duração0 kg · 45 s");
+    expect(screen.getByRole("checkbox", { name: "Concluir a série 1 de Squat" })).toBeChecked();
+  });
+
+  it("keeps the English of a completed set", () => {
+    const { rerender } = render(<SetChecklistRow {...baseProps} status="Completed" actualReps={8} externalLoadKg={62.5} rpe={8} />);
+    expect(screen.getByText("62.5 kg · 8 reps · RPE 8")).toBeVisible();
+    rerender(<SetChecklistRow {...baseProps} mode="Duration" targetSeconds={45} status="Completed" />);
+    expect(screen.getByText("0 kg · — sec")).toBeVisible();
+    expect(screen.getByText("Target 45s")).toBeVisible();
   });
 });

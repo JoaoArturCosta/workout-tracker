@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useSetResult } from "@/components/sessions/use-set-result";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemMedia, ItemTitle } from "@/components/ui/item";
 import type { PriorSetValues } from "@/lib/types";
 
@@ -132,10 +133,12 @@ export function SetChecklistRow({
 }: SetChecklistRowProps) {
   const { locale } = useLocaleChoice();
   const t = useTranslations("setRow");
+  const tMode = useTranslations("workoutMode");
+  const describeResult = useSetResult();
   const completed = status === "Completed";
   const skipped = status === "Skipped";
   const value = mode === "Duration" ? actualSeconds : actualReps;
-  const target = mode === "Duration" ? (targetSeconds ? `${targetSeconds}s` : "") : repsMin && repsMax ? `${repsMin}-${repsMax}` : "";
+  const target = mode === "Duration" ? (targetSeconds ? t("durationTarget", { seconds: targetSeconds }) : "") : repsMin && repsMax ? t("repsTarget", { min: repsMin, max: repsMax }) : "";
   const hasOwnResult = completed || value != null;
   const priorLoad = !hasOwnResult ? prior?.externalLoadKg : undefined;
   const priorValue = !hasOwnResult ? (mode === "Duration" ? prior?.actualSeconds : prior?.actualReps) : undefined;
@@ -271,14 +274,14 @@ export function SetChecklistRow({
         {!readOnly && <DropdownMenu>
           <DropdownMenuTrigger
             className={buttonVariants({ variant: "ghost", size: "icon", className: "size-7" })}
-            aria-label={`${exerciseName} set ${setNumber} options`}
+            aria-label={t("options", { exercise: exerciseName, number: setNumber })}
             disabled={disabled || !current || completed || skipped || !onSkip}
           >
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuGroup>
-              <DropdownMenuItem onSelect={onSkip}>Skip set</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onSkip}>{t("skip")}</DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>}
@@ -299,17 +302,17 @@ export function SetChecklistRow({
         }}
       >
         <ItemTitle className="flex-wrap gap-2">
-          <span>Set {setNumber}</span>
-          <Badge variant="outline">{mode}</Badge>
-          {target && <span className="text-xs text-muted-foreground">Target {target}</span>}
+          <span>{t("title", { number: setNumber })}</span>
+          <Badge variant="outline">{tMode(mode === "Duration" ? "Duration" : "Reps")}</Badge>
+          {target && <span className="text-xs text-muted-foreground">{target}</span>}
         </ItemTitle>
         <ItemDescription>
-          {completed ? `${formatDecimal(locale, externalLoadKg ?? 0)} kg · ${value ?? "—"} ${mode === "Duration" ? "sec" : "reps"}${rpe != null ? ` · RPE ${rpe}` : ""}` : skipped ? "Skipped" : current ? "Current" : "Waiting"}
+          {completed ? describeResult({ mode, externalLoadKg, value, rpe }) : t(skipped ? "skipped" : current ? "current" : "waiting")}
         </ItemDescription>
       </ItemContent>
       <ItemActions className="ml-auto">
         <Checkbox
-          aria-label={`Complete ${exerciseName} set ${setNumber}`}
+          aria-label={t("complete", { exercise: exerciseName, number: setNumber })}
           checked={completed}
           disabled={disabled || readOnly || skipped || (completed ? !onUncomplete : !onComplete)}
           onPointerDown={pressCheckbox}
@@ -324,7 +327,7 @@ export function SetChecklistRow({
       {editable && <ItemFooter className="pt-1" data-testid="set-inline-editor">
         <div className="grid w-full gap-3 sm:grid-cols-3" onFocus={() => { if (!selected) onSelect?.(); }}>
           <Field disabled={disabled} invalid={explained.includes("load")}>
-            <FieldLabel htmlFor={`set-${setId}-external-load`}>Weight</FieldLabel>
+            <FieldLabel htmlFor={`set-${setId}-external-load`}>{t("load")}</FieldLabel>
             <Input ref={loadInputRef} id={`set-${setId}-external-load`} type="text" inputMode="decimal" autoComplete="off" enterKeyHint="next" value={load} disabled={disabled} {...loadInput} onChange={(event) => edit("load", event.target.value)} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
@@ -333,7 +336,7 @@ export function SetChecklistRow({
             <FieldError>{t("loadRefused")}</FieldError>
           </Field>
           <Field disabled={disabled} invalid={explained.includes("actual")}>
-            <FieldLabel htmlFor={`set-${setId}-actual-value`}>{mode === "Duration" ? "Seconds" : "Reps"}</FieldLabel>
+            <FieldLabel htmlFor={`set-${setId}-actual-value`}>{t(mode === "Duration" ? "seconds" : "reps")}</FieldLabel>
             <Input ref={actualValueInputRef} id={`set-${setId}-actual-value`} type="number" inputMode="numeric" enterKeyHint="done" min="1" max={mode === "Duration" ? 3600 : 100} step="1" value={actual} disabled={disabled} {...actualInput} onChange={(event) => edit("actual", event.target.value)} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
@@ -344,8 +347,8 @@ export function SetChecklistRow({
             <FieldError>{t(mode === "Duration" ? "secondsRefused" : "repsRefused")}</FieldError>
           </Field>
           <Field disabled={disabled} invalid={explained.includes("effort")}>
-            <FieldLabel htmlFor={`set-${setId}-rpe`}>RPE</FieldLabel>
-            <Input ref={effortInputRef} id={`set-${setId}-rpe`} type="number" min="6" max="10" step="1" placeholder="Optional" value={effort} disabled={disabled} {...effortInput} onChange={(event) => edit("effort", event.target.value)} onBlur={() => leave("effort")} />
+            <FieldLabel htmlFor={`set-${setId}-rpe`}>{t("rpe")}</FieldLabel>
+            <Input ref={effortInputRef} id={`set-${setId}-rpe`} type="number" min="6" max="10" step="1" placeholder={t("optional")} value={effort} disabled={disabled} {...effortInput} onChange={(event) => edit("effort", event.target.value)} onBlur={() => leave("effort")} />
             <FieldError>{t("rpeRefused")}</FieldError>
           </Field>
         </div>
