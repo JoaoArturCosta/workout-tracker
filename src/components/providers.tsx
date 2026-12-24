@@ -1,13 +1,11 @@
-"use client";
-
-import { SessionProvider, useSession } from "next-auth/react";
+import { SessionProvider, useSession } from "@/lib/session-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readLastAccount, writeLastAccount } from "@/hooks/use-account";
 import { api, setRequestAccount, trpcClient } from "@/lib/trpc";
-import { Toaster } from "@/components/ui/sonner";
+import { ConfirmHost } from "@/components/ui/confirm";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast, Toaster } from "@/components/ui/toast";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -92,16 +90,8 @@ function QueryProvider({ children }: ProvidersProps) {
     <api.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
         {children}
-        <Toaster
-          position="top-right"
-          expand={true}
-          richColors={true}
-          closeButton={true}
-          toastOptions={{
-            duration: 4000,
-            className: "text-sm",
-          }}
-        />
+        <ConfirmHost />
+        <Toaster />
       </QueryClientProvider>
     </api.Provider>
   );

@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { exportLocalWorkout } from "@/lib/offline-workouts/store";
+import { ConfirmHost } from "@/components/ui/confirm";
 import { SyncConflictDialog } from "./sync-conflict-dialog";
 
 vi.mock("@/lib/offline-workouts/store", () => ({ exportLocalWorkout: vi.fn() }));
@@ -18,16 +19,19 @@ describe("SyncConflictDialog", () => {
     vi.restoreAllMocks();
   });
 
-  const setup = (onUseServerVersion = vi.fn(async () => {}), confirmed = true) => {
-    window.confirm = vi.fn(() => confirmed);
-    render(<SyncConflictDialog sessionId="workout" block={stale} onUseServerVersion={onUseServerVersion} />);
+  const setup = (onUseServerVersion = vi.fn(async () => {})) => {
+    render(<><SyncConflictDialog sessionId="workout" block={stale} onUseServerVersion={onUseServerVersion} /><ConfirmHost /></>);
     return onUseServerVersion;
   };
-  const useServer = () => userEvent.click(screen.getByRole("button", { name: "Use server version" }));
+  const useServer = async (answer = "Use server version") => {
+    await userEvent.click(screen.getByRole("button", { name: "Use server version" }));
+    const question = await screen.findByRole("alertdialog");
+    await userEvent.click(within(question).getByRole("button", { name: answer }));
+  };
 
   it("changes nothing when the confirm is declined", async () => {
-    const onUseServerVersion = setup(undefined, false);
-    await useServer();
+    const onUseServerVersion = setup();
+    await useServer("Cancel");
     expect(onUseServerVersion).not.toHaveBeenCalled();
   });
 

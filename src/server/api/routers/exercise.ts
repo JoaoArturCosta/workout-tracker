@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq, and, ilike } from "drizzle-orm";
 import {
@@ -128,7 +129,10 @@ export const exerciseRouter = createTRPCRouter({
         .limit(1);
 
       if (!existingExercise[0]) {
-        throw new Error("Exercise not found or not owned by user");
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Exercise not found or not owned by user",
+        });
       }
 
       const result = await ctx.db
@@ -162,7 +166,10 @@ export const exerciseRouter = createTRPCRouter({
         .limit(1);
 
       if (!existingExercise[0]) {
-        throw new Error("Exercise not found or not owned by user");
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Exercise not found or not owned by user",
+        });
       }
 
       await ctx.db.delete(exercises).where(eq(exercises.id, input.id));

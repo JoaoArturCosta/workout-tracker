@@ -20,13 +20,13 @@ export LC_ALL=C
 # Process env wins over .env.local, so these always replace the real values.
 export DATABASE_URL="postgresql://postgres@127.0.0.1:$PG_PORT/workout_verify"
 export NEXTAUTH_URL="$BASE" NEXTAUTH_SECRET=verify-only-secret
-export GOOGLE_CLIENT_ID=verify GOOGLE_CLIENT_SECRET=verify NEXT_TELEMETRY_DISABLED=1
+export GOOGLE_CLIENT_ID=verify GOOGLE_CLIENT_SECRET=verify
 # QSTASH_URL points at the local stub, so no publish leaves this machine.
 # VERIFY_ALERTS=off launches without alert keys, like an ordinary dev setup.
 export QSTASH_URL="http://127.0.0.1:$QSTASH_PORT" QSTASH_TOKEN=verify
 export QSTASH_CURRENT_SIGNING_KEY=verify QSTASH_NEXT_SIGNING_KEY=verify
 export APP_URL=https://verify.invalid VAPID_SUBJECT=mailto:verify@verify.invalid
-unset NODE_ENV QSTASH_REGION QSTASH_DEV
+unset NODE_ENV QSTASH_REGION QSTASH_DEV VERCEL
 
 die() { echo "FAIL: $*" >&2; exit 1; }
 port_pid() { lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1 || true; }
@@ -42,7 +42,7 @@ stop_group() { # name command-pattern
   [[ -f "$STATE/$1.pid" ]] || return 0
   local pg; pg="$(cat "$STATE/$1.pid")"
   # Match the command too, in case the id was reused by an unrelated process.
-  ps -axo pgid=,command= | awk -v g="$pg" '$1==g' | grep -q "$2" || return 0
+  ps -axo pgid=,command= | awk -v g="$pg" '$1==g' | grep -Eq "$2" || return 0
   kill -TERM -- "-$pg" 2>/dev/null || true
   for _ in $(seq 50); do kill -0 -- "-$pg" 2>/dev/null || return 0; sleep 0.1; done
   kill -KILL -- "-$pg" 2>/dev/null || true
@@ -51,17 +51,18 @@ db_is_ours() {
   [[ -d "$STATE/pg" ]] && [[ "$(sql -Atc 'show data_directory' 2>/dev/null)" -ef "$STATE/pg" ]]
 }
 token() {
-  (cd "$ROOT" && node -e '
-    require("next-auth/jwt").encode({ secret: process.env.NEXTAUTH_SECRET,
-      token: { sub: process.argv[1], userId: process.argv[1], name: "Vera Verify", email: "vera@verify.invalid" } })
-      .then((t) => process.stdout.write(t))' "$USER_ID")
+  (cd "$ROOT" && node_modules/.bin/tsx -e '
+    import("./src/server/auth/session-cookie.ts").then(async ({ encodeSessionToken }) =>
+      process.stdout.write(await encodeSessionToken(
+        { sub: process.argv[1], userId: process.argv[1], name: "Vera Verify", email: "vera@verify.invalid" },
+        process.env.NEXTAUTH_SECRET)))' "$USER_ID" 2>/dev/null)
 }
 
 teardown() {
   owned || { echo "nothing to clean for slot $SLOT in this checkout"; return 0; }
   local b
   for b in "wt-verify-$SLOT" "wt-verify-$SLOT-b"; do agent-browser --session "$b" close >/dev/null 2>&1 || true; done
-  stop_group app 'next'
+  stop_group app 'vite|.output/server'
   stop_group qstash 'qstash-stub'
   if [[ -f "$STATE/pg/postmaster.pid" ]]; then pg_ctl -D "$STATE/pg" -m immediate -w stop >/dev/null; fi
   cp "$STATE"/*.log "$EVIDENCE"/ 2>/dev/null || true
@@ -71,19 +72,11 @@ teardown() {
 
 up() {
   for t in node initdb pg_ctl psql curl lsof; do command -v "$t" >/dev/null || die "missing tool: $t"; done
-  [[ -d "$ROOT/node_modules/next" ]] || die "dependencies missing; run: npm ci"
+  [[ -d "$ROOT/node_modules/vite" ]] || die "dependencies missing; run: npm ci"
   [[ ! -e "$STATE" ]] || die "$STATE exists; run doctor to reuse it or down to remove it"
   [[ -z "$(port_pid "$PORT")" ]] || die "port $PORT is in use; set VERIFY_SLOT"
   [[ -z "$(port_pid "$QSTASH_PORT")" ]] || die "port $QSTASH_PORT is in use; set VERIFY_SLOT"
   [[ -z "$(port_pid "$PG_PORT")" ]] || die "port $PG_PORT is in use; set VERIFY_SLOT"
-  # Two dev servers in one checkout corrupt the shared .next directory.
-  local pid
-  for pid in $(pgrep -f 'next-server|next/dist/bin/next|next dev' || true); do
-    if lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | grep -qx "n$ROOT"; then
-      die "Next.js (pid $pid) already runs in this checkout; use another worktree"
-    fi
-  done
-
   RUN="$(date +%Y%m%d-%H%M%S)-slot$SLOT"; EVIDENCE="$ROOT/.verify/evidence/$RUN"
   mkdir -p "$STATE" "$EVIDENCE"
   echo "$RUN" > "$STATE/run"
@@ -100,9 +93,15 @@ up() {
     local vapid; vapid="$(cd "$ROOT" && node -p 'const k=require("web-push").generateVAPIDKeys();k.publicKey+" "+k.privateKey')"
     export NEXT_PUBLIC_VAPID_PUBLIC_KEY="${vapid% *}" VAPID_PRIVATE_KEY="${vapid#* }"
   fi
-  # Next boots while the database is prepared; it opens no connection until a request.
+  # The app boots while the database is prepared; it opens no connection until a request.
+  # VERIFY_APP=build serves the production build, the only one with a service worker.
+  local command="exec node node_modules/vite/bin/vite.js dev --port $PORT --strictPort" ready='ready in'
+  if [[ "${VERIFY_APP:-dev}" == build ]]; then
+    command="node node_modules/vite/bin/vite.js build && exec env NODE_ENV=production PORT=$PORT node .output/server/index.mjs"
+    ready='Listening on'
+  fi
   set -m
-  (cd "$ROOT" && exec node node_modules/next/dist/bin/next dev --turbopack -p "$PORT") > "$STATE/app.log" 2>&1 < /dev/null &
+  (cd "$ROOT" && eval "$command") > "$STATE/app.log" 2>&1 < /dev/null &
   echo $! > "$STATE/app.pid"
   node "$HERE/qstash-stub.mjs" "$QSTASH_PORT" "$STATE/qstash.log" > "$STATE/qstash-stub.log" 2>&1 < /dev/null &
   echo $! > "$STATE/qstash.pid"
@@ -118,8 +117,8 @@ up() {
   sql -f "$HERE/seed.sql"
 
   for _ in $(seq 120); do
-    grep -q 'Ready in' "$STATE/app.log" && break
-    kill -0 "$(cat "$STATE/app.pid")" 2>/dev/null || { tail -20 "$STATE/app.log" >&2; die "next dev exited"; }
+    grep -q "$ready" "$STATE/app.log" && break
+    kill -0 "$(cat "$STATE/app.pid")" 2>/dev/null || { tail -20 "$STATE/app.log" >&2; die "the app exited"; }
     sleep 0.5
   done
   # Compile the routes now so the first browser visit does not time out.
@@ -178,7 +177,9 @@ case "${1:-}" in
     [[ -n "$RUN" ]] || die "no instance for slot $SLOT; run up"
     printf 'export BASE=%q AB_SESSION=%q EVIDENCE=%q APP_LOG=%q QSTASH_LOG=%q VERIFY_SLOT=%q\nV=%q\n' \
       "$BASE" "wt-verify-$SLOT" "$EVIDENCE" "$STATE/app.log" "$STATE/qstash.log" "$SLOT" "$HERE/verify.sh"
-    echo 'ab() { agent-browser --session "$AB_SESSION" "$@"; }' ;;
+    echo 'ab() { agent-browser --session "$AB_SESSION" "$@"; }'
+    # answer "<button>" [ab-like function]: answer the open question, then wait until it is gone.
+    echo 'answer() { local on="${2:-ab}"; "$on" wait "[role=alertdialog]" && "$on" click "xpath=//*[@role='"'alertdialog'"']//button[normalize-space()='"'"'$1'"'"']" && "$on" wait --fn "!document.querySelector('"'[role=alertdialog]'"')"; }' ;;
   login) login "${2:-}" ;;
   sql) db_is_ours || die "fixture database is not running"; sql -c "${2:?query required}" ;;
   expect) expect_row "${2:?query required}" "${3?expected value required}" ;;

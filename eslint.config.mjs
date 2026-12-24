@@ -1,25 +1,31 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
+import js from "@eslint/js";
+import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
+import tseslint from "typescript-eslint";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
-
-const eslintConfig = [
+export default tseslint.config(
   {
     ignores: [
+      ".output/**",
       ".next/**",
-      "next-env.d.ts",
-      "public/sw.js",
-      "public/workbox-*.js",
+      ".nitro/**",
+      ".tanstack/**",
+      ".vercel/**",
+      ".verify/**",
       "public/worker-*.js",
+      "src/routeTree.gen.ts",
     ],
   },
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
-];
-
-export default eslintConfig;
+  js.configs.recommended,
+  tseslint.configs.recommended,
+  {
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    plugins: { "react-hooks": reactHooks },
+    rules: {
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
+      // An empty catch marks storage that may be blocked.
+      "no-empty": ["error", { allowEmptyCatch: true }],
+    },
+  }
+);

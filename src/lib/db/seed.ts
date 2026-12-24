@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -151,7 +153,7 @@ async function seedDatabase() {
 }
 
 // Run the seed function
-if (require.main === module) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   seedDatabase()
     .then(() => process.exit(0))
     .catch((error) => {

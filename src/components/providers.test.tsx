@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountScope } from "./providers";
 
 const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
-vi.mock("next-auth/react", () => ({
+vi.mock("@/lib/session-client", () => ({
   SessionProvider: ({ children }: { children: React.ReactNode }) => children,
   useSession: () => ({
     data: session.userId ? { user: { id: session.userId } } : null,

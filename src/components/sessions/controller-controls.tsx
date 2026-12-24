@@ -1,9 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import { Settings2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -63,11 +61,9 @@ export function ControllerControls({ deviceId, devices, devicesError, controller
 
   return (
     <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-      {!hideTrigger && <DialogTrigger asChild>
-        <Button variant="outline" size="sm" data-testid="controller-controls-trigger">
-          <Settings2 data-icon="inline-start" />
-          Device control
-        </Button>
+      {!hideTrigger && <DialogTrigger className={buttonVariants({ variant: "outline", size: "sm" })} data-testid="controller-controls-trigger">
+        <Settings2 data-icon="inline-start" />
+        Device control
       </DialogTrigger>}
       <DialogContent data-testid="controller-controls">
         <DialogHeader>

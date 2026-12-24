@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Bell, BellRing, CheckCircle2, Loader2 } from "lucide-react";
 

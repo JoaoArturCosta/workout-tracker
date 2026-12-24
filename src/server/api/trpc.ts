@@ -1,12 +1,10 @@
 import { TRPCError, initTRPC } from "@trpc/server";
-import { type CreateNextContextOptions } from "@trpc/server/adapters/next";
-import { type Session } from "next-auth";
 import { ZodError } from "zod";
 
-import { getServerSession } from "next-auth/next";
+import { env } from "@/env.mjs";
 import { ACCOUNT_HEADER, sessionFor } from "@/lib/account-header";
-import { authOptions } from "@/lib/auth";
 import { db, type Database } from "@/lib/db";
+import { readSession, type Session } from "@/server/auth/session-cookie";
 
 export type CreateContextOptions = {
   session: Session | null;
@@ -23,8 +21,7 @@ export type TRPCContext = {
  * it from here.
  *
  * Examples of things you may need it for:
- * - testing, so we don't have to mock Next.js' req/res
- * - tRPC's `createSSGHelpers`, where we don't have req/res
+ * - testing, so we don't have to build a request
  *
  * @see https://create.t3.gg/en/usage/trpc#-serverapitrpcts
  */
@@ -43,14 +40,13 @@ export const createInnerTRPCContext = (
  *
  * @see https://trpc.io/docs/context
  */
-export const createTRPCContext = async (opts: CreateNextContextOptions) => {
-  const { req, res } = opts;
-
-  // Get the session from the server using the getServerSession wrapper function
-  const session = await getServerSession(req, res, authOptions);
-
+export const createTRPCContext = async (headers: Headers) => {
+  const session = await readSession(headers, {
+    secret: env.NEXTAUTH_SECRET,
+    url: env.NEXTAUTH_URL,
+  });
   return createInnerTRPCContext({
-    session: sessionFor(session, req.headers[ACCOUNT_HEADER]),
+    session: sessionFor(session, headers.get(ACCOUNT_HEADER) ?? undefined),
   });
 };
 
@@ -63,6 +59,8 @@ export const createTRPCContext = async (opts: CreateNextContextOptions) => {
  */
 const t = initTRPC.context<TRPCContext>().create({
   transformer: undefined,
+  // Its own default sends stack traces to clients unless the host sets NODE_ENV.
+  isDev: env.NODE_ENV === "development",
   errorFormatter({ shape, error }) {
     const domainErrorCode =
       typeof error.cause === "object" &&

@@ -1,18 +1,10 @@
-"use client";
-
 import { useState, useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -31,13 +23,14 @@ import {
   Check,
   X,
 } from "lucide-react";
+import { ReadStatus } from "@/components/read-status";
+import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 import {
   CreateExerciseSchema,
-  MuscleGroupEnum,
   type MuscleGroup,
 } from "@/lib/schemas";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import type { z } from "zod";
 
 type CreateExerciseFormData = z.infer<typeof CreateExerciseSchema>;
@@ -57,7 +50,7 @@ interface Exercise {
 type View = "closed" | "search" | "create" | { editing: string };
 
 interface ExerciseSelectionDialogProps {
-  trigger: React.ReactNode;
+  trigger: React.ReactElement;
   onExerciseSelect: (exercise: Exercise) => void;
   title?: string;
 }
@@ -69,6 +62,11 @@ const muscleGroups = [
   { value: "arms", label: "Arms" },
   { value: "legs", label: "Legs" },
   { value: "core", label: "Core" },
+] as const;
+
+const muscleGroupFilters = [
+  { value: "all", label: "All muscles" },
+  ...muscleGroups,
 ] as const;
 
 // Simple string similarity function for duplicate detection
@@ -139,13 +137,16 @@ export function ExerciseSelectionDialog({
   }, [searchTerm]);
 
   // Get exercises with search and filter
-  const { data: exercises } = api.exercise.getAll.useQuery({
+  const exercisesQuery = api.exercise.getAll.useQuery({
     muscleGroup:
       muscleGroupFilter === "all"
         ? undefined
         : (muscleGroupFilter as MuscleGroup),
     search: debouncedSearchTerm || undefined,
   });
+  const exercises = exercisesQuery.data;
+  // Custom exercises are shared, but only their author can change them.
+  const ownId = useSession().data?.user.id;
 
   // Create exercise form
   const {
@@ -191,6 +192,8 @@ export function ExerciseSelectionDialog({
       // Invalidate queries to refresh exercise list
       utils.exercise.getAll.invalidate();
       utils.exercise.getCustom.invalidate();
+      // Templates show the name of each exercise.
+      utils.template.getAll.invalidate();
     },
     onError: (error) => {
       toast.error("Failed to update exercise: " + error.message);
@@ -228,13 +231,14 @@ export function ExerciseSelectionDialog({
   // Determine if we should show create option
   const shouldShowCreateOption = useMemo(() => {
     return (
+      !!exercises &&
       searchTerm.trim().length > 2 &&
       (filteredExercises.length === 0 ||
         !filteredExercises.some(
           (ex) => ex.name.toLowerCase() === searchTerm.toLowerCase()
         ))
     );
-  }, [searchTerm, filteredExercises]);
+  }, [exercises, searchTerm, filteredExercises]);
 
   // Auto-infer muscle group from exercise name
   useEffect(() => {
@@ -313,7 +317,7 @@ export function ExerciseSelectionDialog({
   };
 
   const onSubmit = (data: CreateExerciseFormData) => {
-    createMutation.mutate(data);
+    createMutation.mutate({ ...data, equipment: data.equipment || null });
   };
 
   const handleMuscleGroupChange = (value: string) => {
@@ -338,7 +342,7 @@ export function ExerciseSelectionDialog({
       data: {
         name: editForm.name,
         muscleGroup: editForm.muscleGroup as MuscleGroup,
-        equipment: editForm.equipment || undefined,
+        equipment: editForm.equipment.trim() || null,
       },
     });
   };
@@ -366,7 +370,7 @@ export function ExerciseSelectionDialog({
       open={view !== "closed"}
       onOpenChange={(open) => (open ? setView("search") : close())}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogTrigger render={trigger} />
       <DialogContent className="w-[95vw] max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -375,6 +379,7 @@ export function ExerciseSelectionDialog({
                 variant="ghost"
                 size="sm"
                 onClick={handleBackToSearch}
+                aria-label="Back to search"
                 className="p-1 h-auto"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -400,21 +405,12 @@ export function ExerciseSelectionDialog({
                   />
                 </div>
                 <Select
+                  aria-label="Muscle group"
+                  className="w-full sm:w-40"
+                  options={muscleGroupFilters}
                   value={muscleGroupFilter}
                   onValueChange={setMuscleGroupFilter}
-                >
-                  <SelectTrigger className="w-full sm:w-40">
-                    <SelectValue placeholder="All muscles" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All muscles</SelectItem>
-                    {MuscleGroupEnum.options.map((group) => (
-                      <SelectItem key={group} value={group}>
-                        {group.charAt(0).toUpperCase() + group.slice(1)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </div>
 
               {/* Results Area */}
@@ -465,7 +461,8 @@ export function ExerciseSelectionDialog({
                 )}
 
                 {/* Existing Exercises */}
-                {filteredExercises.length > 0 ? (
+                <ReadStatus what="exercises" query={exercisesQuery} />
+                {!exercises ? null : filteredExercises.length > 0 ? (
                   <div className="space-y-2">
                     {searchTerm && (
                       <p className="text-sm text-muted-foreground px-1">
@@ -501,32 +498,20 @@ export function ExerciseSelectionDialog({
                               </div>
                               <div className="grid grid-cols-2 gap-2">
                                 <div className="space-y-2">
-                                  <Label className="text-xs">
+                                  <Label className="text-xs" htmlFor="edit-muscle-group">
                                     Muscle Group
                                   </Label>
                                   <Select
-                                    value={editForm.muscleGroup}
-                                    onValueChange={(value) =>
+                                    id="edit-muscle-group"
+                                    options={muscleGroups}
+                                    value={editForm.muscleGroup as MuscleGroup}
+                                    onValueChange={(muscleGroup) =>
                                       setEditForm((prev) => ({
                                         ...prev,
-                                        muscleGroup: value,
+                                        muscleGroup,
                                       }))
                                     }
-                                  >
-                                    <SelectTrigger className="text-sm">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {muscleGroups.map((group) => (
-                                        <SelectItem
-                                          key={group.value}
-                                          value={group.value}
-                                        >
-                                          {group.label}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                  />
                                 </div>
                                 <div className="space-y-2">
                                   <Label className="text-xs">Equipment</Label>
@@ -606,7 +591,7 @@ export function ExerciseSelectionDialog({
                                 </div>
                               </div>
                               <div className="flex items-center gap-1">
-                                {exercise.isCustom && (
+                                {exercise.isCustom && !!ownId && exercise.userId === ownId && (
                                   <Button
                                     variant="ghost"
                                     size="sm"
@@ -614,6 +599,7 @@ export function ExerciseSelectionDialog({
                                       e.stopPropagation();
                                       handleEditExercise(exercise);
                                     }}
+                                    aria-label={`Edit ${exercise.name}`}
                                     className="h-8 w-8 p-0 opacity-60 hover:opacity-100"
                                   >
                                     <Edit2 className="h-3 w-3" />
@@ -669,22 +655,13 @@ export function ExerciseSelectionDialog({
               <div className="space-y-2">
                 <Label htmlFor="muscleGroup">Muscle Group</Label>
                 <Select
-                  value={selectedMuscleGroup}
+                  id="muscleGroup"
+                  placeholder="Select muscle group"
+                  options={muscleGroups}
+                  value={selectedMuscleGroup as MuscleGroup}
                   onValueChange={handleMuscleGroupChange}
-                >
-                  <SelectTrigger
-                    className={errors.muscleGroup ? "border-destructive" : ""}
-                  >
-                    <SelectValue placeholder="Select muscle group" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {muscleGroups.map((group) => (
-                      <SelectItem key={group.value} value={group.value}>
-                        {group.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  aria-invalid={!!errors.muscleGroup}
+                />
                 {errors.muscleGroup && (
                   <p className="text-sm text-destructive">
                     {errors.muscleGroup.message}

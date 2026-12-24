@@ -1,10 +1,8 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
@@ -13,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemMedia, ItemTitle } from "@/components/ui/item";
 import type { PriorSetValues } from "@/lib/types";
@@ -190,17 +188,12 @@ export function SetChecklistRow({
     >
       <ItemMedia className="size-7">
         {!readOnly && <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              aria-label={`${exerciseName} set ${setNumber} options`}
-              disabled={disabled || !current || completed || skipped || !onSkip}
-            >
-              <MoreHorizontal />
-            </Button>
+          <DropdownMenuTrigger
+            className={buttonVariants({ variant: "ghost", size: "icon", className: "size-7" })}
+            aria-label={`${exerciseName} set ${setNumber} options`}
+            disabled={disabled || !current || completed || skipped || !onSkip}
+          >
+            <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuGroup>
@@ -248,8 +241,8 @@ export function SetChecklistRow({
         />
       </ItemActions>
       {editable && <ItemFooter className="pt-1" data-testid="set-inline-editor">
-        <FieldGroup className="grid gap-3 sm:grid-cols-3">
-          <Field data-disabled={disabled || undefined}>
+        <div className="grid w-full gap-3 sm:grid-cols-3">
+          <Field disabled={disabled}>
             <FieldLabel htmlFor={`set-${setId}-external-load`}>Weight</FieldLabel>
             <Input ref={loadInputRef} id={`set-${setId}-external-load`} type="number" inputMode="decimal" enterKeyHint="next" min="0" max="1000" step="0.1" value={load} disabled={disabled} onChange={(event) => edit({ load: event.target.value })} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
@@ -257,7 +250,7 @@ export function SetChecklistRow({
               actualValueInputRef.current?.focus();
             }} onBlur={saveOnBlur} />
           </Field>
-          <Field data-disabled={disabled || undefined}>
+          <Field disabled={disabled}>
             <FieldLabel htmlFor={`set-${setId}-actual-value`}>{mode === "Duration" ? "Seconds" : "Reps"}</FieldLabel>
             <Input ref={actualValueInputRef} id={`set-${setId}-actual-value`} type="number" inputMode="numeric" enterKeyHint="done" min="1" max={mode === "Duration" ? 3600 : 100} step="1" value={actual} disabled={disabled} onChange={(event) => edit({ actual: event.target.value })} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
@@ -267,11 +260,11 @@ export function SetChecklistRow({
               else complete();
             }} onBlur={saveOnBlur} />
           </Field>
-          <Field data-disabled={disabled || undefined}>
+          <Field disabled={disabled}>
             <FieldLabel htmlFor={`set-${setId}-rpe`}>RPE</FieldLabel>
             <Input id={`set-${setId}-rpe`} type="number" min="6" max="10" step="1" placeholder="Optional" value={effort} disabled={disabled} onChange={(event) => edit({ effort: event.target.value })} onBlur={saveOnBlur} />
           </Field>
-        </FieldGroup>
+        </div>
       </ItemFooter>}
     </Item>
   );

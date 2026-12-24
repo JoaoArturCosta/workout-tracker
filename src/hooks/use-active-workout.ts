@@ -1,8 +1,6 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getSession } from "next-auth/react";
-import { toast } from "sonner";
+import { getSession } from "@/lib/session-client";
+import { toast } from "@/components/ui/toast";
 
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
@@ -26,9 +24,16 @@ import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
 import type { SessionWithExercises } from "@/lib/types";
 import type { WorkoutCommand } from "@/lib/workouts/contracts";
+import { refreshWorkoutReads } from "@/lib/workouts/refresh";
 import { isEnded } from "@/lib/workouts/state-machine";
 
 const WATCH_INTERVAL_MS = 5_000;
+
+/** Where the server's own message is not made for people. */
+const READ_ERRORS: Record<string, string | undefined> = {
+  BAD_REQUEST: "This address does not belong to a workout.",
+  NOT_FOUND: "Your account has no workout at this address.",
+};
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Unable to use offline storage";
@@ -109,8 +114,7 @@ export function useActiveWorkout({
         void utils.session.getById.invalidate({ sessionId });
       }
       if (allSaved && snapshot && isEnded(snapshot.data.status)) {
-        void utils.session.getCurrent.invalidate();
-        void utils.session.getHistory.invalidate();
+        refreshWorkoutReads(utils);
       }
     } catch (error) {
       setStorageError(messageOf(error));
@@ -231,8 +235,7 @@ export function useActiveWorkout({
     await resolveWithServer(sessionId, latest);
     if (latest) utils.session.getById.setData({ sessionId }, latest);
     else void utils.session.getById.reset({ sessionId });
-    void utils.session.getCurrent.invalidate();
-    void utils.session.getHistory.invalidate();
+    refreshWorkoutReads(utils);
     await reload();
     return latest !== null;
   }, [reload, sessionId, utils]);
@@ -247,7 +250,8 @@ export function useActiveWorkout({
   return {
     server,
     serverError:
-      query.error?.message ??
+      (query.error &&
+        (READ_ERRORS[query.error.data?.code ?? ""] ?? query.error.message)) ??
       (query.fetchStatus === "paused" ? "You are offline" : null),
     local,
     sync,

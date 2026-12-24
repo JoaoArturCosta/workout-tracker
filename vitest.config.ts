@@ -1,11 +1,10 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "react",
+  define: {
+    __BUILD_ID__: JSON.stringify("test"),
+    __SITE_URL__: JSON.stringify("https://workouts.test/"),
   },
-  oxc: false,
   resolve: {
     alias: {
       "@": new URL("./src", import.meta.url).pathname,
@@ -16,7 +15,7 @@ export default defineConfig({
     environment: "happy-dom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
-    exclude: ["src/**/*.integration.test.{ts,tsx}", "node_modules", ".next"],
+    exclude: ["src/**/*.integration.test.{ts,tsx}", "node_modules"],
     passWithNoTests: true,
   },
 });

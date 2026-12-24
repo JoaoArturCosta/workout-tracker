@@ -1,0 +1,205 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+
+import type { Session } from "@/server/auth/session-cookie";
+
+export type SessionState =
+  | { status: "loading"; data: null }
+  | { status: "authenticated"; data: Session }
+  | {
+      status: "unauthenticated";
+      data: null;
+      /** "unreachable": the server did not answer, so nobody knows. */
+      reason: "signed-out" | "unreachable";
+    };
+
+const LOADING: SessionState = { status: "loading", data: null };
+const SessionContext = createContext<SessionState>(LOADING);
+
+export const useSession = () => useContext(SessionContext);
+
+type Answer = { reached: true; session: Session | null } | { reached: false };
+
+/**
+ * Every session answer renews the cookie. One that arrives after signing out
+ * would sign the account in again, so the two never overlap in this tab.
+ */
+const asking = new Map<Promise<Answer>, AbortController>();
+let leaving: Promise<boolean> | undefined;
+
+/** Signing out must end, or say that it failed, on a bad connection too. */
+const CHECK_LIMIT_MS = 3_000;
+const SIGN_OUT_LIMIT_MS = 10_000;
+
+async function askServer(): Promise<Answer> {
+  if (leaving) await leaving;
+  const stop = new AbortController();
+  const answer = fetchSession(stop.signal);
+  asking.set(answer, stop);
+  void answer.then(() => asking.delete(answer));
+  return answer;
+}
+
+async function fetchSession(signal: AbortSignal): Promise<Answer> {
+  try {
+    const response = await fetch("/api/auth/session", {
+      // Without the cache, a request need not wait for a stuck one before it.
+      cache: "no-store",
+      signal,
+    });
+    if (!response.ok) return { reached: false };
+    const session = (await response.json()) as Session | null;
+    return { reached: true, session: session?.user ? session : null };
+  } catch {
+    return { reached: false };
+  }
+}
+
+/** Who is signed in now. Null also when the server can't be reached. */
+export async function getSession(): Promise<Session | null> {
+  const answer = await askServer();
+  return answer.reached ? answer.session : null;
+}
+
+/** Opens the sign-in page, which returns here. */
+export function signIn() {
+  const callbackUrl = encodeURIComponent(window.location.href);
+  window.location.assign(`/api/auth/signin?callbackUrl=${callbackUrl}`);
+}
+
+/**
+ * Signs out here and in the other tabs, then opens Home. False, changing
+ * nothing, if the server did not do it.
+ */
+export async function signOut(): Promise<boolean> {
+  leaving = endSession();
+  const sent = await leaving;
+  leaving = undefined;
+  if (!sent) return false;
+  const confirmation = askServer();
+  await finishAsking(SIGN_OUT_LIMIT_MS);
+  const answer = await confirmation;
+  if (!answer.reached || answer.session) return false;
+  await stopAlerts();
+  tellOtherTabs();
+  // A full load, so no data of this account stays in memory.
+  window.location.assign("/");
+  return true;
+}
+
+/** Drops the running session checks that take too long to answer. */
+async function finishAsking(limitMs: number) {
+  const stop = setTimeout(() => {
+    for (const check of asking.values()) check.abort();
+  }, limitMs);
+  await Promise.all(asking.keys());
+  clearTimeout(stop);
+}
+
+/** False if the request did not get through. */
+async function endSession(): Promise<boolean> {
+  await finishAsking(CHECK_LIMIT_MS);
+  try {
+    const signal = AbortSignal.timeout(SIGN_OUT_LIMIT_MS);
+    const response = await fetch("/api/auth/csrf", {
+      cache: "no-store",
+      signal,
+    });
+    const { csrfToken } = (await response.json()) as { csrfToken: string };
+    await fetch("/api/auth/signout", {
+      method: "POST",
+      headers: { "X-Auth-Return-Redirect": "1" },
+      body: new URLSearchParams({ csrfToken }),
+      signal,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * This device must not alert for an account that left it, and another account
+ * can only set up alerts here with a subscription of its own.
+ */
+async function stopAlerts() {
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    await subscription?.unsubscribe();
+  } catch {}
+}
+
+/**
+ * How tabs tell each other that the account may have changed. The key and
+ * value are NextAuth's, so tabs of the older app hear it as well.
+ */
+const TABS_KEY = "nextauth.message";
+
+function tellOtherTabs() {
+  try {
+    window.localStorage.setItem(
+      TABS_KEY,
+      JSON.stringify({
+        event: "session",
+        data: { trigger: "getSession" },
+        timestamp: Math.floor(Date.now() / 1000),
+      })
+    );
+  } catch {}
+}
+
+/**
+ * Asks who is signed in on open, and again whenever that may have changed: the
+ * tab is shown, the connection returns, or another tab was opened.
+ */
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<SessionState>(LOADING);
+
+  useEffect(() => {
+    let latest = 0;
+    const refresh = async () => {
+      const request = ++latest;
+      const answer = await askServer();
+      if (request !== latest) return;
+      setState((previous) => {
+        if (!answer.reached) {
+          // A lost connection does not sign anyone out.
+          return previous.status === "authenticated"
+            ? previous
+            : { status: "unauthenticated", data: null, reason: "unreachable" };
+        }
+        return answer.session
+          ? { status: "authenticated", data: answer.session }
+          : { status: "unauthenticated", data: null, reason: "signed-out" };
+      });
+    };
+
+    void refresh().then(tellOtherTabs);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const onOnline = () => void refresh();
+    const onStorage = ({ key, newValue }: StorageEvent) => {
+      if (key === TABS_KEY && newValue) void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      latest = -1;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  return (
+    <SessionContext.Provider value={state}>{children}</SessionContext.Provider>
+  );
+}

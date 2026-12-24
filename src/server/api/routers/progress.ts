@@ -7,16 +7,22 @@ import {
   sessionSets,
   workoutSessions,
 } from "@/lib/db/schema";
+import { BODY_WEIGHT_MAX, BODY_WEIGHT_MIN } from "@/lib/schemas";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { summarizeCompletedSets } from "@/server/workouts/progress-analytics";
 
-const TimeframeSchema = z.enum(["week", "month", "year"]);
+const TimeframeSchema = z.enum(["week", "month", "year", "all"]);
 
-const startOfTimeframe = (timeframe: z.infer<typeof TimeframeSchema>) => {
+/** Only rows from the timeframe on. No condition for all time. */
+const since = (
+  column: typeof workoutSessions.startTime | typeof bodyWeightLogs.loggedAt,
+  timeframe: z.infer<typeof TimeframeSchema> = "all"
+) => {
+  if (timeframe === "all") return undefined;
   const days = { week: 7, month: 30, year: 365 }[timeframe];
   const start = new Date();
   start.setDate(start.getDate() - days);
-  return start;
+  return gte(column, start);
 };
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -25,7 +31,7 @@ export const progressRouter = createTRPCRouter({
   logBodyWeight: protectedProcedure
     .input(
       z.object({
-        weight: z.number().positive().max(1000),
+        weight: z.number().min(BODY_WEIGHT_MIN).max(BODY_WEIGHT_MAX),
         unit: z.enum(["kg", "lbs"]).default("kg"),
       })
     )
@@ -49,16 +55,15 @@ export const progressRouter = createTRPCRouter({
       })
     )
     .query(async ({ input, ctx }) => {
-      const conditions = [eq(bodyWeightLogs.userId, ctx.session.user.id)];
-      if (input.timeframe) {
-        conditions.push(
-          gte(bodyWeightLogs.loggedAt, startOfTimeframe(input.timeframe))
-        );
-      }
       return ctx.db
         .select()
         .from(bodyWeightLogs)
-        .where(and(...conditions))
+        .where(
+          and(
+            eq(bodyWeightLogs.userId, ctx.session.user.id),
+            since(bodyWeightLogs.loggedAt, input.timeframe)
+          )
+        )
         .orderBy(desc(bodyWeightLogs.loggedAt))
         .limit(input.limit);
     }),
@@ -141,10 +146,7 @@ export const progressRouter = createTRPCRouter({
             eq(sessionSets.mode, "Reps"),
             eq(sessionExercises.mode, "Reps"),
             eq(sessionExercises.exerciseId, input.exerciseId),
-            gte(
-              workoutSessions.startTime,
-              startOfTimeframe(input.timeframe ?? "month")
-            )
+            since(workoutSessions.startTime, input.timeframe ?? "month")
           )
         )
         .orderBy(asc(workoutSessions.startTime));
@@ -228,8 +230,9 @@ export const progressRouter = createTRPCRouter({
   getSessionHistory: protectedProcedure
     .input(
       z.object({
-        limit: z.number().int().min(1).max(50).default(20),
+        limit: z.number().int().min(1).max(100).default(20),
         exerciseId: z.string().uuid().optional(),
+        timeframe: TimeframeSchema.optional(),
       })
     )
     .query(async ({ input, ctx }) => {
@@ -247,7 +250,8 @@ export const progressRouter = createTRPCRouter({
         .where(
           and(
             eq(workoutSessions.userId, ctx.session.user.id),
-            inArray(workoutSessions.status, ["Completed", "Partial"])
+            inArray(workoutSessions.status, ["Completed", "Partial"]),
+            since(workoutSessions.startTime, input.timeframe)
           )
         )
         .orderBy(desc(workoutSessions.startTime))
@@ -352,15 +356,8 @@ export const progressRouter = createTRPCRouter({
         eq(sessionSets.status, "Completed"),
         eq(sessionSets.mode, "Duration"),
         eq(sessionExercises.mode, "Duration"),
+        since(workoutSessions.startTime, input.timeframe),
       ];
-      if (input.timeframe) {
-        conditions.push(
-          gte(
-            workoutSessions.startTime,
-            startOfTimeframe(input.timeframe)
-          )
-        );
-      }
       const rows = await ctx.db
         .select({ actualSeconds: sessionSets.actualSeconds })
         .from(sessionSets)
@@ -386,9 +383,7 @@ export const progressRouter = createTRPCRouter({
     .input(
       z.object({
         exerciseId: z.string().uuid().optional(),
-        timeframe: z
-          .enum(["week", "month", "year", "all"])
-          .default("all"),
+        timeframe: TimeframeSchema.default("all"),
       })
     )
     .query(async ({ input, ctx }) => {
@@ -398,18 +393,11 @@ export const progressRouter = createTRPCRouter({
         eq(sessionSets.status, "Completed"),
         eq(sessionSets.mode, "Reps"),
         eq(sessionExercises.mode, "Reps"),
+        since(workoutSessions.startTime, input.timeframe),
       ];
       if (input.exerciseId) {
         conditions.push(
           eq(sessionExercises.exerciseId, input.exerciseId)
-        );
-      }
-      if (input.timeframe !== "all") {
-        conditions.push(
-          gte(
-            workoutSessions.startTime,
-            startOfTimeframe(input.timeframe)
-          )
         );
       }
       const rows = await ctx.db

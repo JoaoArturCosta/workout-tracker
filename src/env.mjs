@@ -48,7 +48,9 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
 }).superRefine((values, context) => {
-  if (values.NODE_ENV !== "production") {
+  // Vercel previews run without alerts: they share the live database, and
+  // QStash cannot reach them behind Vercel's sign-in.
+  if (values.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview") {
     return;
   }
 

@@ -1,14 +1,13 @@
-"use client";
-
 import { MoreHorizontal } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useConfirm } from "@/components/ui/confirm";
 
 export interface WorkoutActionsProps {
   canUndo?: boolean;
@@ -22,11 +21,12 @@ export interface WorkoutActionsProps {
   onDeviceControl?: () => void;
 }
 
-const confirmAction = (message: string, action?: () => void) => {
-  if (action && window.confirm(message)) action();
-};
-
 export function WorkoutActions({ canUndo = false, canRestore = false, disabled = false, onRestore, onUndo, onSkipRest, onEnd, onDiscard, onDeviceControl }: WorkoutActionsProps) {
+  const confirm = useConfirm();
+  // Returns nothing, so the menu closes before the question opens.
+  const askFirst = (question: Parameters<typeof confirm>[0], action: () => void) => () => {
+    void confirm(question).then((yes) => { if (yes) action(); });
+  };
   const hasWorkoutOptions = Boolean(onDeviceControl || onEnd || onDiscard);
 
   return (
@@ -36,20 +36,18 @@ export function WorkoutActions({ canUndo = false, canRestore = false, disabled =
       {onSkipRest && <Button variant="outline" onClick={onSkipRest} disabled={disabled}>Skip rest</Button>}
       {hasWorkoutOptions && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" aria-label="Workout options" disabled={disabled}>
-              <MoreHorizontal />
-            </Button>
+          <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Workout options" disabled={disabled}>
+            <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {onDeviceControl && <DropdownMenuItem onSelect={onDeviceControl} disabled={disabled}>Device control</DropdownMenuItem>}
             {onEnd && (
-              <DropdownMenuItem onSelect={() => confirmAction("Complete this workout now? Unfinished sets will be skipped.", onEnd)} disabled={disabled}>
+              <DropdownMenuItem onSelect={askFirst({ title: "Complete this workout now?", description: "Unfinished sets will be skipped.", confirmLabel: "Complete" }, onEnd)} disabled={disabled}>
                 Complete
               </DropdownMenuItem>
             )}
             {onDiscard && (
-              <DropdownMenuItem variant="destructive" onSelect={() => confirmAction("Discard this workout? Its results will not count.", onDiscard)} disabled={disabled}>
+              <DropdownMenuItem destructive onSelect={askFirst({ title: "Discard this workout?", description: "Its results will not count.", confirmLabel: "Discard", destructive: true }, onDiscard)} disabled={disabled}>
                 Discard
               </DropdownMenuItem>
             )}

@@ -10,6 +10,10 @@
 5. Deploy to a non-production environment and complete the physical-device
    checks below before production.
 
+Vercel previews build without these settings and have alerts turned off. For
+the device checks, use a deployment that has the settings and that QStash can
+reach without signing in to Vercel.
+
 Do not generate VAPID keys during build or deploy. Replacing the key pair makes
 saved browser subscriptions unusable and requires Alert setup again.
 
@@ -27,7 +31,10 @@ the canonical callback URL. Do not parse or rewrite the body before that check.
 ## Device checks
 
 1. Install the PWA from Safari on an iPhone running iOS 16.4 or newer.
-2. Tap **Set up alerts**. Do not grant permission from an automatic prompt.
+2. In the installed app, open the account menu at the top right, choose
+   `Rest alerts`, then `Set up alerts`. Do not grant permission from an
+   automatic prompt. Signing out ends the alerts of that device, so set them up
+   again after signing in.
 3. Confirm the test alert reaches `showNotification` and readiness passes in
    15 seconds.
 4. Complete a non-final set, close the PWA, and confirm one rest alert arrives.

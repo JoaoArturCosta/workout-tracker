@@ -1,29 +1,29 @@
 # Workout Tracker App
 
-A workout tracking application built with Next.js, tRPC, NextAuth, and PostgreSQL.
+A workout tracking application built with TanStack Start, tRPC, Auth.js, and PostgreSQL.
 
 ## ✅ Phase 1 Complete: Foundation Setup
 
 ### Tech Stack
 
-- **Frontend**: Next.js 14 (App Router), TypeScript, Tailwind CSS
-- **Backend**: tRPC, NextAuth (Google OAuth), PostgreSQL (Supabase-hosted)
+- **Frontend**: TanStack Start (React 19, Vite), TypeScript, Tailwind CSS
+- **Backend**: tRPC, Auth.js (`@auth/core`, Google OAuth), PostgreSQL (Supabase-hosted)
 - **Validation**: Zod (runtime validation, environment variables)
-- **UI Components**: ShadCN UI
+- **UI Components**: UI SDK (`@ui-sdk/react`), wrapped in `src/components/ui`
 - **State Management**: tRPC + React Query
 
 ### What's Built ✅
 
 #### 1. Project Foundation
 
-- [x] Next.js 14 with TypeScript and App Router
-- [x] Tailwind CSS + ShadCN UI integration
+- [x] TanStack Start with TypeScript and file routes (`src/routes`)
+- [x] Tailwind CSS + UI SDK integration
 - [x] Comprehensive environment validation with Zod
 - [x] Production-ready project structure
 
 #### 2. Authentication System
 
-- [x] NextAuth configuration with Google OAuth provider
+- [x] Auth.js configuration with Google OAuth provider
 - [x] Drizzle PostgreSQL adapter integration
 - [x] Protected route middleware
 - [x] Session management with JWT strategy
@@ -39,7 +39,7 @@ A workout tracking application built with Next.js, tRPC, NextAuth, and PostgreSQ
   - `session_exercises` - Session exercise tracking
   - `session_sets` - Individual set logging with weight/reps
   - `body_weight_logs` - Body weight tracking over time
-  - Users table (managed by NextAuth)
+  - Users table (managed by Auth.js)
 
 #### 4. Type-Safe API Layer
 
@@ -92,7 +92,7 @@ A workout tracking application built with Next.js, tRPC, NextAuth, and PostgreSQ
 
 ### Prerequisites
 
-- Node.js 18+ and npm
+- Node.js 22.22+ and npm
 - Supabase Postgres project (or another PostgreSQL provider)
 - Google OAuth credentials
 
@@ -104,7 +104,7 @@ Create a `.env.local` file with:
 # Database
 DATABASE_URL="postgresql://..."
 
-# NextAuth
+# Session cookie (the names date from NextAuth)
 NEXTAUTH_SECRET="your-secret-key-here"
 NEXTAUTH_URL="http://localhost:3000"
 
@@ -151,7 +151,15 @@ npm install
 
 # Run development server
 npm run dev
+
+# Build, then serve the production build
+npm run build
+npm start
 ```
+
+`vercel.json` sets the framework to TanStack Start. The build
+detects Vercel by itself. Only a production build has the service worker, so
+test offline use and alerts there.
 
 ### Database Setup
 
@@ -298,7 +306,7 @@ CREATE INDEX idx_body_weight_logs_user_id ON body_weight_logs(user_id);
 
 ### Security Features
 
-- **Authenticated server-side access** through NextAuth and Drizzle
+- **Authenticated server-side access** through Auth.js and Drizzle
 - **Protected tRPC procedures** with authentication
 - **OAuth integration** with Google
 - **Input sanitization** and validation

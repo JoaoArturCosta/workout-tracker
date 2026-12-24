@@ -1,20 +1,19 @@
-"use client";
-
 import { useEffect } from "react";
 
 import { api, trpcClient } from "@/lib/trpc";
+import { ReadStatus } from "@/components/read-status";
 import { AlertSetupCard, type AlertSetupState } from "./alert-setup-card";
 import { ForegroundOnlyWarning } from "./foreground-only-warning";
 import { fingerprintWorker } from "./worker-fingerprint";
 
 interface WorkoutAlertSetupProps {
   deviceId: string;
-  showWarning?: boolean;
+  onSkip: () => void;
 }
 
 export function WorkoutAlertSetup({
   deviceId,
-  showWarning = true,
+  onSkip,
 }: WorkoutAlertSetupProps) {
   const status = api.device.pushStatus.useQuery({ deviceId });
   const register = api.device.register.useMutation();
@@ -91,16 +90,14 @@ export function WorkoutAlertSetup({
     unsubscribePush,
   ]);
 
-  if (status.isLoading) {
-    return null;
+  if (!status.data) {
+    return <ReadStatus what="alert settings" query={status} />;
   }
 
-  const publicVapidKey = status.data?.publicVapidKey;
-  if (!publicVapidKey) {
-    return showWarning ? <ForegroundOnlyWarning /> : null;
-  }
+  const publicVapidKey = status.data.publicVapidKey;
+  if (!publicVapidKey) return <ForegroundOnlyWarning />;
 
-  const state: AlertSetupState = status.data?.backgroundAlertReady
+  const state: AlertSetupState = status.data.backgroundAlertReady
     ? "Ready"
     : !isStandalone()
       ? "NeedsInstall"
@@ -109,6 +106,8 @@ export function WorkoutAlertSetup({
   return (
     <div className="space-y-3">
       <AlertSetupCard
+        // The card keeps its own state; start over when the server's changes.
+        key={state}
         state={state}
         publicVapidKey={publicVapidKey}
         onSaveSubscription={async (subscription) => {
@@ -145,9 +144,9 @@ export function WorkoutAlertSetup({
           }
           return "Expired";
         }}
-        onSkip={() => undefined}
+        onSkip={onSkip}
       />
-      {showWarning && state !== "Ready" && <ForegroundOnlyWarning />}
+      {state !== "Ready" && <ForegroundOnlyWarning />}
     </div>
   );
 }

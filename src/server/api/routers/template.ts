@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   CreateTemplateExerciseSchema,
   CreateWorkoutTemplateSchema,
+  TEMPLATE_NAME_MAX,
 } from "@/lib/schemas";
 import {
   exercises,
@@ -261,7 +262,7 @@ export const templateRouter = createTRPCRouter({
       z.object({
         id: z.string().uuid(),
         newDayNumber: z.number().int().min(1).max(7),
-        newName: z.string().trim().min(1).max(50),
+        newName: z.string().trim().min(1).max(TEMPLATE_NAME_MAX),
       })
     )
     .mutation(async ({ input, ctx }) =>

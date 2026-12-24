@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { findCurrentSet, resolveSelection } from "@/lib/workouts/current-set";
 import { Check, SkipForward } from "lucide-react";

@@ -13,12 +13,12 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
-
 # production
-/build
+/.output/
+/.nitro/
+/.tanstack/
+# left behind by older versions of this app
+/.next/
 
 # misc
 .DS_Store
@@ -39,7 +39,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
 # verification evidence
 /.verify/
