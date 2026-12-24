@@ -24,6 +24,12 @@ export class Tx extends Context.Service<
   }
 >()("workout-tracker/Tx") {}
 
+/**
+ * Refuses an effect that needs `Db`, because `Db` does not work inside a
+ * transaction. The compiler prints the sentence.
+ */
+export type NoDb<R> = Db extends R ? "Use Tx.run inside a transaction" : unknown;
+
 /** The database outside a transaction. */
 export class Db extends Context.Service<
   Db,
@@ -41,9 +47,11 @@ export class Db extends Context.Service<
      * `rollback` or `commit`. For a duplicate you expect, use
      * `onConflictDoNothing`. Join every fiber you fork: one still in `Tx.run` at
      * the end is a bug and dies.
+     *
+     * An effect that needs `Db` does not compile here, nor a nested transaction.
      */
     readonly transaction: <A, E, R>(
-      effect: Effect.Effect<A, E, R>
+      effect: Effect.Effect<A, E, R> & NoDb<R>
     ) => Effect.Effect<A, E | DatabaseError, Exclude<R, Tx>>;
   }
 >()("workout-tracker/Db") {
