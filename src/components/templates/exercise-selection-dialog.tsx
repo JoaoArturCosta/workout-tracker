@@ -384,7 +384,7 @@ export function ExerciseSelectionDialog({
                 </div>
                 <Select
                   aria-label={t("muscleGroup")}
-                  className="w-full sm:w-40"
+                  className="w-full sm:w-48"
                   options={[{ value: "all", label: t("allMuscles") }, ...muscleGroups]}
                   value={muscleGroupFilter}
                   onValueChange={setMuscleGroupFilter}
