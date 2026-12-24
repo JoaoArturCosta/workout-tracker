@@ -101,7 +101,7 @@ Preconditions:
   $V expect "select status || ' ' || controller_epoch from workout_sessions order by start_time desc limit 1" "Partial 2" | tee "$EVIDENCE/dev-after-takeover-db.txt"
   ```
 
-- **Hand off.** Start a new workout on the first device and open it on the second. The first device picks the second one from the list in `Device control`. The first becomes read-only. The second can edit within a few seconds, without a reload.
+- **Hand off.** Start a new workout on the first device and open it on the second. The first device picks the second one from the list in `Device control`. That dialog fits a screen of 360 px, also in Portuguese with the longest device name. The first becomes read-only. The second can edit within a few seconds, without a reload.
 
   ```bash
   ab open $BASE/sessions; ab wait --text "Verify Push Day"; ab click "$START"
@@ -109,6 +109,15 @@ Preconditions:
   b open "$(ab get url)"; b wait '[data-testid=workout-actions]'; b wait 2000
   ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"
   ab wait '[data-testid=controller-controls] li button'; ab screenshot "$EVIDENCE/dev-handoff-list.png"
+  # Portuguese and this name need the most room. SQL sets both, and puts the language back.
+  $V sql "update users set locale = 'pt-PT' where email = 'vera@verify.invalid'; update workout_devices set label = 'Android tablet · Firefox'"
+  ab set viewport 360 740; ab reload; ab wait '[aria-label="Opções do treino"]'; ab wait 1000
+  ab find role button click --name "Opções do treino"; ab find role menuitem click --name "Controlo do dispositivo"
+  ab wait --text "Android tablet · Firefox"; ab wait 300; ab screenshot "$EVIDENCE/dev-handoff-list-360.png"
+  ab eval "(() => { const dialog = document.querySelector('[role=dialog]'); const inside = e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }; return document.documentElement.scrollWidth <= innerWidth && dialog.scrollWidth <= dialog.clientWidth && [dialog, ...dialog.querySelectorAll('button')].every(inside); })()" | grep -q true
+  $V sql "update users set locale = 'en' where email = 'vera@verify.invalid'"
+  ab set viewport 1280 1000; ab reload; ab wait '[aria-label="Workout options"]'; ab wait 1000
+  ab find role button click --name "Workout options"; ab find role menuitem click --name "Device control"; ab wait '[data-testid=controller-controls] li button'
   ab click '[data-testid=controller-controls] li button'; ab wait --text "Controller handed off"; ab press Escape
   ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"
   b wait '[role=checkbox]:not([disabled])'; b screenshot "$EVIDENCE/dev-handoff.png"
