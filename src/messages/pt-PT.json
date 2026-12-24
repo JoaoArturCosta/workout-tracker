@@ -668,7 +668,14 @@
     "nextPaymentDate": "Data do próximo pagamento",
     "notes": "Notas privadas",
     "weightKg": "Peso",
-    "cardioMinutes": "Cardio"
+    "cardioMinutes": "Cardio",
+    "adherence": "Cumprimento do plano",
+    "hunger": "Fome",
+    "sleepQuality": "Qualidade do sono",
+    "energy": "Energia",
+    "stress": "Stress",
+    "drive": "Motivação",
+    "summary": "Notas"
   },
   "unit": {
     "cm": "cm",
@@ -720,6 +727,13 @@
     "cardioWeek": "Esta semana: {total}",
     "cardioTarget": "Esta semana: {total}. Meta: {target}",
     "notShared": "Este dia é anterior ao início do teu acompanhamento, a {date}. O teu treinador não o vê.",
-    "closed": "Este dia já fechou. Podes registar {range}. O que escreveste continua aqui."
+    "closed": "Este dia já fechou. Podes registar {range}. O que escreveste continua aqui.",
+    "weekly": "Check-in semanal: {range}",
+    "weeklyHelp": "Avalia a semana de 0, o mínimo, a 10, o máximo. O teu treinador vê as respostas.",
+    "weeklySent": "Já enviaste este. Ainda o podes corrigir.",
+    "weeklyOver": "Não enviaste o que escreveste aqui. Entretanto, esta semana pode ter fechado.",
+    "weeklyNote": "Notas para o teu treinador",
+    "sendWeekly": "Enviar check-in semanal",
+    "saveWeekly": "Guardar check-in semanal"
   }
 }

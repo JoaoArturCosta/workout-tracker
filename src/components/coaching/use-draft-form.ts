@@ -66,7 +66,11 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
     const refused: Name[] = [];
     for (const name of Object.keys(limits) as Name[]) {
       const text = texts[name];
-      if (text === undefined) continue;
+      if (text === undefined) {
+        // Nobody filled it in yet, and it can't be empty.
+        if ((saved?.[name] ?? null) === null && read(name, "") === undefined) refused.push(name);
+        continue;
+      }
       const value = read(name, text);
       if (value === undefined) refused.push(name);
       else changes[name] = value;

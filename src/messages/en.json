@@ -668,7 +668,14 @@
     "nextPaymentDate": "Next payment date",
     "notes": "Private notes",
     "weightKg": "Weight",
-    "cardioMinutes": "Cardio"
+    "cardioMinutes": "Cardio",
+    "adherence": "Adherence to the plan",
+    "hunger": "Hunger",
+    "sleepQuality": "Sleep quality",
+    "energy": "Energy",
+    "stress": "Stress",
+    "drive": "Drive",
+    "summary": "Notes"
   },
   "unit": {
     "cm": "cm",
@@ -720,6 +727,13 @@
     "cardioWeek": "This week: {total}",
     "cardioTarget": "This week: {total}. Target: {target}",
     "notShared": "This day is from before your coaching started on {date}. Your coach does not see it.",
-    "closed": "This day has closed. You can log {range}. What you typed is still here."
+    "closed": "This day has closed. You can log {range}. What you typed is still here.",
+    "weekly": "Weekly check-in: {range}",
+    "weeklyHelp": "Rate the week from 0, the lowest, to 10, the highest. Your coach sees it.",
+    "weeklySent": "You sent this one. You can still correct it.",
+    "weeklyOver": "You did not send what you typed here. This week may have closed since then.",
+    "weeklyNote": "Notes for your coach",
+    "sendWeekly": "Send weekly check-in",
+    "saveWeekly": "Save weekly check-in"
   }
 }

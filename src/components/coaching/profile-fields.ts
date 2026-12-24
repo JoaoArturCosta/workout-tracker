@@ -7,6 +7,7 @@ import type {
   Limit,
   NOTES_LIMITS,
   TARGET_LIMITS,
+  WEEKLY_LIMITS,
 } from "@/lib/coaching/limits";
 import { formatDecimal, formatPlainDate } from "@/lib/i18n/format";
 import type en from "@/messages/en.json";
@@ -15,7 +16,8 @@ export type FieldName =
   | keyof typeof INTAKE_LIMITS
   | keyof typeof NOTES_LIMITS
   | keyof typeof TARGET_LIMITS
-  | keyof typeof DAY_LIMITS;
+  | keyof typeof DAY_LIMITS
+  | keyof typeof WEEKLY_LIMITS;
 export type FieldValue = string | number | null;
 
 const UNITS: { readonly [name in FieldName]?: keyof typeof en.unit } = {

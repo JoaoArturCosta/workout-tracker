@@ -81,3 +81,8 @@ export const SCORE_LIMITS = {
   drive: SCORE,
 } as const satisfies Record<string, NumberLimit>;
 export const WEEKLY_NOTE_LIMIT: TextLimit = { maxLength: 5000 };
+/** All that a client answers about a week. */
+export const WEEKLY_LIMITS = {
+  ...SCORE_LIMITS,
+  summary: WEEKLY_NOTE_LIMIT,
+} as const satisfies Record<string, Limit>;

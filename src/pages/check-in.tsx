@@ -4,6 +4,7 @@ import { useTranslations } from "use-intl";
 import { DayForm } from "@/components/checkins/day-form";
 import { DayStrip } from "@/components/checkins/day-strip";
 import { useCheckinDrafts } from "@/components/checkins/drafts";
+import { WeekForm } from "@/components/checkins/week-form";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { message } from "@/components/message";
 import { ReadStatus } from "@/components/read-status";
@@ -15,7 +16,7 @@ import { useDeviceDate } from "@/hooks/use-device-date";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import type { DayField } from "@/lib/checkins/summary";
 import { DAY_LIMITS } from "@/lib/coaching/limits";
-import { weekdayOf, weekStartOf } from "@/lib/coaching/weeks";
+import { addDays, weekdayOf, weekStartOf } from "@/lib/coaching/weeks";
 import { formatDayName, formatPlainDate, formatPlainRange } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
 import { api, type RouterOutputs } from "@/lib/trpc";
@@ -76,43 +77,71 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
   const report = useReportFailure();
   const drafts = useCheckinDrafts();
   const { checkin } = api.useUtils();
-  const { today, openDays } = first;
+  const { today, openDays, report: due } = first;
   const day = drafts.shownOn(today);
 
   const startOf = (date: string) => weekStartOf(date, weekdayOf(openDays.from));
-  const others = [...new Set([openDays.from, startOf(today), startOf(day)])].filter(
-    (weekStart) => weekStart !== first.weekStart
-  );
+  const unsentWeeks = Object.keys(drafts.weeks);
+  const others = [
+    ...new Set([openDays.from, startOf(today), startOf(day), ...unsentWeeks]),
+  ].filter((weekStart) => weekStart !== first.weekStart);
   const queries = api.useQueries((t) =>
     others.map((date) => t.checkin.week({ date, today }, FRESH))
   );
   const missing = queries.find(({ data }) => data === undefined);
   const weeks = [first, ...queries.flatMap(({ data }) => data ?? [])];
-  const week = weeks.find(({ weekStart }) => weekStart === startOf(day));
+  const weekFrom = (start: string) => weeks.find(({ weekStart }) => weekStart === start);
+  const week = weekFrom(startOf(day));
+  // With an earlier one, if something was typed there and not sent.
+  const forms = [...new Set([...unsentWeeks, ...(due ? [due.weekStart] : [])])].sort();
+  // It is what the day is for when the week has just ended, on its last day or the next.
+  const weeklyFirst =
+    due !== null && !due.checkin && today <= addDays(due.weekStart, 7);
 
-  const saveDay = api.checkin.saveDay.useMutation({
+  const options = {
     // Offline it fails at once instead of waiting for a connection: a save that
     // waits could arrive when the day means something else.
     networkMode: "always",
     // What was sent is health data too.
     gcTime: 0,
     onSuccess: () => toast.success(message("draftForm.saved"), { id: "saved" }),
-    onError: (error) => {
+    onError: (error: { data?: { domainErrorCode?: string | null } | null }) => {
       report(error);
-      // The day can have closed because a new week started here.
-      if (error.data?.domainErrorCode === "CHECKIN_DAY_NOT_OPEN") readDeviceDate();
+      // It can have closed because a new week started here.
+      if (error.data?.domainErrorCode?.endsWith("_NOT_OPEN")) readDeviceDate();
       // The coaching may have ended.
       void checkin.week.invalidate();
     },
-  });
+  } as const;
+  const saveDay = api.checkin.saveDay.useMutation(options);
+  const saveWeek = api.checkin.saveWeek.useMutation(options);
   const readAgain = () =>
     checkin.week.refetch(undefined, { type: "active" }, { throwOnError: true }).then(
       () => true,
       () => false
     );
 
-  return (
-    <Card>
+  const weekForms = forms.map((weekStart) => {
+    const isDue = weekStart === due?.weekStart;
+    // What they sent is not known yet.
+    if (!isDue && !weekFrom(weekStart)) return null;
+    return (
+      <WeekForm
+        key={weekStart}
+        weekStart={weekStart}
+        isOver={!isDue}
+        saved={(isDue ? due.checkin : weekFrom(weekStart)?.checkin) ?? null}
+        typed={drafts.weeks[weekStart] ?? {}}
+        setTyped={(change) => drafts.typeWeek(weekStart, change)}
+        save={async (answers) => {
+          await saveWeek.mutateAsync(answers);
+          return readAgain();
+        }}
+      />
+    );
+  });
+  const dayCard = (
+    <Card key="day">
       <CardContent className="space-y-4">
         <DayStrip
           open={openDays}
@@ -144,6 +173,8 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
       </CardContent>
     </Card>
   );
+  // One list, so a form that moves keeps the focus.
+  return weeklyFirst ? [...weekForms, dayCard] : [dayCard, ...weekForms];
 }
 
 /** What to know about the chosen day before logging it. */

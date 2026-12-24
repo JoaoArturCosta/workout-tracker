@@ -241,6 +241,139 @@ describe("the values of a day", () => {
   });
 });
 
+describe("the weekly form", () => {
+  const SCORES = {
+    "Adherence to the plan": "8",
+    Hunger: "4",
+    "Sleep quality": "7",
+    Energy: "0",
+    Stress: "10",
+    Drive: "9",
+  };
+  const fill = async (scores: Partial<typeof SCORES> = SCORES) => {
+    for (const [name, score] of Object.entries(scores)) await user.type(await field(name), score);
+  };
+  const send = () => screen.findByRole("button", { name: "Send weekly check-in" });
+  const range = async (text: string) =>
+    waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: /^Weekly check-in/ }).textContent?.replace(/\s/g, " ")
+      ).toBe(`Weekly check-in: ${text}`)
+    );
+
+  it("is sent whole, for the week that ended the day before the Check-in day", async () => {
+    itIs("2027-02-08T09:00");
+    const view = open(checkinServer());
+    await range("Feb 1 – 7, 2027");
+    await fill();
+    await user.type(await field("Notes for your coach"), " Boa semana ");
+    await user.click(await send());
+    expect(await screen.findByText("Saved")).toBeVisible();
+    expect(sent(view, "checkin.saveWeek")).toEqual([
+      {
+        weekStart: "2027-02-01",
+        adherence: 8,
+        hunger: 4,
+        sleepQuality: 7,
+        energy: 0,
+        stress: 10,
+        drive: 9,
+        summary: "Boa semana",
+      },
+    ]);
+  });
+
+  it("asks for every score, and says which are missing", async () => {
+    itIs("2027-02-08T09:00");
+    const view = open(checkinServer());
+    await fill({ "Adherence to the plan": "8", Hunger: "11" });
+    await user.click(await send());
+    expect(await screen.findAllByText("Enter a whole number from 0 to 10.")).toHaveLength(5);
+    expect(await field("Hunger")).toHaveFocus();
+    expect(await field("Notes for your coach")).toBeValid();
+    expect(sent(view, "checkin.saveWeek")).toEqual([]);
+  });
+
+  it("can be corrected once it is sent, and keeps the rest", async () => {
+    itIs("2027-02-08T09:00");
+    const server = checkinServer();
+    const answers = { adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9, summary: "Boa" };
+    server.weeklies.set("2027-02-01", answers);
+    const view = open(server);
+    expect(await screen.findByText("You sent this one. You can still correct it.")).toBeVisible();
+    await user.click(await field("Hunger"));
+    await user.keyboard("5");
+    await user.click(await screen.findByRole("button", { name: "Save weekly check-in" }));
+    await waitFor(() =>
+      expect(sent(view, "checkin.saveWeek")).toEqual([
+        { weekStart: "2027-02-01", ...answers, hunger: 5 },
+      ])
+    );
+  });
+
+  it("is about the earlier week until that one is sent", async () => {
+    // Sunday, the last day of the week from 1 February.
+    itIs("2027-02-07T20:00");
+    open(checkinServer());
+    await range("Jan 25 – 31, 2027");
+    await fill();
+    await user.click(await send());
+    await range("Feb 1 – 7, 2027");
+    expect(await field("Hunger")).toHaveValue("");
+  });
+
+  it("comes first only when a week has just ended and is not sent", async () => {
+    const order = () => {
+      const day = screen.getByLabelText("Steps");
+      const week = screen.getByLabelText("Hunger");
+      return day.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING ? "day" : "week";
+    };
+    const server = checkinServer();
+    server.weeklies.set("2027-01-25", { adherence: 1, hunger: 1, sleepQuality: 1, energy: 1, stress: 1, drive: 1, summary: null });
+    for (const [time, first] of [
+      ["2027-02-06T09:00", "day"],
+      ["2027-02-07T09:00", "week"],
+      ["2027-02-08T09:00", "week"],
+      ["2027-02-09T09:00", "day"],
+    ] as const) {
+      itIs(time);
+      const view = open(server);
+      await field("Steps");
+      expect([time, order()]).toEqual([time, first]);
+      view.unmount();
+    }
+    itIs("2027-02-08T09:00");
+    server.weeklies.set("2027-02-01", server.weeklies.get("2027-01-25")!);
+    open(server);
+    await field("Steps");
+    expect(order()).toBe("day");
+  });
+
+  it("keeps what was typed when it fails, when the page is left and on a new day", async () => {
+    itIs("2027-02-08T23:50");
+    const server = checkinServer();
+    const view = open(server);
+    await fill();
+    server.broken.save = refused("CHECKIN_WEEK_NOT_OPEN");
+    await user.click(await send());
+    expect(await screen.findByText("The check-in for this week can't be sent now.")).toBeVisible();
+    view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
+    itIs("2027-02-15T00:10");
+    view.show(page);
+    // The form of the new week is there too, and empty.
+    await waitFor(() => expect(screen.getAllByLabelText("Hunger")).toHaveLength(2));
+    const [old, current] = screen.getAllByLabelText("Hunger");
+    expect(old).toHaveValue("4");
+    expect(current).toHaveValue("");
+  });
+
+  it("is not there before a week has ended", async () => {
+    open(checkinServer({ sharedFrom: "2027-02-02" }));
+    await field("Steps");
+    expect(screen.queryByLabelText("Hunger")).toBeNull();
+  });
+});
+
 describe("the check-in page", () => {
   it("says so to a person without a coach", async () => {
     open(checkinServer(), undefined, {

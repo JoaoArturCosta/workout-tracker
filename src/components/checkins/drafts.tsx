@@ -2,16 +2,20 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 
 import type { Typed } from "@/components/coaching/use-draft-form";
 import type { DayField } from "@/lib/checkins/summary";
+import type { WEEKLY_LIMITS } from "@/lib/coaching/limits";
 
 export type DayDraft = Typed<DayField>;
+export type WeekDraft = Typed<keyof typeof WEEKLY_LIMITS>;
 
 interface Drafts {
   /** The day to log that someone chose, and the date on which they did. */
   readonly chosen: { readonly date: string; readonly on: string } | null;
   readonly days: { readonly [date: string]: DayDraft };
+  /** By the first day of the week. */
+  readonly weeks: { readonly [weekStart: string]: WeekDraft };
 }
 
-const none: Drafts = { chosen: null, days: {} };
+const none: Drafts = { chosen: null, days: {}, weeks: {} };
 
 const useDraftState = () => {
   const [drafts, setDrafts] = useState(none);
@@ -50,9 +54,10 @@ export function useCheckinDrafts() {
   const state = useContext(DraftContext);
   if (!state) throw new Error("CheckinDrafts is missing");
   const { drafts, setDrafts } = state;
-  const { chosen, days } = drafts;
+  const { chosen, days, weeks } = drafts;
   return {
     days,
+    weeks,
     shownOn: (today: string) => shownOn(today, drafts),
     holdsUnsaved: chosen !== null && days[chosen.date] !== undefined,
     choose: (date: string, today: string) =>
@@ -69,5 +74,7 @@ export function useCheckinDrafts() {
         chosen: shownOn(today, now) === date ? { date, on: today } : now.chosen,
         days: changed(now.days, date, change),
       })),
+    typeWeek: (weekStart: string, change: (now: WeekDraft) => WeekDraft) =>
+      setDrafts((now) => ({ ...now, weeks: changed(now.weeks, weekStart, change) })),
   };
 }
