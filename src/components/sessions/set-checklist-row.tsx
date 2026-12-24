@@ -54,16 +54,22 @@ export interface SetChecklistRowProps {
   onSelect?: () => void;
 }
 
-interface DraftValues {
-  load: string;
-  actual: string;
-  effort: string;
+/**
+ * Only the fields the athlete typed in, as typed. The others keep following
+ * the saved or prior values, which can still change.
+ */
+interface Typed {
+  load?: string;
+  actual?: string;
+  effort?: string;
 }
 
-/** What the athlete typed over the saved or prior values, and its save. */
-type Draft =
-  | { type: "clean" }
-  | { type: "editing" | "submitting"; values: DraftValues };
+interface Draft {
+  typed: Typed;
+  submitting: boolean;
+}
+
+const CLEAN: Draft = { typed: {}, submitting: false };
 
 export function SetChecklistRow({
   setId,
@@ -99,15 +105,11 @@ export function SetChecklistRow({
   const priorLoad = !hasOwnResult ? prior?.externalLoadKg : undefined;
   const priorValue = !hasOwnResult ? (mode === "Duration" ? prior?.actualSeconds : prior?.actualReps) : undefined;
   const priorEffort = !hasOwnResult ? prior?.rpe : undefined;
-  const [draft, setDraft] = useState<Draft>({ type: "clean" });
-  const { load, actual, effort } =
-    draft.type === "clean"
-      ? {
-          load: String(hasOwnResult ? externalLoadKg ?? 0 : priorLoad ?? externalLoadKg ?? 0),
-          actual: String(value ?? priorValue ?? ""),
-          effort: String(hasOwnResult ? rpe ?? "" : priorEffort ?? rpe ?? ""),
-        }
-      : draft.values;
+  const [draft, setDraft] = useState(CLEAN);
+  const { typed } = draft;
+  const load = typed.load ?? String(hasOwnResult ? externalLoadKg ?? 0 : priorLoad ?? externalLoadKg ?? 0);
+  const actual = typed.actual ?? String(value ?? priorValue ?? "");
+  const effort = typed.effort ?? String(hasOwnResult ? rpe ?? "" : priorEffort ?? rpe ?? "");
   const togglingCompletionRef = useRef(false);
   const loadInputRef = useRef<HTMLInputElement>(null);
   const actualValueInputRef = useRef<HTMLInputElement>(null);
@@ -121,8 +123,8 @@ export function SetChecklistRow({
     onFocusHandled?.();
   }, [focusInput, onFocusHandled, selected]);
 
-  const edit = (change: Partial<DraftValues>) =>
-    setDraft({ type: "editing", values: { load, actual, effort, ...change } });
+  const edit = (change: Typed) =>
+    setDraft({ typed: { ...typed, ...change }, submitting: false });
 
   const readResult = (): SetChecklistResult | null => {
     const loadValue = Number(load);
@@ -138,24 +140,23 @@ export function SetChecklistRow({
   };
 
   const submit = async (save: () => Promise<boolean>) => {
-    const values = { load, actual, effort };
-    const submitting: Draft = { type: "submitting", values };
+    const submitting: Draft = { typed, submitting: true };
     setDraft(submitting);
     const saved = await save().catch(() => false);
     // Keep anything typed since, and keep a failed save so it can be retried.
     setDraft((now) =>
-      now !== submitting ? now : saved ? { type: "clean" } : { type: "editing", values }
+      now !== submitting ? now : saved ? CLEAN : { typed, submitting: false }
     );
   };
 
   const saveOnBlur = () => {
-    if (!completed || togglingCompletionRef.current || !onSave || draft.type !== "editing") return;
+    if (!completed || togglingCompletionRef.current || !onSave || draft.submitting || Object.keys(typed).length === 0) return;
     const result = readResult();
     if (result) void submit(() => onSave(result));
   };
 
   const complete = () => {
-    if (!onComplete || draft.type === "submitting") return;
+    if (!onComplete || draft.submitting) return;
     const result = readResult();
     if (!result) {
       onSelect?.();

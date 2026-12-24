@@ -360,5 +360,47 @@ describe("SetChecklistRow", () => {
 
       expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 72, actualReps: 8, rpe: null });
     });
+
+    it("is the prior one when it arrives after the reps were typed", async () => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      const { rerender } = render(<SetChecklistRow {...baseProps} selected onComplete={onComplete} />);
+
+      await user.type(screen.getByLabelText("Reps"), "9");
+      rerender(<SetChecklistRow {...baseProps} selected prior={prior} onComplete={onComplete} />);
+      await user.click(checkbox());
+
+      expect(onComplete).toHaveBeenCalledWith({ externalLoadKg: 50, actualReps: 9, rpe: null });
+    });
+
+    it("is the server's when control returns while the reps are being edited", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => true);
+      const { rerender } = render(<SetChecklistRow {...completed} externalLoadKg={60} onSave={onSave} />);
+
+      await user.clear(screen.getByLabelText("Reps"));
+      await user.type(screen.getByLabelText("Reps"), "9");
+      // Another device takes control and saves 70 kg.
+      rerender(<SetChecklistRow {...completed} externalLoadKg={60} readOnly onSave={onSave} />);
+      rerender(<SetChecklistRow {...completed} externalLoadKg={70} readOnly onSave={onSave} />);
+      rerender(<SetChecklistRow {...completed} externalLoadKg={70} onSave={onSave} />);
+      await user.click(screen.getByLabelText("Reps"));
+      await user.tab();
+
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 70, actualReps: 9, rpe: null });
+    });
+
+    it("leaves untouched reps and RPE to the server too", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => true);
+      const { rerender } = render(<SetChecklistRow {...completed} externalLoadKg={60} rpe={7} onSave={onSave} />);
+
+      await user.clear(screen.getByLabelText("Weight"));
+      await user.type(screen.getByLabelText("Weight"), "72");
+      rerender(<SetChecklistRow {...completed} externalLoadKg={70} actualReps={11} rpe={9} onSave={onSave} />);
+      await user.tab();
+
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 72, actualReps: 11, rpe: 9 });
+    });
   });
 });
