@@ -33,7 +33,7 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Workout templates](./templates.md): create, edit, reorder, duplicate, archive.
 - [Offline and device control](./offline-and-devices.md): offline changes, read-only second device, takeover, hand-off, sync conflicts.
 - [Account menu](./account.md): rest alert setup, signing out.
-- [Language](./language.md): switch, other devices, offline start, time zone.
+- [Language](./language.md): switch, other devices, offline start, time zone, a whole workout in Portuguese.
 - [App updates](./updates.md): a new page in an old tab, unknown addresses.
 - [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
 
