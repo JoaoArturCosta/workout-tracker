@@ -496,6 +496,21 @@ describe("SetChecklistRow", () => {
 
       expect(weight).toHaveValue("62,5");
     });
+
+    it("is replaced by typing after another press, until something is typed", async () => {
+      const user = userEvent.setup();
+      render(<SetChecklistRow {...baseProps} selected prior={{ ...prior, externalLoadKg: 8 }} />);
+      const weight = screen.getByLabelText<HTMLInputElement>("Weight");
+
+      await user.click(weight);
+      await user.pointer({ keys: "[MouseLeft]", target: weight, offset: 1 });
+      await user.keyboard("10");
+      expect(weight).toHaveValue("10");
+
+      await user.pointer({ keys: "[MouseLeft]", target: weight, offset: 2 });
+      await user.keyboard(",5");
+      expect(weight).toHaveValue("10,5");
+    });
   });
 
   describe("a refused field", () => {
