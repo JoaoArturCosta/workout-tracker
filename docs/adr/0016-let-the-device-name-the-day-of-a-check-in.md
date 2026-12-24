@@ -1,0 +1,47 @@
+# Let the device name the day of a check-in
+
+A daily check-in is about a day where the client is, and only their device knows which day that is. So the screen names the day, on the button too, and the server never works it out from the time a save arrives. We rejected that rule because a client who logs at 23:59, or on a trip, would fill a day they did not mean. The server only checks the day against its own date in UTC, which is at most one day away from any device.
+
+## Who owns what
+
+- **A day belongs to the athlete, a weekly check-in to the relationship.** `daily_checkins` has one row for each athlete and date, and `weekly_checkins` one for each Coaching relationship and first day of a Coaching week. Weight and sleep are the client's own history and stay with them under a later coach. The six scores and the note answer one coach.
+- **So a query on days must apply the start date itself.** The key does not name a coach. `src/server/coaching/checkins.ts` reads a client's days for a coach from the start date on, and `coachClientProcedure` hands it that date.
+- The client sees their days from before the start. The screen says that the coach does not.
+
+## Which days are open
+
+- This Coaching week and the one before it. `src/lib/checkins/window.ts` holds the whole rule.
+- The server takes one day more on each side, for devices ahead of UTC or behind it. On the Check-in day it therefore still takes the week that the screen has just dropped.
+- The server refuses any other day with `CHECKIN_DAY_NOT_OPEN`. The screen never decides that. It names the open days and keeps what was typed.
+- If the device names a date that exists nowhere on Earth now, its clock is wrong. The server then answers with the date in the relationship's time zone.
+
+## Which week the weekly form is about
+
+- The latest week whose last day has come. On the Check-in day that is the week that ended the day before. The server names it in `report`, and the form shows its dates.
+- On the last day of a week, the week before it comes first if it was not sent.
+- `week_start` is a Check-in day, so a feature that changes the Check-in day must move `weekly_checkins` with `daily_targets`.
+- A weekly check-in is saved whole. A day is saved field by field, so a page left open on another device does not undo a newer value.
+
+## What the numbers mean
+
+- An average skips an empty day, counts a typed zero, and is rounded once. The number of days stands beside it.
+- The weight change is this week's average minus last week's, subtracted before rounding, as a spreadsheet does it.
+- Steps are judged on the average, cardio and workouts on the total of the week. There is no verdict on those totals when the coaching started inside the week, and the screen says "Not met" only when the week is over.
+- Calories, macros and sleep show the distance from the target and no verdict. Water has a target and is not logged.
+- The targets are those in force on the first day of the week.
+- No number is stored. `summarizeWeek` computes them on each read, for the client and the coach alike, from the days that the coach can see.
+
+## What was typed stays in the memory of the page
+
+- `CheckinDrafts` in `src/components/checkins/drafts.tsx` keeps one draft for each day and week, above the routes, for the signed-in account. Leaving the page or a failed save keeps them. A reload loses them, and so does signing out.
+- They never go to `localStorage`, `sessionStorage` or IndexedDB. The offline workout keeps its actions on the device; health values do not get that.
+- A save does not wait for a connection. One that waits could arrive when the day means something else.
+- A chosen day stays chosen while it holds unsaved values, also after midnight.
+
+## What this does not catch
+
+- A request that the network delivers twice, or late, overwrites a newer value while the day is open.
+- A first invite accepted during a save is not held back, because its row names no client until then. It does no harm: a save needs an Active coach.
+- With statement logging on, a normal save puts health values in the Postgres log. See [ADR 0014](0014-keep-what-a-coach-writes-for-themself-in-its-own-table.md).
+- After a release, the next change of page reloads the app, and unsaved values are lost.
+- A closed week still changes in one number: its weight change follows the days of the week before it, while those are open.

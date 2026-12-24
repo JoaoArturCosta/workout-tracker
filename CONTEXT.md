@@ -143,7 +143,7 @@ The first day of a Client's data that their Coach can see, in the time zone the 
 _Avoid_: Join date, accepted date
 
 **Check-in day**:
-The weekday a Coach and a Client agree on for the weekly check-in, and the first day of each Coaching week. It never changes after the first acceptance, also not with a later Invite. A later way to change it must move the Daily targets in the same transaction, because they start on that day.
+The weekday a Coach and a Client agree on for the weekly check-in, and the first day of each Coaching week. It never changes after the first acceptance, also not with a later Invite. A later way to change it must move the Daily targets and the Weekly check-ins in the same transaction, because they start on that day.
 _Avoid_: Review day, week start
 
 **Coaching week**:
@@ -161,3 +161,19 @@ _Avoid_: Feedback, comments
 **Daily targets**:
 What a Coach asks of a Client: steps, calories, protein, carbs, fat, sleep and water for each day, cardio and workouts for each week. They hold from the first day of a Coaching week until later ones start. A Coach can set them for this week and the next, never for one that has passed.
 _Avoid_: Goals, macros, limits
+
+**Daily check-in**:
+What an athlete logs for one date: weight, calories, protein, carbs, fat, sleep, steps and cardio. Any of them can be empty. It belongs to the athlete, and a Coach sees it from the Start date on.
+_Avoid_: Daily log, entry
+
+**Weekly check-in**:
+What a Client answers about one Coaching week: how well they followed the plan, hunger, sleep quality, energy, stress and drive, each from 0 to 10, and a note. It belongs to the Coaching relationship. On the Check-in day it is about the week that ended the day before.
+_Avoid_: Review, report
+
+**Open day**:
+A date that a Client can still log: any day of this Coaching week up to today, and of the one before. Today is the date on their device.
+_Avoid_: Editable day
+
+**Week summary**:
+The averages, totals and weight change of one Coaching week, computed from the days that the Coach sees. An average counts only the days that have a value. The Client and the Coach see the same numbers.
+_Avoid_: Weekly stats
