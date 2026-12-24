@@ -48,9 +48,9 @@ export class Db extends Context.Service<
      *
      * A failed `Tx.run` always fails the whole transaction, even if the effect
      * catches it. So do a nested `Db.transaction`, a `Db.run` inside, and a raw
-     * `rollback` or `commit`. For a duplicate you expect, use
-     * `onConflictDoNothing`. Join every fiber you fork: one still in `Tx.run` at
-     * the end is a bug and dies.
+     * `rollback` or `commit`, within the limits ADR 0011 names. For a duplicate
+     * you expect, use `onConflictDoNothing`. Join every fiber you fork: one
+     * still in `Tx.run` at the end is a bug and dies.
      *
      * An effect that needs `Db` does not compile here, so neither does a
      * `Db.run` or a nested transaction. One that was already given its `Db`, with
