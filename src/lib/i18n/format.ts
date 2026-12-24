@@ -68,6 +68,24 @@ export function formatDayAndMonth(locale: Locale, day: string): string {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
+/** The same for the days from `from` to `to`, both included. */
+export function formatPlainRange(locale: Locale, from: string, to: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
+    new Date(`${from}T00:00:00Z`),
+    new Date(`${to}T00:00:00Z`)
+  );
+}
+
+/** A day near today with its weekday, such as "Wednesday, February 3". */
+export function formatDayName(locale: Locale, day: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
 /** The day of a moment in the time zone of the device, such as "2027-01-04". */
 export function plainDateOf(value: Date): string {
   const part = (number: number) => String(number).padStart(2, "0");
@@ -82,3 +100,7 @@ export function weekdayName(locale: Locale, weekday: number): string {
     // 4 January 2027 is a Monday.
   }).format(new Date(Date.UTC(2027, 0, 3 + weekday)));
 }
+
+/** Its first three letters, such as "Wed", for a narrow column. */
+export const shortWeekdayName = (locale: Locale, weekday: number) =>
+  weekdayName(locale, weekday).slice(0, 3);

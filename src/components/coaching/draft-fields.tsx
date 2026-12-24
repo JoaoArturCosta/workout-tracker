@@ -5,7 +5,7 @@ import type { DraftForm } from "@/components/coaching/use-draft-form";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Limit } from "@/lib/coaching/limits";
@@ -20,24 +20,37 @@ export function DraftFields<Name extends FieldName>({
   form,
   names,
   disabled = false,
+  labels = {},
+  hint,
+  compact = false,
+  save,
 }: {
   form: DraftForm<Name>;
   names: readonly Name[];
   /** What was typed cannot be saved now. */
   disabled?: boolean;
+  /** Other words for some fields. */
+  labels?: { readonly [name in Name]?: string };
+  /** Stands under a field. */
+  hint?: (name: Name) => string | null;
+  /** Two short fields in a row on a phone too. */
+  compact?: boolean;
+  /** What the button says. */
+  save?: string;
 }) {
   const t = useTranslations("draftForm");
   const text = useFieldText();
   const refusal = useRefusal();
   return (
     <form noValidate className="space-y-4" onSubmit={(event) => void form.submit(event)}>
-      <div className="grid items-start gap-4 sm:grid-cols-2">
+      <div className={cn("grid items-start gap-4 sm:grid-cols-2", compact && "grid-cols-2")}>
         {names.map((name) => {
           const { limit, refused, typed, control } = form.field(name);
           const long = "maxLength" in limit && limit.maxLength > ONE_LINE;
+          const about = hint?.(name);
           return (
-            <Field key={name} invalid={refused} className={cn("gap-2", long && "sm:col-span-2")}>
-              <FieldLabel htmlFor={control.id}>{text.label(name)}</FieldLabel>
+            <Field key={name} invalid={refused} className={cn("gap-2", long && (compact ? "col-span-2" : "sm:col-span-2"))}>
+              <FieldLabel htmlFor={control.id}>{labels[name] ?? text.label(name)}</FieldLabel>
               {"decimals" in limit ? (
                 <DecimalInput
                   {...control}
@@ -49,13 +62,14 @@ export function DraftFields<Name extends FieldName>({
               ) : (
                 <Input {...control} type={"min" in limit ? "date" : "text"} autoComplete="off" />
               )}
+              {about && <FieldDescription>{about}</FieldDescription>}
               <FieldError>{refusal(limit)}</FieldError>
             </Field>
           );
         })}
       </div>
       <Button type="submit" disabled={disabled || !form.canSave}>
-        {t("save")}
+        {save ?? t("save")}
       </Button>
     </form>
   );

@@ -1,6 +1,7 @@
 import * as React from "react"
 import {
   Field as FieldPrimitive,
+  FieldDescription as FieldDescriptionPrimitive,
   FieldError as FieldErrorPrimitive,
   FieldLabel as FieldLabelPrimitive,
 } from "@ui-sdk/react/field"
@@ -43,6 +44,21 @@ function FieldLabel({
   )
 }
 
+/** Describes the control. */
+function FieldDescription({
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof FieldDescriptionPrimitive>, "className"> & {
+  className?: string
+}) {
+  return (
+    <FieldDescriptionPrimitive
+      className={cn("text-xs text-muted-foreground", className)}
+      {...props}
+    />
+  )
+}
+
 /** Shows, and describes the control, while its Field is `invalid`. */
 function FieldError({
   className,
@@ -58,4 +74,4 @@ function FieldError({
   )
 }
 
-export { Field, FieldError, FieldLabel }
+export { Field, FieldDescription, FieldError, FieldLabel }

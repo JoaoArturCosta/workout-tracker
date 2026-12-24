@@ -1,0 +1,73 @@
+import { createContext, useContext, useState, type ReactNode } from "react";
+
+import type { Typed } from "@/components/coaching/use-draft-form";
+import type { DayField } from "@/lib/checkins/summary";
+
+export type DayDraft = Typed<DayField>;
+
+interface Drafts {
+  /** The day to log that someone chose, and the date on which they did. */
+  readonly chosen: { readonly date: string; readonly on: string } | null;
+  readonly days: { readonly [date: string]: DayDraft };
+}
+
+const none: Drafts = { chosen: null, days: {} };
+
+const useDraftState = () => {
+  const [drafts, setDrafts] = useState(none);
+  return { drafts, setDrafts };
+};
+const DraftContext = createContext<ReturnType<typeof useDraftState> | null>(null);
+
+/**
+ * Holds what was typed in a check-in and not saved. It is above the pages, so it
+ * outlives a look at another one, and below the account, so nobody else gets it.
+ * It is health data: it stays in memory and goes nowhere else.
+ */
+export function CheckinDrafts({ children }: { children: ReactNode }) {
+  return <DraftContext value={useDraftState()}>{children}</DraftContext>;
+}
+
+/** `drafts` without the ones that hold nothing. */
+const changed = <Draft extends object>(
+  drafts: { readonly [date: string]: Draft },
+  date: string,
+  change: (now: Draft) => Draft
+) => {
+  const { [date]: now = {} as Draft, ...others } = drafts;
+  const next = change(now);
+  return Object.keys(next).length > 0 ? { ...others, [date]: next } : others;
+};
+
+/**
+ * The day to show on `today`. A choice holds for the date on which it was made, and
+ * for as long as its day has something that is not saved.
+ */
+const shownOn = (today: string, { chosen, days }: Drafts) =>
+  chosen && (chosen.on === today || days[chosen.date]) ? chosen.date : today;
+
+export function useCheckinDrafts() {
+  const state = useContext(DraftContext);
+  if (!state) throw new Error("CheckinDrafts is missing");
+  const { drafts, setDrafts } = state;
+  const { chosen, days } = drafts;
+  return {
+    days,
+    shownOn: (today: string) => shownOn(today, drafts),
+    holdsUnsaved: chosen !== null && days[chosen.date] !== undefined,
+    choose: (date: string, today: string) =>
+      setDrafts((now) => ({ ...now, chosen: { date, on: today } })),
+    /** Keeps the page on a day that was just saved, unless it moved to another one. */
+    stayOn: (date: string, today: string) =>
+      setDrafts((now) =>
+        now.chosen?.date === date ? { ...now, chosen: { date, on: today } } : now
+      ),
+    /** Typing in the day that is shown chooses it, so midnight does not change it. */
+    typeDay: (date: string, today: string, change: (now: DayDraft) => DayDraft) =>
+      setDrafts((now) => ({
+        ...now,
+        chosen: shownOn(today, now) === date ? { date, on: today } : now.chosen,
+        days: changed(now.days, date, change),
+      })),
+  };
+}

@@ -111,6 +111,11 @@
       "loading": "Loading the profile…",
       "failed": "Could not load this profile."
     },
+    "checkin": {
+      "offline": "You are offline. Your check-in opens only with a connection.",
+      "loading": "Loading your check-in…",
+      "failed": "Could not load your check-in."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -289,6 +294,8 @@
     "inviteChanged": "Your coach changed this invite. Read it again before you accept.",
     "checkinDayFixed": "The Check-in day of a former client can't change.",
     "targetsWeekPassed": "This week has passed, so its targets can't change. Choose a week and save again.",
+    "checkinDayNotOpen": "This day can't be changed now. Choose one of the open days.",
+    "checkinWeekNotOpen": "The check-in for this week can't be sent now.",
     "signInFailed": "Could not start the sign-in. Check your connection and try again."
   },
   "workoutList": {
@@ -659,7 +666,9 @@
     "waterL": "Water",
     "planLabel": "Plan name",
     "nextPaymentDate": "Next payment date",
-    "notes": "Private notes"
+    "notes": "Private notes",
+    "weightKg": "Weight",
+    "cardioMinutes": "Cardio"
   },
   "unit": {
     "cm": "cm",
@@ -697,5 +706,20 @@
     "inherited": "Next week keeps this week's targets until you save others.",
     "notesTitle": "Your notes",
     "notesHelp": "Only you see this. Your client does not."
+  },
+  "checkin": {
+    "signIn": "Sign in to log your check-in.",
+    "title": "Your check-in",
+    "noCoach": "You have no coach right now, so there is no check-in to fill in.",
+    "home": "Back to home",
+    "day": "Day",
+    "dayState": "{day}{logged, select, yes {, logged} other {}}{unsaved, select, yes {, not saved} other {}}",
+    "saveDay": "Save {day}",
+    "steps": "Steps",
+    "target": "Target: {value}",
+    "cardioWeek": "This week: {total}",
+    "cardioTarget": "This week: {total}. Target: {target}",
+    "notShared": "This day is from before your coaching started on {date}. Your coach does not see it.",
+    "closed": "This day has closed. You can log {range}. What you typed is still here."
   }
 }

@@ -1,0 +1,104 @@
+import { refuse } from "@/test/api";
+import { summarizeWeek, type DayValues } from "@/lib/checkins/summary";
+import { offeredDays, weeksToReport } from "@/lib/checkins/window";
+import type { TargetValues } from "@/lib/coaching/profile";
+import { addDays, weekStartOf } from "@/lib/coaching/weeks";
+import type { RouterOutputs } from "@/lib/trpc";
+
+type OwnWeek = RouterOutputs["checkin"]["week"];
+type Weekly = NonNullable<OwnWeek["checkin"]>;
+
+export const NO_DAY: DayValues = {
+  weightKg: null,
+  caloriesKcal: null,
+  proteinG: null,
+  carbsG: null,
+  fatG: null,
+  sleepHours: null,
+  steps: null,
+  cardioMinutes: null,
+};
+export const NO_TARGETS: TargetValues = {
+  steps: null,
+  caloriesKcal: null,
+  proteinG: null,
+  carbsG: null,
+  fatG: null,
+  sleepHours: null,
+  cardioMinutesWeek: null,
+  workoutsWeek: null,
+  waterL: null,
+};
+
+/** The check-ins of one client whose Check-in day is Monday, as the server keeps them. */
+export function checkinServer({
+  sharedFrom = "2027-01-04",
+  targets = null as TargetValues | null,
+  workouts = 0,
+} = {}) {
+  const days = new Map<string, DayValues>();
+  const weeklies = new Map<string, Weekly>();
+  const listed = (from: string, to: string) =>
+    [...days].filter(([date]) => from <= date && date <= to).sort()
+      .map(([localDate, values]) => ({ localDate, ...values }));
+  const week = (date: string) => {
+    const weekStart = weekStartOf(date, 1);
+    const shared = (from: string, to: string) => listed(from > sharedFrom ? from : sharedFrom, to);
+    return {
+      weekStart,
+      days: shared(weekStart, addDays(weekStart, 6)),
+      checkin: weeklies.get(weekStart) ?? null,
+      targets,
+      summary: summarizeWeek({
+        week: shared(weekStart, addDays(weekStart, 6)),
+        before: shared(addDays(weekStart, -7), addDays(weekStart, -1)),
+        workouts,
+        targets,
+        isWhole: sharedFrom <= weekStart,
+      }),
+      changedAt: null as string | null,
+    };
+  };
+  return {
+    days,
+    weeklies,
+    clientWeek: week,
+    /** Set to refuse or fail the next answers. */
+    broken: {} as { read?: () => never; save?: () => never },
+    handlers() {
+      return {
+        "checkin.week": ({ date, today }: { date: string; today: string }): OwnWeek => {
+          this.broken.read?.();
+          const { weekStart, ...rest } = week(date);
+          const reports = weeksToReport(today, 1)
+            .filter((start) => addDays(start, 6) >= sharedFrom)
+            .map((start) => ({ weekStart: start, checkin: weeklies.get(start) ?? null }));
+          return {
+            weekStart,
+            ...rest,
+            days: listed(weekStart, addDays(weekStart, 6)),
+            sharedFrom,
+            today,
+            openDays: offeredDays(today, 1),
+            report: reports.find(({ checkin }) => !checkin) ?? reports.at(-1) ?? null,
+          };
+        },
+        "checkin.saveDay": ({ date, values }: { date: string; values: Partial<DayValues> }) => {
+          this.broken.save?.();
+          days.set(date, { ...NO_DAY, ...days.get(date), ...values });
+          return { ok: true };
+        },
+        "checkin.saveWeek": ({ weekStart, ...answers }: { weekStart: string } & Weekly) => {
+          this.broken.save?.();
+          weeklies.set(weekStart, answers);
+          return { ok: true };
+        },
+      };
+    },
+  };
+}
+
+export const down = (): never => {
+  throw new Error("down");
+};
+export const refused = (code: string) => (): never => refuse(409, code);

@@ -1,0 +1,284 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { CheckinDrafts } from "@/components/checkins/drafts";
+import { toast } from "@/components/ui/toast";
+import { refuse, renderWithApi, type Handlers } from "@/test/api";
+import { checkinServer, down, NO_DAY, NO_TARGETS, refused } from "@/test/checkins";
+import { Marked, Portuguese, untranslatedText } from "@/test/locale";
+import CheckInPage from "./check-in";
+
+const auth = vi.hoisted(() => ({ session: {} as object }));
+vi.mock("@/lib/session-client", () => ({
+  signIn: vi.fn(async () => true),
+  useSession: () => auth.session,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+
+/** Moves the clock of the device. 3 February 2027 is a Wednesday. */
+const itIs = (time: string) => vi.setSystemTime(new Date(`${time}:00`));
+
+const user = userEvent.setup();
+beforeEach(() => {
+  toast.dismiss();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  itIs("2027-02-03T09:00");
+  auth.session = { status: "authenticated", data: { user: { id: "me" } } };
+});
+afterEach(() => vi.useRealTimers());
+
+const page = <CheckinDrafts><CheckInPage /></CheckinDrafts>;
+const open = (
+  server: ReturnType<typeof checkinServer>,
+  options?: Parameters<typeof renderWithApi>[2],
+  handlers: Handlers = {}
+) => renderWithApi(page, { ...server.handlers(), ...handlers }, options);
+const sent = ({ request }: ReturnType<typeof open>, path = "checkin.saveDay") =>
+  request.mock.calls.filter(([called]) => called === path).map(([, input]) => input);
+
+const field = (name: string) => screen.findByLabelText(name);
+const day = (name: string | RegExp) => screen.findByRole("button", { name });
+const save = (date: string) => screen.findByRole("button", { name: `Save ${date}` });
+const comeBack = () => act(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+describe("the days to log", () => {
+  it("are the ones the server says are open, with today chosen", async () => {
+    const server = checkinServer();
+    server.days.set("2027-02-01", { ...NO_DAY, steps: 0 });
+    server.days.set("2027-02-02", NO_DAY);
+    open(server);
+    const strip = await screen.findByRole("group", { name: "Day" });
+    await day("Monday, February 1, logged");
+    expect(within(strip).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Monday, January 25",
+      "Tuesday, January 26",
+      "Wednesday, January 27",
+      "Thursday, January 28",
+      "Friday, January 29",
+      "Saturday, January 30",
+      "Sunday, January 31",
+      "Monday, February 1, logged",
+      "Tuesday, February 2",
+      "Wednesday, February 3",
+    ]);
+    expect(await day("Wednesday, February 3")).toHaveAttribute("aria-pressed", "true");
+    expect(await save("Wednesday, February 3")).toBeDisabled();
+  });
+
+  it("start with the new day when the phone was left open overnight", async () => {
+    open(checkinServer());
+    await save("Wednesday, February 3");
+    itIs("2027-02-04T07:00");
+    comeBack();
+    expect(await save("Thursday, February 4")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save Wednesday, February 3" })).toBeNull();
+  });
+
+  it("keep the chosen one while it holds unsaved values, also on a new day", async () => {
+    const server = checkinServer();
+    const view = open(server);
+    await user.type(await field("Steps"), "9000");
+    itIs("2027-02-04T00:10");
+    comeBack();
+    await day("Thursday, February 4");
+    expect(await field("Steps")).toHaveValue("9000");
+    await user.click(await save("Wednesday, February 3"));
+    await waitFor(() => expect(sent(view)).toEqual([{ date: "2027-02-03", values: { steps: 9000 } }]));
+    // It stays on the day that was saved, to see it.
+    await day("Wednesday, February 3, logged");
+    expect(await save("Wednesday, February 3")).toBeDisabled();
+  });
+
+  it("follow the date of the server when the clock of the device is wrong", async () => {
+    const server = checkinServer();
+    const week = server.handlers()["checkin.week"];
+    itIs("2031-06-10T09:00");
+    open(server, undefined, {
+      "checkin.week": ({ date }: { date: string }) => week({ date, today: "2027-02-03" }),
+    });
+    server.days.set("2027-02-03", { ...NO_DAY, steps: 700 });
+    expect(await field("Steps")).toHaveValue("700");
+    expect(await save("Wednesday, February 3")).toBeVisible();
+  });
+
+  it("say which ones the coach does not see", async () => {
+    open(checkinServer({ sharedFrom: "2027-01-28" }));
+    const note = /from before your coaching started on Jan 28, 2027. Your coach does not see it/;
+    await user.click(await day("Thursday, January 28"));
+    expect(screen.queryByText(note)).toBeNull();
+    await user.click(await day("Wednesday, January 27"));
+    expect(await screen.findByText(note)).toBeVisible();
+  });
+});
+
+describe("the values of a day", () => {
+  it("are saved for the day on the button, and only the ones that changed", async () => {
+    const server = checkinServer();
+    server.days.set("2027-01-30", { ...NO_DAY, weightKg: 80.5, steps: 4000, sleepHours: 7 });
+    const view = open(server);
+    await user.click(await day(/^Saturday, January 30/));
+    expect(await field("Weight (kg)")).toHaveValue("80.5");
+    await user.click(await field("Weight (kg)"));
+    await user.keyboard("80,25");
+    await user.clear(await field("Sleep (h)"));
+    await user.click(await save("Saturday, January 30"));
+    expect(await screen.findByText("Saved")).toBeVisible();
+    expect(sent(view)).toEqual([
+      { date: "2027-01-30", values: { weightKg: 80.25, sleepHours: null } },
+    ]);
+    await waitFor(() => expect(screen.getByLabelText("Weight (kg)")).toHaveValue("80.25"));
+    expect(await field("Steps")).toHaveValue("4000");
+    expect(await save("Saturday, January 30")).toBeDisabled();
+  });
+
+  it("have the target beside them, and the cardio of the week", async () => {
+    const server = checkinServer({
+      targets: { ...NO_TARGETS, caloriesKcal: 2150, sleepHours: 7.5, cardioMinutesWeek: 150 },
+    });
+    server.days.set("2027-02-01", { ...NO_DAY, cardioMinutes: 40 });
+    open(server);
+    expect(await field("Calories (kcal)")).toHaveAccessibleDescription("Target: 2150 kcal");
+    expect(await field("Sleep (h)")).toHaveAccessibleDescription("Target: 7.5 h");
+    expect(await field("Cardio (min)")).toHaveAccessibleDescription("This week: 40 min. Target: 150 min");
+    expect(await field("Steps")).not.toHaveAccessibleDescription();
+  });
+
+  it("stay on the screen when the save fails, and can be saved again", async () => {
+    const server = checkinServer();
+    const view = open(server);
+    await user.type(await field("Protein (g)"), "140");
+    server.broken.save = down;
+    server.broken.read = down;
+    await user.click(await save("Wednesday, February 3"));
+    expect(
+      await screen.findByText("Can't reach the server. Try again when connected.")
+    ).toBeVisible();
+    expect(await field("Protein (g)")).toHaveValue("140");
+    server.broken = {};
+    await user.click(await save("Wednesday, February 3"));
+    await day("Wednesday, February 3, logged");
+    expect(sent(view)).toHaveLength(2);
+    expect(server.days.get("2027-02-03")).toMatchObject({ proteinG: 140 });
+  });
+
+  it("stay when the day has closed, with the days that are open", async () => {
+    const server = checkinServer();
+    open(server);
+    await user.click(await day("Monday, January 25"));
+    await user.type(await field("Steps"), "8000");
+    // The page stays in view while a new week starts.
+    itIs("2027-02-08T09:00");
+    server.broken.save = refused("CHECKIN_DAY_NOT_OPEN");
+    await user.click(await save("Monday, January 25"));
+    expect(await screen.findByText(/You can log Feb 1 – 8, 2027\./)).toBeVisible();
+    expect(screen.getByText("This day can't be changed now. Choose one of the open days.")).toBeVisible();
+    expect(await field("Steps")).toHaveValue("8000");
+    // It can still be found from another day.
+    await user.click(await day("Monday, February 8"));
+    expect(await field("Steps")).toHaveValue("");
+    await user.click(await day("Monday, January 25, not saved"));
+    expect(await field("Steps")).toHaveValue("8000");
+  });
+
+  it("stay when another day is opened or the page is left, one draft for each day", async () => {
+    const view = open(checkinServer());
+    await user.type(await field("Steps"), "9000");
+    await user.click(await day("Tuesday, February 2"));
+    expect(await field("Steps")).toHaveValue("");
+    await user.type(await field("Steps"), "7000");
+    view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
+    expect(screen.queryByLabelText("Steps")).toBeNull();
+    view.show(page);
+    expect(await field("Steps")).toHaveValue("7000");
+    await user.click(await day("Wednesday, February 3, not saved"));
+    expect(await field("Steps")).toHaveValue("9000");
+  });
+
+  it("do not bring someone back who went to another day during the save", async () => {
+    const server = checkinServer();
+    let answer: (saved: object) => void = () => {};
+    const view = open(server, undefined, {
+      "checkin.saveDay": () => new Promise((resolve) => { answer = resolve; }),
+    });
+    await user.type(await field("Steps"), "9000");
+    await user.click(await save("Wednesday, February 3"));
+    await user.click(await day("Tuesday, February 2"));
+    await user.type(await field("Steps"), "7000");
+    const reads = sent(view, "checkin.week").length;
+    await act(async () => answer({ ok: true }));
+    await waitFor(() => expect(sent(view, "checkin.week").length).toBeGreaterThan(reads));
+    await day("Wednesday, February 3");
+    expect(await save("Tuesday, February 2")).toBeEnabled();
+    expect(await field("Steps")).toHaveValue("7000");
+  });
+
+  it("are never stored on the device, nor kept in the cache", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const view = open(checkinServer());
+    await user.type(await field("Steps"), "9137");
+    await user.click(await save("Wednesday, February 3"));
+    await day("Wednesday, February 3, logged");
+    expect(setItem).not.toHaveBeenCalled();
+    view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
+    await waitFor(() => {
+      expect(view.queryClient.getQueryCache().getAll()).toEqual([]);
+      expect(view.queryClient.getMutationCache().getAll()).toEqual([]);
+    });
+    setItem.mockRestore();
+  });
+
+  it("explain a value that is refused and send nothing", async () => {
+    const view = open(checkinServer());
+    await user.type(await field("Sleep (h)"), "25");
+    await user.click(await save("Wednesday, February 3"));
+    expect(await screen.findByText("Enter a number from 0 to 24, with at most 1 decimal place.")).toBeVisible();
+    expect(sent(view)).toEqual([]);
+  });
+});
+
+describe("the check-in page", () => {
+  it("says so to a person without a coach", async () => {
+    open(checkinServer(), undefined, {
+      "checkin.week": () => refuse(404, "RELATIONSHIP_NOT_FOUND"),
+    });
+    expect(await screen.findByText(/You have no coach right now/)).toBeVisible();
+    expect(screen.queryByLabelText("Steps")).toBeNull();
+  });
+
+  it("asks to sign in", () => {
+    auth.session = { status: "unauthenticated", reason: "signed-out", data: null };
+    open(checkinServer());
+    expect(screen.getByText("Sign in to log your check-in.")).toBeVisible();
+  });
+
+  it("offers to try again when it could not be read", async () => {
+    const server = checkinServer();
+    server.broken.read = down;
+    open(server);
+    expect(await screen.findByText("Could not load your check-in.")).toBeVisible();
+    server.broken = {};
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await field("Steps")).toBeVisible();
+  });
+
+  it("is in Portuguese", async () => {
+    open(checkinServer(), { wrapper: Portuguese });
+    expect(await field("Peso (kg)")).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "Guardar quarta-feira, 3 de fevereiro" })
+    ).toBeVisible();
+  });
+
+  it("takes every word from the messages", async () => {
+    open(checkinServer({ sharedFrom: "2027-02-01", targets: { ...NO_TARGETS, steps: 9000 } }), {
+      wrapper: Marked,
+    });
+    await screen.findAllByRole("textbox");
+    expect(untranslatedText(["Wednesday, February 3", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).toEqual([]);
+  });
+});

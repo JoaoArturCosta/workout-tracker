@@ -111,6 +111,11 @@
       "loading": "A carregar o perfil…",
       "failed": "Não foi possível carregar este perfil."
     },
+    "checkin": {
+      "offline": "Estás offline. O teu check-in só abre com ligação.",
+      "loading": "A carregar o teu check-in…",
+      "failed": "Não foi possível carregar o teu check-in."
+    },
     "tryAgain": "Tentar novamente"
   },
   "home": {
@@ -289,6 +294,8 @@
     "inviteChanged": "O teu treinador alterou este convite. Lê-o novamente antes de aceitares.",
     "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar.",
     "targetsWeekPassed": "Esta semana já passou, por isso as suas metas não podem mudar. Escolhe uma semana e guarda novamente.",
+    "checkinDayNotOpen": "Agora não é possível alterar este dia. Escolhe um dos dias abertos.",
+    "checkinWeekNotOpen": "Agora não é possível enviar o check-in desta semana.",
     "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
   },
   "workoutList": {
@@ -659,7 +666,9 @@
     "waterL": "Água",
     "planLabel": "Nome do plano",
     "nextPaymentDate": "Data do próximo pagamento",
-    "notes": "Notas privadas"
+    "notes": "Notas privadas",
+    "weightKg": "Peso",
+    "cardioMinutes": "Cardio"
   },
   "unit": {
     "cm": "cm",
@@ -697,5 +706,20 @@
     "inherited": "A próxima semana mantém as metas desta semana até guardares outras.",
     "notesTitle": "As tuas notas",
     "notesHelp": "Só tu vês isto. O teu cliente não vê."
+  },
+  "checkin": {
+    "signIn": "Inicia sessão para registares o teu check-in.",
+    "title": "O teu check-in",
+    "noCoach": "Neste momento não tens treinador, por isso não há check-in para preencheres.",
+    "home": "Voltar ao início",
+    "day": "Dia",
+    "dayState": "{day}{logged, select, yes {, registado} other {}}{unsaved, select, yes {, por guardar} other {}}",
+    "saveDay": "Guardar {day}",
+    "steps": "Passos",
+    "target": "Meta: {value}",
+    "cardioWeek": "Esta semana: {total}",
+    "cardioTarget": "Esta semana: {total}. Meta: {target}",
+    "notShared": "Este dia é anterior ao início do teu acompanhamento, a {date}. O teu treinador não o vê.",
+    "closed": "Este dia já fechou. Podes registar {range}. O que escreveste continua aqui."
   }
 }

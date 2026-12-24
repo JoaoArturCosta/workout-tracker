@@ -96,9 +96,8 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   INVITE_CHANGED: "inviteChanged",
   CHECKIN_DAY_FIXED: "checkinDayFixed",
   TARGETS_WEEK_PASSED: "targetsWeekPassed",
-  // The screens of the check-ins bring the sentences.
-  CHECKIN_DAY_NOT_OPEN: "unexpected",
-  CHECKIN_WEEK_NOT_OPEN: "unexpected",
+  CHECKIN_DAY_NOT_OPEN: "checkinDayNotOpen",
+  CHECKIN_WEEK_NOT_OPEN: "checkinWeekNotOpen",
 };
 
 /** Phones hold blocks written by older versions, so no code may leave. */
