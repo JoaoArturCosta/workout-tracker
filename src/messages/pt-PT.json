@@ -118,7 +118,9 @@
     "Active": "Ativo",
     "Completed": "Concluído",
     "Partial": "Parcial",
-    "Discarded": "Descartado"
+    "Discarded": "Descartado",
+    "Sync-conflicted": "Conflito de sincronização",
+    "Sync-pending": "Por sincronizar"
   },
   "storedWorkouts": {
     "activeWorkout": "Treino ativo",
@@ -171,7 +173,21 @@
     "loadRefused": "Escreve um peso de 0 a 1000 kg, com duas casas decimais no máximo.",
     "repsRefused": "Escreve um número inteiro de 1 a 100.",
     "secondsRefused": "Escreve um número inteiro de 1 a 3600.",
-    "rpeRefused": "Escreve um número inteiro de 6 a 10 ou deixa em branco."
+    "rpeRefused": "Escreve um número inteiro de 6 a 10 ou deixa em branco.",
+    "title": "Série {number}",
+    "options": "Opções da série {number} de {exercise}",
+    "skip": "Saltar série",
+    "repsTarget": "Objetivo {min}-{max}",
+    "durationTarget": "Objetivo {seconds} s",
+    "skipped": "Saltada",
+    "current": "Atual",
+    "waiting": "Por fazer",
+    "complete": "Concluir a série {number} de {exercise}",
+    "load": "Peso",
+    "reps": "Repetições",
+    "seconds": "Segundos",
+    "rpe": "RPE",
+    "optional": "Opcional"
   },
   "failure": {
     "unexpected": "Algo correu mal. Tenta novamente.",
@@ -227,6 +243,48 @@
     "minutes": "{minutes} min"
   },
   "workout": {
-    "unnamed": "Treino"
+    "unnamed": "Treino",
+    "setsDone": "{done}/{total, plural, one {# série} other {# séries}}",
+    "noSets": "Este treino não tem séries.",
+    "exercises": "Exercícios",
+    "exerciseSkipped": "{name} (saltado)",
+    "exerciseComplete": "{name} (concluído)",
+    "skipped": "Saltado",
+    "complete": "Concluído",
+    "allSetsSkipped": "Todas as séries foram saltadas",
+    "setsComplete": "{done} de {total, plural, one {# série concluída} other {# séries concluídas}}",
+    "setPosition": "Série {number} de {total}",
+    "repsResult": "{load} kg · {value} reps{rpe, select, none {} other { · RPE {rpe}}}",
+    "durationResult": "{load} kg · {value} s{rpe, select, none {} other { · RPE {rpe}}}"
+  },
+  "workoutMode": {
+    "Reps": "Repetições",
+    "Duration": "Duração"
+  },
+  "priorSets": {
+    "title": "Valores anteriores",
+    "none": "Ainda não há valores anteriores para esta série.",
+    "set": "Série {number}",
+    "mostRecent": "Mais recente"
+  },
+  "restTimer": {
+    "title": "Descanso",
+    "remaining": "Faltam {time}",
+    "finished": "Descanso terminado",
+    "started": "Começou às {time}",
+    "skip": "Saltar descanso"
+  },
+  "workoutActions": {
+    "restoreSet": "Restaurar série",
+    "undo": "Anular última série",
+    "skipRest": "Saltar descanso",
+    "options": "Opções do treino",
+    "deviceControl": "Controlo do dispositivo",
+    "complete": "Terminar",
+    "completeTitle": "Terminar já este treino?",
+    "completeBody": "As séries por fazer vão ser saltadas.",
+    "discard": "Descartar",
+    "discardTitle": "Descartar este treino?",
+    "discardBody": "Os resultados não vão contar."
   }
 }
