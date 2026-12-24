@@ -25,7 +25,22 @@ export const useSession = () => useContext(SessionContext);
 
 type Answer = { reached: true; session: Session | null } | { reached: false };
 
+/**
+ * Every session answer renews the cookie. One that arrives after signing out
+ * would sign the account in again, so the two never overlap in this tab.
+ */
+const asking = new Set<Promise<Answer>>();
+let leaving: Promise<boolean> | undefined;
+
 async function askServer(): Promise<Answer> {
+  if (leaving) await leaving;
+  const answer = fetchSession();
+  asking.add(answer);
+  void answer.then(() => asking.delete(answer));
+  return answer;
+}
+
+async function fetchSession(): Promise<Answer> {
   try {
     const response = await fetch("/api/auth/session");
     if (!response.ok) return { reached: false };
@@ -53,6 +68,22 @@ export function signIn() {
  * nothing, if the server did not do it.
  */
 export async function signOut(): Promise<boolean> {
+  leaving = endSession();
+  const sent = await leaving;
+  leaving = undefined;
+  if (!sent) return false;
+  const answer = await askServer();
+  if (!answer.reached || answer.session) return false;
+  await stopAlerts();
+  tellOtherTabs();
+  // A full load, so no data of this account stays in memory.
+  window.location.assign("/");
+  return true;
+}
+
+/** False if the request did not get through. */
+async function endSession(): Promise<boolean> {
+  await Promise.all(asking);
   try {
     const response = await fetch("/api/auth/csrf");
     const { csrfToken } = (await response.json()) as { csrfToken: string };
@@ -61,16 +92,10 @@ export async function signOut(): Promise<boolean> {
       headers: { "X-Auth-Return-Redirect": "1" },
       body: new URLSearchParams({ csrfToken }),
     });
+    return true;
   } catch {
     return false;
   }
-  const answer = await askServer();
-  if (!answer.reached || answer.session) return false;
-  await stopAlerts();
-  tellOtherTabs();
-  // A full load, so no data of this account stays in memory.
-  window.location.assign("/");
-  return true;
 }
 
 /**

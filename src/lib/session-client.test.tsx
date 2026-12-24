@@ -132,6 +132,37 @@ describe("signOut", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it.each(["before", "during"])(
+    "stays signed out when a session check started %s it answers late",
+    async (moment) => {
+      let cookie = true;
+      let late: Promise<unknown> | undefined;
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          if (url.endsWith("/csrf")) {
+            if (moment === "during") late = getSession();
+            return Response.json({ csrfToken: "t" });
+          }
+          if (url.endsWith("/signout")) {
+            cookie = false;
+            return Response.json({});
+          }
+          const signedIn = cookie;
+          await wait();
+          // Like the server, renew the cookie of a session that was valid.
+          if (signedIn) cookie = true;
+          return Response.json(signedIn ? ana : null);
+        })
+      );
+      if (moment === "before") late = getSession();
+      expect(await signOut()).toBe(true);
+      await late;
+      expect(cookie).toBe(false);
+    }
+  );
+
   it("changes nothing without a connection", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     expect(await signOut()).toBe(false);
