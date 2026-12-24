@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -7,12 +7,14 @@ import {
   CreateWorkoutTemplateSchema,
   TEMPLATE_NAME_MAX,
 } from "@/lib/schemas";
-import {
-  exercises,
-  templateExercises,
-  workoutTemplates,
-} from "@/lib/db/schema";
+import { templateExercises, workoutTemplates } from "@/lib/db/schema";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
+import {
+  findTemplate,
+  getTemplate,
+  getTemplateForDay,
+  listTemplates,
+} from "@/server/templates/queries";
 
 const TemplateInputSchema = CreateWorkoutTemplateSchema.omit({
   userId: true,
@@ -36,39 +38,6 @@ const occurrenceValues = (
     restTimeSeconds: occurrence.restTimeSeconds ?? 120,
   }));
 
-const templateSelection = {
-  id: workoutTemplates.id,
-  name: workoutTemplates.name,
-  dayNumber: workoutTemplates.dayNumber,
-  archivedAt: workoutTemplates.archivedAt,
-  userId: workoutTemplates.userId,
-  createdAt: workoutTemplates.createdAt,
-  updatedAt: workoutTemplates.updatedAt,
-};
-
-const occurrenceSelection = {
-  id: templateExercises.id,
-  templateId: templateExercises.templateId,
-  exerciseId: templateExercises.exerciseId,
-  orderIndex: templateExercises.orderIndex,
-  sets: templateExercises.sets,
-  mode: templateExercises.mode,
-  repsMin: templateExercises.repsMin,
-  repsMax: templateExercises.repsMax,
-  targetSeconds: templateExercises.targetSeconds,
-  rpeTarget: templateExercises.rpeTarget,
-  restTimeSeconds: templateExercises.restTimeSeconds,
-  exercise: {
-    id: exercises.id,
-    name: exercises.name,
-    muscleGroup: exercises.muscleGroup,
-    equipment: exercises.equipment,
-    isCustom: exercises.isCustom,
-    userId: exercises.userId,
-    createdAt: exercises.createdAt,
-  },
-};
-
 export const templateRouter = createTRPCRouter({
   getAll: protectedProcedure
     .input(
@@ -76,90 +45,31 @@ export const templateRouter = createTRPCRouter({
         .object({ includeArchived: z.boolean().default(false) })
         .optional()
     )
-    .query(async ({ input, ctx }) => {
-      const filters = [eq(workoutTemplates.userId, ctx.session.user.id)];
-      if (!input?.includeArchived) {
-        filters.push(isNull(workoutTemplates.archivedAt));
-      }
-      const templates = await ctx.db
-        .select(templateSelection)
-        .from(workoutTemplates)
-        .where(and(...filters))
-        .orderBy(asc(workoutTemplates.dayNumber));
-
-      return Promise.all(
-        templates.map(async (template) => ({
-          ...template,
-          template_exercises: await ctx.db
-            .select(occurrenceSelection)
-            .from(templateExercises)
-            .leftJoin(
-              exercises,
-              eq(templateExercises.exerciseId, exercises.id)
-            )
-            .where(eq(templateExercises.templateId, template.id))
-            .orderBy(asc(templateExercises.orderIndex)),
-        }))
-      );
-    }),
+    .query(({ input, ctx }) =>
+      listTemplates(ctx.db, {
+        userId: ctx.session.user.id,
+        includeArchived: input?.includeArchived ?? false,
+      })
+    ),
 
   getByDay: protectedProcedure
     .input(z.object({ dayNumber: z.number().int().min(1).max(7) }))
-    .query(async ({ input, ctx }) => {
-      const [template] = await ctx.db
-        .select(templateSelection)
-        .from(workoutTemplates)
-        .where(
-          and(
-            eq(workoutTemplates.userId, ctx.session.user.id),
-            eq(workoutTemplates.dayNumber, input.dayNumber),
-            isNull(workoutTemplates.archivedAt)
-          )
-        )
-        .limit(1);
-      if (!template) return null;
-
-      return {
-        ...template,
-        template_exercises: await ctx.db
-          .select(occurrenceSelection)
-          .from(templateExercises)
-          .leftJoin(
-            exercises,
-            eq(templateExercises.exerciseId, exercises.id)
-          )
-          .where(eq(templateExercises.templateId, template.id))
-          .orderBy(asc(templateExercises.orderIndex)),
-      };
-    }),
+    .query(({ input, ctx }) =>
+      getTemplateForDay(ctx.db, {
+        userId: ctx.session.user.id,
+        dayNumber: input.dayNumber,
+      })
+    ),
 
   getById: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ input, ctx }) => {
-      const [template] = await ctx.db
-        .select(templateSelection)
-        .from(workoutTemplates)
-        .where(
-          and(
-            eq(workoutTemplates.id, input.id),
-            eq(workoutTemplates.userId, ctx.session.user.id)
-          )
-        )
-        .limit(1);
+      const template = await getTemplate(ctx.db, {
+        userId: ctx.session.user.id,
+        id: input.id,
+      });
       if (!template) throw new TRPCError({ code: "NOT_FOUND" });
-
-      return {
-        ...template,
-        template_exercises: await ctx.db
-          .select(occurrenceSelection)
-          .from(templateExercises)
-          .leftJoin(
-            exercises,
-            eq(templateExercises.exerciseId, exercises.id)
-          )
-          .where(eq(templateExercises.templateId, template.id))
-          .orderBy(asc(templateExercises.orderIndex)),
-      };
+      return template;
     }),
 
   create: protectedProcedure
@@ -267,16 +177,10 @@ export const templateRouter = createTRPCRouter({
     )
     .mutation(async ({ input, ctx }) =>
       ctx.db.transaction(async (tx) => {
-        const [source] = await tx
-          .select()
-          .from(workoutTemplates)
-          .where(
-            and(
-              eq(workoutTemplates.id, input.id),
-              eq(workoutTemplates.userId, ctx.session.user.id)
-            )
-          )
-          .limit(1);
+        const source = await findTemplate(tx, {
+          userId: ctx.session.user.id,
+          id: input.id,
+        });
         if (!source) throw new TRPCError({ code: "NOT_FOUND" });
 
         const sourceOccurrences = await tx
