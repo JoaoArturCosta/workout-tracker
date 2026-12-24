@@ -19,7 +19,7 @@ Preconditions:
 - Baseline state, launched with `VERIFY_APP=build`. `$V login "$AB_SESSION-b"` ran for the second device.
 - No other work in `src/routes`: the recipe adds a page there, and removes it at the end.
 
-- **Unknown address, no new version.** `404` shows, and the page does not reload.
+- **Unknown address, no new version.** `404` shows as soon as the app knows that there is no newer version, and the page does not reload.
 
   ```bash
   b() { agent-browser --session "$AB_SESSION-b" "$@"; }
@@ -39,7 +39,7 @@ Preconditions:
   $V update
   ```
 
-- **Move the open tab there.** It says `404` for a moment, then reloads once and shows `Second version`.
+- **Move the open tab there.** It shows the loading screen while the new version installs, never `404`, then reloads once and shows `Second version`.
 
   ```bash
   ab eval "history.pushState(null, '', '/new-page')"
