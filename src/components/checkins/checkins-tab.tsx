@@ -23,7 +23,7 @@ import {
 import { api } from "@/lib/trpc";
 
 /** The client logs all the time. Health data does not stay after the page is left. */
-const FRESH = { staleTime: 0, gcTime: 0 } as const;
+const FRESH = { staleTime: 0, gcTime: 0, refetchOnWindowFocus: true } as const;
 
 /** What a client logged, one Coaching week at a time. The coach only reads it. */
 export function CheckinsTab({ clientId }: { clientId: string }) {

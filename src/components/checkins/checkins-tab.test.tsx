@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -95,6 +95,21 @@ describe("what a coach sees of a client's check-ins", () => {
     expect(await earlier()).toBeDisabled();
     await user.click(await later());
     await title("Feb 1 – 7, 2027");
+  });
+
+  it("reads both weeks again when the coach comes back to the window", async () => {
+    const server = coached();
+    open(server);
+    const comeBack = () => act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    await title("Feb 1 – 7, 2027");
+    server.days.set("2027-02-03", { ...NO_DAY, steps: 4321 });
+    comeBack();
+    expect(await screen.findByText("4321")).toBeVisible();
+    await user.click(await earlier());
+    await title("Jan 25 – 31, 2027");
+    server.days.set("2027-01-30", { ...NO_DAY, steps: 6789 });
+    comeBack();
+    expect(await screen.findByText("6789")).toBeVisible();
   });
 
   it("says that nothing is logged in an empty week", async () => {
