@@ -23,7 +23,13 @@ type Row = RouterOutputs["coach"]["clients"]["list"][number];
 const today = plainDateOf(new Date());
 const day = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 const terms = { startDate: today, checkinWeekday: 1 };
-const nobody = { clientId: null, inviteExpiresAt: null, name: null, email: null };
+const nobody = {
+  clientId: null,
+  inviteExpiresAt: null,
+  name: null,
+  email: null,
+  nextPaymentDate: null,
+};
 const active: Row = {
   ...nobody,
   ...terms,

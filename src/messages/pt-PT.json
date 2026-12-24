@@ -261,6 +261,7 @@
     "inviteStateChanged": "Este convite foi alterado entretanto. Verifica a lista e tenta novamente.",
     "inviteChanged": "O teu treinador alterou este convite. Lê-o novamente antes de aceitares.",
     "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar.",
+    "targetsWeekPassed": "Esta semana já passou, por isso as suas metas não podem mudar. Escolhe uma semana e guarda novamente.",
     "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
   },
   "workoutList": {

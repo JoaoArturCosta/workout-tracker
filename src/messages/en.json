@@ -261,6 +261,7 @@
     "inviteStateChanged": "This invite changed in the meantime. Check the list and try again.",
     "inviteChanged": "Your coach changed this invite. Read it again before you accept.",
     "checkinDayFixed": "The Check-in day of a former client can't change.",
+    "targetsWeekPassed": "This week has passed, so its targets can't change. Choose a week and save again.",
     "signInFailed": "Could not start the sign-in. Check your connection and try again."
   },
   "workoutList": {

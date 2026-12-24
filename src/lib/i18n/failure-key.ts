@@ -86,6 +86,7 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   INVITE_STATE_CHANGED: "inviteStateChanged",
   INVITE_CHANGED: "inviteChanged",
   CHECKIN_DAY_FIXED: "checkinDayFixed",
+  TARGETS_WEEK_PASSED: "targetsWeekPassed",
 };
 
 /** Phones hold blocks written by older versions, so no code may leave. */
