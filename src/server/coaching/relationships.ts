@@ -194,7 +194,6 @@ export const openInvite = <A extends { expiresAt: Date | null }>(invite: A | nul
 const REFUSED_BY: Record<string, CoachingError["code"]> = {
   uq_coaching_relationships_active_client: "HAS_COACH",
   uq_coaching_relationships_pair: "FORMER_CLIENT",
-  coaching_relationships_not_self_check: "OWN_INVITE",
 };
 
 export const acceptInvite = (userId: string, seen: AcceptInvite) =>
