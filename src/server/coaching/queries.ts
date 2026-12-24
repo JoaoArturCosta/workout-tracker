@@ -4,6 +4,7 @@ import { CONSENT_VERSION } from "@/lib/coaching";
 import type { Database } from "@/lib/db";
 import { coachingRelationships, coachProfiles, users } from "@/lib/db/schema";
 import type { Coach, Subject } from "./access";
+import type { InviteProblem } from "./outputs";
 
 type ReadDatabase = Pick<Database, "select">;
 
@@ -98,7 +99,7 @@ export const findInviteProblem = async (
   db: ReadDatabase,
   { id, coachId, clientId }: Invite,
   userId: string
-) => {
+): Promise<InviteProblem | null> => {
   if (coachId === userId) return "OWN_INVITE";
   if (clientId && clientId !== userId) return "INVITE_FOR_ANOTHER_ACCOUNT";
   const others = await db

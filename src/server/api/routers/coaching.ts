@@ -8,6 +8,12 @@ import {
   publicProcedure,
 } from "@/server/api/trpc";
 import { hashInviteToken } from "@/server/coaching/invite-token";
+import {
+  AcceptedOutput,
+  InviteOutput,
+  OkOutput,
+  StatusOutput,
+} from "@/server/coaching/outputs";
 import { describeInvite, findInvite, getStatus } from "@/server/coaching/queries";
 import {
   acceptInvite,
@@ -26,6 +32,7 @@ const inviteRouter = createTRPCRouter({
    */
   read: publicProcedure
     .input(z.object({ token: z.string() }))
+    .output(InviteOutput)
     .mutation(({ ctx, input }) =>
       runProcedure(
         ctx.runtime,
@@ -43,6 +50,7 @@ const inviteRouter = createTRPCRouter({
 
   accept: protectedProcedure
     .input(AcceptInviteSchema)
+    .output(AcceptedOutput)
     .mutation(({ ctx, input }) =>
       runProcedure(
         ctx.runtime,
@@ -52,7 +60,7 @@ const inviteRouter = createTRPCRouter({
 });
 
 export const coachingRouter = createTRPCRouter({
-  status: protectedProcedure.query(({ ctx }) =>
+  status: protectedProcedure.output(StatusOutput).query(({ ctx }) =>
     runProcedure(
       ctx.runtime,
       Db.use((db) => db.run((q) => getStatus(q, ctx.session.user.id)))
@@ -61,6 +69,7 @@ export const coachingRouter = createTRPCRouter({
 
   end: protectedProcedure
     .input(z.object({ relationshipId: z.string().uuid() }))
+    .output(OkOutput)
     .mutation(({ ctx, input }) =>
       runProcedure(
         ctx.runtime,
