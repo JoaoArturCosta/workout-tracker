@@ -371,6 +371,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
     });
   });
 
+  it("numbers the positions itself, in the order that was sent", async () => {
+    const at = (...positions: [number, number]) => [
+      { ...plankInput, orderIndex: positions[0] },
+      { ...benchInput, orderIndex: positions[1] },
+    ];
+    const order = async (id: string) =>
+      (await call("getById", { id })).body.result.data.template_exercises.map(
+        (row: { exerciseId: string; orderIndex: number }) => [row.exerciseId, row.orderIndex]
+      );
+    const created = await call("create", { name: "New", dayNumber: 5, exercises: at(0.5, 0) });
+    expect(await order(created.body.result.data.id)).toEqual([
+      [bench, 0],
+      [plank, 1],
+    ]);
+    for (const positions of [at(4, 9), at(3, 3), at(0, 0.5)]) {
+      expect(await call("update", { id: push, data: { exercises: positions } })).toMatchObject({
+        status: 200,
+      });
+      expect(await order(push)).toEqual([
+        [plank, 0],
+        [bench, 1],
+      ]);
+    }
+  });
+
   it("archives a template once", async () => {
     const answer = await call("archive", { id: push });
     expect(answer).toEqual(ok({ ...pushRow, archivedAt: aTime, updatedAt: aTime }));
@@ -551,11 +576,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
           sqlState: "23503",
           constraint: "template_exercises_exercise_id_exercises_id_fk",
         },
-      ],
-      [
-        "a fractional position",
-        [benchInput, { ...plankInput, orderIndex: 0.5 }],
-        { sqlState: "22P02", constraint: null },
       ],
     ];
     const failsWith = async (path: string, input: unknown, reason: object) => {

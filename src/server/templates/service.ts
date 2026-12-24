@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import { templateExercises, workoutTemplates } from "@/lib/db/schema";
@@ -7,7 +7,7 @@ import { isCoached } from "@/server/coaching/coached";
 import type { LockedAthlete, LockedSubject } from "@/server/coaching/access";
 import { Tx } from "@/server/effect/db";
 import { DomainError } from "@/server/effect/errors";
-import { findTemplate, templateSelection } from "./queries";
+import { templateSelection } from "./queries";
 
 // Every write needs `Tx`, so its caller opens the transaction, once.
 
@@ -84,12 +84,14 @@ const addExercises = (templateId: string, items: CreateTemplateExercise[]) =>
   Effect.gen(function* () {
     if (items.length === 0) return;
     const tx = yield* Tx;
+    // The positions say only the order. A workout needs them whole and distinct.
+    const inOrder = items.toSorted((a, b) => a.orderIndex - b.orderIndex);
     yield* tx.run((q) =>
       q.insert(templateExercises).values(
-        items.map((item, index) => ({
+        inOrder.map((item, orderIndex) => ({
           templateId,
           exerciseId: item.exerciseId,
-          orderIndex: item.orderIndex ?? index,
+          orderIndex,
           sets: item.sets,
           mode: item.mode,
           repsMin: item.mode === "Reps" ? item.repsMin : null,
@@ -166,12 +168,21 @@ export const duplicateTemplate = ({
 }: TemplateScope & { newName: string; newDayNumber: number }) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
-    const source = yield* Effect.flatMap(
-      tx.run((q) => findTemplate(q, scope)),
-      orNotFound
+    // Waits for a save, so the copy never has half of one.
+    const [found] = yield* tx.run((q) =>
+      q
+        .select({ id: workoutTemplates.id })
+        .from(workoutTemplates)
+        .where(isOwn(scope))
+        .for("share")
     );
+    const source = yield* orNotFound(found);
     const rows = yield* tx.run((q) =>
-      q.select().from(templateExercises).where(eq(templateExercises.templateId, source.id))
+      q
+        .select()
+        .from(templateExercises)
+        .where(eq(templateExercises.templateId, source.id))
+        .orderBy(asc(templateExercises.orderIndex), asc(templateExercises.id))
     );
     // Named one by one, so a later column of the source is not copied unasked.
     const [copy] = yield* tx.run((q) =>
@@ -184,7 +195,14 @@ export const duplicateTemplate = ({
       yield* tx.run((q) =>
         q
           .insert(templateExercises)
-          .values(rows.map((row) => ({ ...row, id: undefined, templateId: copy.id })))
+          .values(
+            rows.map((row, orderIndex) => ({
+              ...row,
+              id: undefined,
+              templateId: copy.id,
+              orderIndex,
+            }))
+          )
       );
     }
     return copy;

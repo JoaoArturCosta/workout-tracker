@@ -14,6 +14,8 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import { sessionRouter } from "@/server/api/routers/session";
+import { templateRouter } from "@/server/api/routers/template";
+import { untilBlockedBy } from "@/server/coaching/testing/locks";
 import { createTestDatabase } from "@/test/db";
 import { removeUsers } from "@/test/remove-users";
 import { createTestContext } from "@/test/server-context";
@@ -206,6 +208,103 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           )
         );
       expect(activeSessions).toEqual([{ id: replacement.id }]);
+    });
+
+    const start = (now?: Date) =>
+      startWorkout({
+        db,
+        userId: ids.user,
+        templateId: ids.template,
+        deviceId: ids.oldDevice,
+        now,
+      });
+    const second = "50000000-0000-4000-8000-000000000013";
+    const item = (exerciseId: string, orderIndex: number, sets = 2) => ({
+      exerciseId,
+      orderIndex,
+      sets,
+      mode: "Reps" as const,
+      repsMin: 8,
+      repsMax: 10,
+    });
+    const addSecondExercise = () =>
+      db.insert(exercises).values({
+        id: second,
+        userId: ids.user,
+        name: "Press",
+        muscleGroup: "chest",
+        isCustom: true,
+      });
+    const save = (rows: ReturnType<typeof item>[]) =>
+      templateRouter
+        .createCaller(createTestContext({ db, userId: ids.user }))
+        .update({ id: ids.template, data: { exercises: rows } });
+
+    it("starts a template whose exercises share a position", async () => {
+      await addSecondExercise();
+      await db.insert(templateExercises).values({
+        ...item(second, 0),
+        // Sorts before the other one, whose position is 0 too.
+        id: "50000000-0000-4000-8000-000000000000",
+        templateId: ids.template,
+      });
+      const { occurrences } = await start();
+      expect(occurrences.map((one) => [one.exerciseId, one.orderIndex])).toEqual([
+        [second, 0],
+        [ids.exercise, 1],
+      ]);
+    });
+
+    it("waits for a save that is not committed, and starts what it saved", async () => {
+      await addSecondExercise();
+      const holder = await pool.connect();
+      try {
+        const { rows } = await holder.query("select pg_backend_pid() as pid");
+        await holder.query("begin");
+        // What a save does: it locks the template and replaces its exercises.
+        await holder.query(
+          "select 1 from workout_templates where id = $1 for no key update",
+          [ids.template]
+        );
+        await holder.query("delete from template_exercises where template_id = $1", [
+          ids.template,
+        ]);
+        await holder.query(
+          `insert into template_exercises (template_id, exercise_id, order_index, sets, reps_min, reps_max)
+           values ($1, $2, 0, 5, 3, 4)`,
+          [ids.template, second]
+        );
+        const started = start();
+        started.catch(() => {});
+        await untilBlockedBy(pool, rows[0].pid);
+        await holder.query("commit");
+        const { occurrences } = await started;
+        expect(occurrences).toMatchObject([{ exerciseId: second, setCount: 5, repsMin: 3 }]);
+      } finally {
+        holder.release(true);
+      }
+    });
+
+    it("keeps the sets of a workout in progress when its template is saved", async () => {
+      const running = await start(new Date("2026-08-11T10:30:00.000Z"));
+      await addSecondExercise();
+      await save([item(second, 0, 1), item(ids.exercise, 1, 4)]);
+
+      const caller = sessionRouter.createCaller(createTestContext({ db, userId: ids.user }));
+      const current = await caller.getById({ sessionId: running.id });
+      expect(current.occurrences.map((one) => [one.exerciseId, one.sets.length])).toEqual([
+        [ids.exercise, 2],
+      ]);
+      expect({ ...current.occurrences[0], templateExerciseId: null }).toEqual({
+        ...running.occurrences[0],
+        templateExerciseId: null,
+      });
+
+      const next = await start(new Date("2026-08-11T11:30:00.000Z"));
+      expect(next.occurrences.map((one) => [one.exerciseId, one.sets.length])).toEqual([
+        [second, 1],
+        [ids.exercise, 4],
+      ]);
     });
 
     it("lets one of two starts at the same moment win and tells the other", async () => {

@@ -54,6 +54,13 @@ export type Template = Pick<
   Exclude<keyof typeof templateSelection, "coached">
 > & { coached: boolean };
 
+/** Two templates may share a day, so the rest makes the order the same every time. */
+const byDay = [
+  asc(workoutTemplates.dayNumber),
+  asc(workoutTemplates.createdAt),
+  asc(workoutTemplates.id),
+];
+
 const withExercises = async (db: ReadDatabase, templates: Template[]) => {
   if (templates.length === 0) return [];
   const rows = await db
@@ -66,7 +73,7 @@ const withExercises = async (db: ReadDatabase, templates: Template[]) => {
         templates.map(({ id }) => id)
       )
     )
-    .orderBy(asc(templateExercises.orderIndex));
+    .orderBy(asc(templateExercises.orderIndex), asc(templateExercises.id));
   return templates.map((template) => ({
     ...template,
     template_exercises: rows.filter((row) => row.templateId === template.id),
@@ -93,7 +100,7 @@ export const listTemplates = async (
           includeArchived ? undefined : isNull(workoutTemplates.archivedAt)
         )
       )
-      .orderBy(asc(workoutTemplates.dayNumber))
+      .orderBy(...byDay)
   );
 
 /** The athlete's own template without its exercises, also an archived one. */
@@ -135,6 +142,7 @@ export const getTemplateForDay = async (
         isNull(workoutTemplates.archivedAt)
       )
     )
+    .orderBy(...byDay)
     .limit(1);
   if (!template) return null;
   const [full] = await withExercises(db, [template]);
