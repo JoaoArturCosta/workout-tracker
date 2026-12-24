@@ -157,7 +157,7 @@ npm run build
 npm start
 ```
 
-On Vercel, set the framework preset to TanStack Start, not Next.js. The build
+`vercel.json` sets the framework to TanStack Start. The build
 detects Vercel by itself. Only a production build has the service worker, so
 test offline use and alerts there.
 

@@ -10,6 +10,10 @@
 5. Deploy to a non-production environment and complete the physical-device
    checks below before production.
 
+Vercel previews build without these settings and have alerts turned off. For
+the device checks, use a deployment that has the settings and that QStash can
+reach without signing in to Vercel.
+
 Do not generate VAPID keys during build or deploy. Replacing the key pair makes
 saved browser subscriptions unusable and requires Alert setup again.
 
