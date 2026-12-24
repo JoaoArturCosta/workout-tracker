@@ -52,6 +52,14 @@ it("names the workout whose changes did not sync", async () => {
   expect(untranslatedText()).toEqual([]);
 });
 
+it("names that workout in the language of the moment, also when it has no name", async () => {
+  vi.mocked(listUnsyncedWorkouts).mockResolvedValue([{ sessionId: "old", name: null }]);
+  await start({ "session.getCurrent": () => ({ id: "old", templateName: null }) }, Switching);
+  expect(await screen.findByText(/^Workout has changes that did not sync/)).toBeVisible();
+  act(() => speak("pt-PT"));
+  expect(await screen.findByText(/^Treino tem alterações/)).toBeVisible();
+});
+
 it("says that it started", async () => {
   await start({
     "session.getCurrent": () => null,
