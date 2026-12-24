@@ -8,7 +8,7 @@ import { appRouter } from "@/server/api/root";
 import { Db, Tx } from "@/server/effect/db";
 import type { DatabaseError } from "@/server/effect/errors";
 import { createTestRuntime } from "@/server/effect/testing";
-import { createTestContext } from "@/test/server-context";
+import { createTestContext, signedInAs } from "@/test/server-context";
 import {
   clientIdInput,
   findCoach,
@@ -228,7 +228,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
       runtime.runPromise(
         Effect.flatMap(Db, (db) =>
           db.transaction(
-            writeAsClient(name === "unknown" ? world.unknown : person[name], run)
+            writeAsClient(signedInAs(name === "unknown" ? world.unknown : person[name]), run)
           )
         )
       );
@@ -260,7 +260,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
       expect(everyone.filter(membershipOf)).toEqual(["client", "sibling", "otherClient"]);
       for (const name of everyone) {
         const id = name === "unknown" ? world.unknown : person[name];
-        const own = await findMembership(db, id);
+        const own = await findMembership(db, signedInAs(id));
         expect(own && { ...own }, name).toEqual(membershipOf(name));
         const locked = await writeOwn(name, ({ athleteId, membership }) =>
           Effect.succeed({ athleteId, own: membership && { ...membership } })
@@ -272,7 +272,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
     it("cannot be pointed at another relationship after the check", async () => {
       let locked: LockedAthlete | undefined;
       await writeOwn("client", (athlete) => Effect.sync(() => void (locked = athlete)));
-      const own = await findMembership(db, person.client);
+      const own = await findMembership(db, signedInAs(person.client));
       const other = { athleteId: person.otherClient, relationshipId: relationship.other };
       for (const checked of [own!, locked!, locked!.membership!]) {
         expect(() => Object.assign(checked, other)).toThrow(TypeError);

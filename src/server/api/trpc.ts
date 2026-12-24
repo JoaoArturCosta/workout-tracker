@@ -11,6 +11,8 @@ import {
   findCoach,
   findSubject,
   refuseAccess,
+  // eslint-disable-next-line no-restricted-syntax -- The one place that has the session.
+  signedInUserId,
 } from "@/server/coaching/access";
 import { Db } from "@/server/effect/db";
 import {
@@ -147,6 +149,8 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
     ctx: {
       // infers the `session` as non-nullable
       session: { ...ctx.session, user: ctx.session.user },
+      /** Who is signed in, for what only that person may do. */
+      self: signedInUserId(ctx.session),
       db: ctx.db,
     },
   });

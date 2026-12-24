@@ -69,8 +69,8 @@ const TEXT_OUTSIDE_MESSAGES = [
 // same rule on a file, so each block lists everything that holds for its files.
 // src/test/lint-rules.test.ts tries them all.
 const ACCESS_TYPES =
-  "/^(Coach|Subject|LockedSubject|Membership|LockedMembership|LockedAthlete|UncheckedClientId)$/";
-const noForgedAccess = [
+  "/^(Coach|Subject|LockedSubject|Membership|LockedMembership|LockedAthlete|SignedInUserId|UncheckedClientId)$/";
+const noAccessCast = [
   `TSTypeReference[typeName.name=${ACCESS_TYPES}]`,
   `TSTypeReference[typeName.right.name=${ACCESS_TYPES}]`,
   `TSImportType[qualifier.name=${ACCESS_TYPES}]`,
@@ -82,6 +82,15 @@ const noForgedAccess = [
       "Only src/server/coaching/access.ts makes these, after it checked the relationship.",
   }))
 );
+const noOwnSignIn = {
+  selector: [
+    "ImportSpecifier[imported.name='signedInUserId']",
+    "ExportSpecifier[local.name='signedInUserId']",
+    "MemberExpression[property.name='signedInUserId']",
+  ].join(", "),
+  message: "Use `ctx.self`. Only `protectedProcedure` says who is signed in.",
+};
+const noForgedAccess = [...noAccessCast, noOwnSignIn];
 const COACHING_TABLES = [
   "coachProfiles",
   "coachingRelationships",

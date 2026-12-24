@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Database } from "@/lib/db";
 import { coachingRelationships, coachProfiles } from "@/lib/db/schema";
+import type { Session } from "@/server/auth/session-cookie";
 import { Tx } from "@/server/effect/db";
 import { DomainError } from "@/server/effect/errors";
 
@@ -43,6 +44,25 @@ export const clientIdInput = z
   .string()
   .uuid()
   .transform((id) => new UncheckedClientId(id));
+
+let openSignedIn: (self: SignedInUserId) => string;
+
+class SignedInUserId {
+  readonly #id: string;
+  constructor(id: string) {
+    this.#id = id;
+  }
+  static {
+    openSignedIn = (self) => self.#id;
+  }
+}
+
+/**
+ * Who is signed in, sealed, so an id from an input cannot stand in for it. Only
+ * `protectedProcedure` calls this, and hands it on as `ctx.self`. ESLint refuses
+ * the import elsewhere.
+ */
+export const signedInUserId = (session: Session) => new SignedInUserId(session.user.id);
 
 class Coach {
   private declare readonly checked: true;
@@ -139,6 +159,7 @@ export type {
   LockedMembership,
   LockedSubject,
   Membership,
+  SignedInUserId,
   Subject,
   UncheckedClientId,
 };
@@ -239,13 +260,14 @@ const selectOwn = (db: ReadDatabase, userId: string) =>
     .orderBy(asc(coachingRelationships.id));
 
 /**
- * The Active relationship of the person who is signed in, or null. `userId` comes
- * from their session. Check again in every request, as with `findSubject`.
+ * The Active relationship of the person who is signed in, or null. Check again in
+ * every request, as with `findSubject`.
  */
 export const findMembership = async (
   db: ReadDatabase,
-  userId: string
+  self: SignedInUserId
 ): Promise<Membership | null> => {
+  const userId = openSignedIn(self);
   const own = (await selectOwn(db, userId)).find(({ status }) => status === "Active");
   return own ? new Membership(userId, own) : null;
 };
@@ -264,11 +286,12 @@ export const findMembership = async (
  *   relationship. The access matrix finds that.
  */
 export const writeAsClient = <A, E, R>(
-  userId: string,
+  self: SignedInUserId,
   write: (athlete: LockedAthlete) => Effect.Effect<A, E, R> & NoSubject<A>
 ) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
+    const userId = openSignedIn(self);
     const rows = yield* tx.run((q) => selectOwn(q, userId).for("update"));
     const own = rows.find(({ status }) => status === "Active");
     return yield* write(

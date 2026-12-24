@@ -6,7 +6,7 @@ A coach's private notes, plan name and next payment date live in `coach_notes`. 
 
 - **The relationship owns the intake, not the client's account.** A new coach starts with an empty profile, because the client agreed to share those answers with one coach. When the same coach invites the client again, the profile, the notes and the targets come back.
 - **After the relationship ends** the rows stay and nobody can read them in the app. They are deleted with the client's account.
-- **A client's save goes through `writeAsClient`,** which locks every relationship of that person before it writes, so a save cannot land after the coaching ended. It hands on a null membership for someone without an Active coach.
+- **A client's save goes through `writeAsClient`,** which locks every relationship of that person before it writes, so a save cannot land after the coaching ended. It hands on a null membership for someone without an Active coach. It takes `ctx.self`, a sealed id that only `protectedProcedure` makes, from the session. A procedure that passes an id from its input does not compile.
 
 ## Daily targets have a date
 

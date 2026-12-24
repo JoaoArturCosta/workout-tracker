@@ -27,7 +27,7 @@ import { Db } from "@/server/effect/db";
 import { makeAppRuntime } from "@/server/effect/runtime";
 import { runProcedure } from "@/server/effect/trpc";
 import { createTestDatabase } from "@/test/db";
-import { createTestContext } from "@/test/server-context";
+import { createTestContext, signedInAs } from "@/test/server-context";
 import { writeAsClient } from "./access";
 import { saveIntake } from "./profiles";
 import { edgesOf } from "./testing/edges";
@@ -748,7 +748,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("client profiles", { timeout: 60
         makeAppRuntime(db),
         Db.use((one) =>
           one.transaction(
-            writeAsClient(clientId, (athlete) =>
+            writeAsClient(signedInAs(clientId), (athlete) =>
               saveIntake(athlete, { ...secret, birthYear: 1 })
             )
           )

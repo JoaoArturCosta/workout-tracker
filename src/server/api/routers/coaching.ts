@@ -72,7 +72,7 @@ const profileRouter = createTRPCRouter({
         const db = yield* Db;
         const now = yield* DateTime.nowAsDate;
         return yield* db.run(async (q) => {
-          const own = await findMembership(q, ctx.session.user.id);
+          const own = await findMembership(q, ctx.self);
           return own && getOwnProfile(q, own, now);
         });
       })
@@ -88,7 +88,7 @@ const profileRouter = createTRPCRouter({
         ctx.runtime,
         Db.use((db) =>
           db.transaction(
-            writeAsClient(ctx.session.user.id, (athlete) => saveIntake(athlete, input))
+            writeAsClient(ctx.self, (athlete) => saveIntake(athlete, input))
           )
         )
       )
