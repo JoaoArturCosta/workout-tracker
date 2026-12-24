@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
+import { useLocaleChoice } from "@/components/locale-provider";
+import { formatDecimal, parseDecimal } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -97,6 +99,7 @@ export function SetChecklistRow({
   onSelect,
   onSave,
 }: SetChecklistRowProps) {
+  const { locale } = useLocaleChoice();
   const completed = status === "Completed";
   const skipped = status === "Skipped";
   const value = mode === "Duration" ? actualSeconds : actualReps;
@@ -107,7 +110,8 @@ export function SetChecklistRow({
   const priorEffort = !hasOwnResult ? prior?.rpe : undefined;
   const [draft, setDraft] = useState(CLEAN);
   const { typed } = draft;
-  const load = typed.load ?? String(hasOwnResult ? externalLoadKg ?? 0 : priorLoad ?? externalLoadKg ?? 0);
+  const untypedLoad = hasOwnResult ? externalLoadKg ?? 0 : priorLoad ?? externalLoadKg ?? 0;
+  const load = typed.load ?? formatDecimal(locale, untypedLoad);
   const actual = typed.actual ?? String(value ?? priorValue ?? "");
   const effort = typed.effort ?? String(hasOwnResult ? rpe ?? "" : priorEffort ?? rpe ?? "");
   const togglingCompletionRef = useRef(false);
@@ -123,13 +127,21 @@ export function SetChecklistRow({
     onFocusHandled?.();
   }, [focusInput, onFocusHandled, selected]);
 
+  // Typing replaces a load nobody typed. If another one takes its place while
+  // the field has focus, the browser drops the selection.
+  const loadIsTyped = typed.load !== undefined;
+  useLayoutEffect(() => {
+    const input = loadInputRef.current;
+    if (!loadIsTyped && input && input === document.activeElement) input.select();
+  }, [load, loadIsTyped]);
+
   const edit = (change: Typed) =>
     setDraft({ typed: { ...typed, ...change }, submitting: false });
 
   const readResult = (): SetChecklistResult | null => {
-    const loadValue = Number(load);
+    const loadValue = typed.load === undefined ? untypedLoad : parseDecimal(typed.load);
     const parsed = Number(actual);
-    if (!Number.isFinite(loadValue) || loadValue < 0 || loadValue > 1000 || load.trim() === "" || actual.trim() === "" || !Number.isInteger(parsed) || parsed < 1 || (mode === "Duration" ? parsed > 3600 : parsed > 100)) return null;
+    if (loadValue === null || loadValue < 0 || loadValue > 1000 || actual.trim() === "" || !Number.isInteger(parsed) || parsed < 1 || (mode === "Duration" ? parsed > 3600 : parsed > 100)) return null;
 
     const effortValue = effort.trim() === "" ? null : Number(effort);
     if (effortValue != null && (!Number.isInteger(effortValue) || effortValue < 6 || effortValue > 10)) return null;
@@ -224,7 +236,7 @@ export function SetChecklistRow({
           {target && <span className="text-xs text-muted-foreground">Target {target}</span>}
         </ItemTitle>
         <ItemDescription>
-          {completed ? `${externalLoadKg ?? 0} kg · ${value ?? "—"} ${mode === "Duration" ? "sec" : "reps"}${rpe != null ? ` · RPE ${rpe}` : ""}` : skipped ? "Skipped" : current ? "Current" : "Waiting"}
+          {completed ? `${formatDecimal(locale, externalLoadKg ?? 0)} kg · ${value ?? "—"} ${mode === "Duration" ? "sec" : "reps"}${rpe != null ? ` · RPE ${rpe}` : ""}` : skipped ? "Skipped" : current ? "Current" : "Waiting"}
         </ItemDescription>
       </ItemContent>
       <ItemActions className="ml-auto">
@@ -245,7 +257,7 @@ export function SetChecklistRow({
         <div className="grid w-full gap-3 sm:grid-cols-3">
           <Field disabled={disabled}>
             <FieldLabel htmlFor={`set-${setId}-external-load`}>Weight</FieldLabel>
-            <Input ref={loadInputRef} id={`set-${setId}-external-load`} type="number" inputMode="decimal" enterKeyHint="next" min="0" max="1000" step="0.1" value={load} disabled={disabled} onChange={(event) => edit({ load: event.target.value })} onKeyDown={(event) => {
+            <Input ref={loadInputRef} id={`set-${setId}-external-load`} type="text" inputMode="decimal" autoComplete="off" enterKeyHint="next" value={load} disabled={disabled} onFocus={(event) => event.currentTarget.select()} onChange={(event) => edit({ load: event.target.value })} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
               actualValueInputRef.current?.focus();
