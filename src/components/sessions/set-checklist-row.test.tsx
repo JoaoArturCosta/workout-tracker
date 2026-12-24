@@ -180,6 +180,31 @@ describe("SetChecklistRow", () => {
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
+  it("completes once when ticked again while it saves", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn(() => new Promise<boolean>(() => {}));
+    render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
+
+    await user.click(screen.getByRole("checkbox", { name: "Complete Squat set 1" }));
+    await user.click(screen.getByRole("checkbox", { name: "Complete Squat set 1" }));
+
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it("saves once when another field is left while it saves", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(() => new Promise<boolean>(() => {}));
+    render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={8} onSave={onSave} />);
+
+    await user.clear(screen.getByLabelText("Reps"));
+    await user.type(screen.getByLabelText("Reps"), "9");
+    await user.tab();
+    expect(screen.getByLabelText("RPE")).toHaveFocus();
+    await user.tab();
+
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
   it("still saves on leaving after a press on the checkbox was released elsewhere", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async () => true);
