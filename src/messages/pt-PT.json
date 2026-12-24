@@ -155,6 +155,7 @@
     "skip": "Agora não",
     "ready": "Alertas em segundo plano ativos",
     "readyBody": "Este dispositivo passou no teste de alertas.",
+    "updateFailed": "Não foi possível atualizar os alertas neste dispositivo, por isso podem não chegar. Verifica a tua ligação e depois fecha e volta a abrir esta janela.",
     "keepOpen": "Mantém a app aberta para receberes os alertas de descanso.",
     "foregroundOnly": "Alertas só com a app aberta",
     "foregroundOnlyBody": "Mantém a app aberta para receberes os alertas de descanso. Podes configurar os alertas em segundo plano quando quiseres.",

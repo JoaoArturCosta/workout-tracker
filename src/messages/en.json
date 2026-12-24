@@ -155,6 +155,7 @@
     "skip": "Skip for now",
     "ready": "Background-alert ready",
     "readyBody": "This device passed its alert display test.",
+    "updateFailed": "Could not update the alerts on this device, so they may not arrive. Check your connection, then close and reopen this window.",
     "keepOpen": "Keep this app open for rest alerts.",
     "foregroundOnly": "Foreground-only alerts",
     "foregroundOnlyBody": "Keep this app open for rest alerts. You can set up background alerts at any time.",
