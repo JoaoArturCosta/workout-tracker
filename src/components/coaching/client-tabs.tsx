@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { useTranslations } from "use-intl";
 
 import { ProfileTab } from "@/components/coaching/profile-tab";
@@ -27,9 +27,17 @@ export function ClientTabs({
   tabs?: readonly ClientTab[];
 }) {
   const t = useTranslations("client");
+  // A panel opens when its tab is first chosen, so the page does not start with
+  // every query. Then it stays, hidden, with what the coach typed in it.
+  const [opened, setOpened] = useState<readonly string[]>([]);
   if (tabs.length === 0) return null;
   return (
-    <Tabs defaultValue={tabs[0].id}>
+    <Tabs
+      defaultValue={tabs[0].id}
+      onValueChange={(id) => {
+        if (id && !opened.includes(id)) setOpened([...opened, id]);
+      }}
+    >
       <TabsList className="max-w-full justify-start overflow-x-auto">
         {tabs.map(({ id, label }) => (
           <TabsTrigger key={id} value={id}>
@@ -38,7 +46,11 @@ export function ClientTabs({
         ))}
       </TabsList>
       {tabs.map(({ id, Panel }) => (
-        <TabsContent key={id} value={id}>
+        <TabsContent
+          key={id}
+          value={id}
+          keepMounted={id === tabs[0].id || opened.includes(id)}
+        >
           <Panel clientId={clientId} />
         </TabsContent>
       ))}
