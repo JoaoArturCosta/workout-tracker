@@ -13,6 +13,7 @@ import {
   writeAsCoach,
   type LockedSubject,
 } from "./access";
+import { untilBlockedBy } from "./testing/locks";
 import {
   COACHES,
   createWorld,
@@ -154,7 +155,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
       const answer = write("coachActive", person.client, () =>
         Effect.sync(() => void (ran = true))
       );
-      await untilBlockedBy(rows[0].pid);
+      await untilBlockedBy(pool, rows[0].pid);
       await client.query("commit");
       expect(await answer).toBe("CLIENT_NOT_FOUND");
       expect(ran).toBe(false);
@@ -177,23 +178,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
           .set(end)
           .where(isActive)
           .then(() => seen.push("ended"));
-        yield* Effect.promise(() => untilBlockedBy(rows[0].pid));
+        yield* Effect.promise(() => untilBlockedBy(pool, rows[0].pid));
         seen.push("written");
       })
     );
     await ended;
     expect(seen).toEqual(["written", "ended"]);
   });
-
-  const untilBlockedBy = async (pid: number) => {
-    for (let attempt = 0; attempt < 200; attempt++) {
-      const { rows } = await pool.query(
-        "select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))",
-        [pid]
-      );
-      if (rows.length > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    throw new Error("Nobody waited for the relationship");
-  };
 });

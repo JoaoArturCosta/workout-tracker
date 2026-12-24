@@ -1,5 +1,8 @@
+import { CONSENT_VERSION } from "@/lib/coaching";
 import type { Matrix } from "./harness";
+import { START_DATE } from "./world";
 
+const terms = { startDate: START_DATE, checkinWeekday: 1 };
 const envelope = { controllerEpoch: 1, expectedRevision: 0 };
 
 /**
@@ -10,6 +13,27 @@ export const matrix: Matrix = {
   "coach.clients.list": () => undefined,
   "coach.clients.get": ({ clientId }) => ({ clientId }),
   "coach.clients.end": ({ clientId }) => ({ clientId }),
+
+  "coach.invites.create": () => ({ label: "Changed", ...terms }),
+  "coach.invites.update": ({ relationshipId }) => ({
+    relationshipId,
+    label: "Changed",
+    ...terms,
+  }),
+  "coach.invites.renew": ({ relationshipId }) => ({ relationshipId }),
+  "coach.invites.cancel": ({ relationshipId }) => ({ relationshipId }),
+  "coach.invites.reinvite": ({ relationshipId }) => ({
+    relationshipId,
+    startDate: START_DATE,
+  }),
+
+  "coaching.status": () => undefined,
+  "coaching.invite.read": ({ invite: { token } }) => ({ token }),
+  "coaching.invite.accept": ({ invite }) => ({
+    ...invite,
+    consentVersion: CONSENT_VERSION,
+  }),
+  "coaching.end": ({ relationshipId }) => ({ relationshipId }),
 
   "exercise.getAll": () => ({}),
   "exercise.getCustom": () => undefined,

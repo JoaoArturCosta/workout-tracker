@@ -9,6 +9,7 @@ import {
   deliveryEvents,
   users,
 } from "@/lib/db/schema";
+import { hashInviteToken } from "@/server/coaching/invite-token";
 import { athleteRows, START_DATE, type AthleteIds, type Marker } from "./athlete-rows";
 
 /** Everyone the access tests need. `client` has a history with three coaches. */
@@ -86,6 +87,9 @@ export function createWorld(db: Database, block: string) {
     names.map((name, index) => [name, id(index + 101)])
   ) as Record<RelationshipName, string>;
 
+  /** The link of an invite. Shaped like a real one, so nothing refuses its form. */
+  const token = (name: RelationshipName) => `${block}-${name}-`.padEnd(43, "x");
+  const tokenHash = (name: RelationshipName) => hashInviteToken(token(name))!;
   const athletes = PEOPLE.map((owner, index) => ({
     owner,
     ...athleteRows(person[owner], {
@@ -118,7 +122,7 @@ export function createWorld(db: Database, block: string) {
         // The coach's own words, which the client never reads.
         { owner: coach, visibility: "private", values: [text(name, "label")] },
         ...(status === "Invited"
-          ? [{ owner: coach, visibility: "secret" as const, values: [text(name, "hash")] }]
+          ? [{ owner: coach, visibility: "secret" as const, values: [tokenHash(name)] }]
           : []),
       ];
     }),
@@ -170,7 +174,7 @@ export function createWorld(db: Database, block: string) {
           clientLabel: text(name, "label"),
           startDate: START_DATE,
           checkinWeekday: checkinWeekday(name),
-          inviteTokenHash: invited ? text(name, "hash") : null,
+          inviteTokenHash: invited ? tokenHash(name) : null,
           inviteExpiresAt: invited ? inviteExpiresAt : null,
           createdAt: past,
           consentVersion: invited ? null : "2027-01",
@@ -196,6 +200,7 @@ export function createWorld(db: Database, block: string) {
     block,
     person,
     relationship,
+    token,
     unknown: randomUUID(),
     athleteIds: Object.fromEntries(
       athletes.map(({ owner, ids }) => [owner, ids])

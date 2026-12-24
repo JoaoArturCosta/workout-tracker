@@ -9,8 +9,10 @@ import { appRouter, type AppRouter } from "@/server/api/root";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
 import type { AthleteIds } from "./athlete-rows";
 import {
+  checkinWeekday,
   COACHES,
   RELATIONSHIPS,
+  START_DATE,
   type OwnedMarker,
   type Person,
   type Relationship,
@@ -42,6 +44,8 @@ type InputOf<P> = At<Routes, P> extends infer T extends AnyProcedure
 export interface Ids extends AthleteIds {
   clientId: string;
   relationshipId: string;
+  /** What the person who opens the link sees. */
+  invite: { token: string; startDate: string; checkinWeekday: number };
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = { [P in ProcedurePath]: (ids: Ids) => InputOf<P> };
@@ -54,6 +58,7 @@ export interface Target {
   client?: Person | "unknown";
   relationship?: RelationshipName | "unknown";
   athlete?: Person | "unknown";
+  invite?: RelationshipName | "unknown";
 }
 export interface Call {
   path: ProcedurePath;
@@ -79,11 +84,25 @@ export const PUBLIC: readonly ProcedurePath[] = [
   "exercise.getById",
   "exercise.getByMuscleGroup",
   "exercise.search",
+  "coaching.invite.read",
 ];
+
+/** Why this person cannot accept this link, or null. */
+export function inviteProblem(invite: RelationshipName, caller: Person): string | null {
+  const { coach, client }: Relationship = RELATIONSHIPS[invite];
+  if (coach === caller) return "OWN_INVITE";
+  if (client && client !== caller) return "INVITE_FOR_ANOTHER_ACCOUNT";
+  const own = relationships.filter(([, row]) => row.client === caller);
+  if (own.some(([, { status }]) => status === "Active")) return "HAS_COACH";
+  if (!client && own.some(([, row]) => row.coach === coach)) return "FORMER_CLIENT";
+  return null;
+}
 
 /** The one refusal this call must get, or null if the caller has access. */
 export function requiredRefusal({ path, caller, target }: Call): string | null {
-  if (caller === "signedOut") return PUBLIC.includes(path) ? null : "UNAUTHORIZED";
+  if (caller === "signedOut" && !PUBLIC.includes(path)) return "UNAUTHORIZED";
+  if (target.invite === "unknown") return "INVITE_NOT_VALID";
+  if (caller === "signedOut") return null;
   const asCoach = path.startsWith("coach.");
   if (asCoach && !isCoach(caller)) return "NOT_A_COACH";
   if (target.client && !isActivePair(caller, target.client)) return "CLIENT_NOT_FOUND";
@@ -94,6 +113,10 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
       ? row?.coach === caller
       : row?.client === caller && row.status === "Active";
     if (!mine) return "RELATIONSHIP_NOT_FOUND";
+  }
+  // Reading a link names the problem in its answer. Accepting it is refused.
+  if (target.invite && path === "coaching.invite.accept") {
+    return inviteProblem(target.invite, caller);
   }
   return null;
 }
@@ -118,7 +141,12 @@ function mayReceive(marker: OwnedMarker, { path, caller, target }: Call) {
     );
   }
   if (path.startsWith("coaching.")) {
-    if (about === "coachName") return isActivePair(owner, caller);
+    if (about === "coachName") {
+      const invite = target.invite;
+      return invite && invite !== "unknown"
+        ? RELATIONSHIPS[invite].coach === owner
+        : isActivePair(owner, caller);
+    }
     if (about && about !== "accountId") {
       const row: Relationship = RELATIONSHIPS[about];
       return row.status === "Active" && row.client === caller;
@@ -158,16 +186,25 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   >;
   const isMutation = (path: ProcedurePath) => definitions[path]._def.type === "mutation";
 
-  const idsFor = ({ client, relationship: row, athlete }: Target): Ids => {
-    const names: Target & Partial<AthleteIds> =
+  const inviteFor = (invite: Target["invite"]): Ids["invite"] => ({
+    token: invite && invite !== "unknown" ? world.token(invite) : "x".repeat(43),
+    startDate: START_DATE,
+    checkinWeekday: invite && invite !== "unknown" ? checkinWeekday(invite) : 1,
+  });
+  const idsFor = ({ client, relationship: row, athlete, invite }: Target): Ids => {
+    const names: Partial<Ids> =
       athlete && athlete !== "unknown" ? world.athleteIds[athlete] : {};
     return new Proxy(names as Ids, {
-      get: (values, key: keyof Ids) =>
-        key === "clientId"
-          ? client && client !== "unknown" ? person[client] : unknown
-          : key === "relationshipId"
-            ? row && row !== "unknown" ? relationship[row] : unknown
-            : (values[key] ?? unknown),
+      get: (values, key: keyof Ids) => {
+        if (key === "invite") return inviteFor(invite);
+        if (key === "clientId") {
+          return client && client !== "unknown" ? person[client] : unknown;
+        }
+        if (key === "relationshipId") {
+          return row && row !== "unknown" ? relationship[row] : unknown;
+        }
+        return values[key] ?? unknown;
+      },
     });
   };
 
@@ -175,7 +212,12 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   const targetsOf = (path: ProcedurePath): Target[] => {
     const used = new Set<string>();
     matrix[path](
-      new Proxy({} as Ids, { get: (_, key: string) => (used.add(key), unknown) })
+      new Proxy({} as Ids, {
+        get: (_, key: string) => {
+          used.add(key);
+          return key === "invite" ? inviteFor("unknown") : unknown;
+        },
+      })
     );
     const people = [...(Object.keys(person) as Person[]), "unknown" as const];
     let targets: Target[] = [{}];
@@ -189,6 +231,10 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
           relationship,
         }))
       );
+    }
+    if (used.delete("invite")) {
+      const open = relationships.filter(([, { status }]) => status === "Invited");
+      vary([...open.map(([name]) => name), "unknown" as const].map((invite) => ({ invite })));
     }
     if (used.size > 0) vary(people.map((athlete) => ({ athlete })));
     return targets;
@@ -267,6 +313,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const name = relationships.find(([name]) => relationship[name] === row.id)?.[0];
     if (!name) return row.coach_id === person[caller];
     if (target.relationship) return target.relationship === name;
+    if (target.invite) return target.invite === name;
     const { coach, client, status }: Relationship = RELATIONSHIPS[name];
     return status === "Active" && coach === caller && client === target.client;
   };
