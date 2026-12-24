@@ -403,7 +403,7 @@ describe("the numbers under the forms", () => {
     expect(await screen.findByText("7000")).toBeVisible();
     expect(screen.getByText("2 days. Target: 9000")).toBeVisible();
     // This week can still change. The last one can't.
-    expect(screen.queryByText("Not met")).toBeNull();
+    expect(screen.queryByText(/^(Met|Not met)$/)).toBeNull();
     await user.click(await day("Sunday, January 31"));
     await title("Jan 25 – 31, 2027");
     expect(screen.getByText("Not met")).toBeVisible();

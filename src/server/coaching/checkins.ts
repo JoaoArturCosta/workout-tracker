@@ -85,9 +85,11 @@ const countWorkouts = async (
 };
 
 /** One Coaching week as the coach sees it. The client gets the same numbers. */
-const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string) => {
+const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string, now: Date) => {
   const { since } = reader;
   const end = addDays(weekStart, 6);
+  // By the calendar of the coaching, so that both sides get the same verdicts.
+  const ended = localDateIn(reader.timeZone, now) > end;
   // With the week before, for the weight change.
   const rows = await listDays(db, reader, laterOf(addDays(weekStart, -7), since), end);
   const days = rows.filter((row) => row.localDate >= weekStart);
@@ -101,7 +103,15 @@ const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string) => 
     days,
     checkin,
     targets,
-    summary: summarizeWeek({ week: days, before, workouts, targets, isWhole: since <= weekStart }),
+    summary: summarizeWeek({
+      week: days,
+      before,
+      workouts,
+      targets,
+      isWhole: since <= weekStart,
+      ended,
+    }),
+    ended,
     changedAt: saves.length > 0 ? new Date(Math.max(...saves)) : null,
   };
 };
@@ -116,7 +126,8 @@ export const readClientWeek = (
   readWeek(
     db,
     subject,
-    weekStartOf(date ?? localDateIn(subject.timeZone, now), subject.checkinWeekday)
+    weekStartOf(date ?? localDateIn(subject.timeZone, now), subject.checkinWeekday),
+    now
   );
 
 /**
@@ -131,7 +142,7 @@ export const readOwnWeek = async (
 ) => {
   const { checkinWeekday, since, timeZone } = own;
   const today = readToday(device, now, timeZone);
-  const week = await readWeek(db, own, weekStartOf(date, checkinWeekday));
+  const week = await readWeek(db, own, weekStartOf(date, checkinWeekday), now);
   const reportable = weeksToReport(today, checkinWeekday).filter((weekStart) =>
     reachesStart(weekStart, own)
   );

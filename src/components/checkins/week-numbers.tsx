@@ -3,6 +3,7 @@ import { useTranslations } from "use-intl";
 import { useFieldText } from "@/components/coaching/profile-fields";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
+import type { ComparedField } from "@/lib/checkins/summary";
 import { DAY_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
 import type { TargetValues } from "@/lib/coaching/profile";
 import { formatDifference, formatPlainDate } from "@/lib/i18n/format";
@@ -19,24 +20,27 @@ interface Row {
   met?: boolean | null;
 }
 
-const AVERAGES = ["caloriesKcal", "proteinG", "carbsG", "fatG", "sleepHours"] as const;
+const COMPARED = [
+  "caloriesKcal",
+  "proteinG",
+  "carbsG",
+  "fatG",
+  "sleepHours",
+] as const satisfies readonly ComparedField[];
 
 /** The averages and totals of one Coaching week beside its targets. */
 export function WeekNumbers({
-  week: { weekStart, summary, targets },
-  ended,
+  week: { weekStart, summary, targets, ended },
   sharedFrom = weekStart,
 }: {
-  week: Pick<ClientWeek, "weekStart" | "summary" | "targets">;
-  /** Until then a total can still reach its target. */
-  ended: boolean;
+  week: Pick<ClientWeek, "weekStart" | "summary" | "targets" | "ended">;
   /** The first day that counts. */
   sharedFrom?: string;
 }) {
   const t = useTranslations("week");
   const text = useFieldText();
   const { locale } = useLocaleChoice();
-  const { averages, weightChangeKg, cardioMinutes, workouts, met } = summary;
+  const { averages, fromTarget, weightChangeKg, cardioMinutes, workouts, met } = summary;
 
   const days = (count: number) => (count > 0 ? t("days", { count }) : t("noDays"));
   const day = (name: keyof typeof DAY_LIMITS, value: number | null) =>
@@ -48,13 +52,12 @@ export function WeekNumbers({
       : t("target", { target: text.value(name, TARGET_LIMITS[name], value) ?? "" });
   };
   /** Says how far the average is from the target, and leaves the verdict to people. */
-  const targetWithDifference = (name: (typeof AVERAGES)[number]) => {
-    const value = targets?.[name] ?? null;
-    const { average } = averages[name];
-    if (value === null || average === null) return target(name);
+  const targetWithDifference = (name: ComparedField) => {
+    const difference = fromTarget[name];
+    if (difference === null) return target(name);
     return t("targetDifference", {
-      target: text.value(name, TARGET_LIMITS[name], value) ?? "",
-      difference: formatDifference(locale, average - value, DAY_LIMITS[name].decimals),
+      target: text.value(name, TARGET_LIMITS[name], targets?.[name] ?? null) ?? "",
+      difference: formatDifference(locale, difference, DAY_LIMITS[name].decimals),
     });
   };
 
@@ -75,7 +78,7 @@ export function WeekNumbers({
             ),
       about: [weightChangeKg === null ? t("noWeightChange") : t("weightChangeHelp")],
     },
-    ...AVERAGES.map((name) => ({
+    ...COMPARED.map((name) => ({
       name: text.name(name),
       value: day(name, averages[name].average),
       about: [days(averages[name].days), targetWithDifference(name)],
@@ -118,6 +121,7 @@ export function WeekNumbers({
               {details && (
                 <dd className="col-start-1 text-xs text-muted-foreground tabular-nums">{details}</dd>
               )}
+              {/* A total can still reach its target until the week has ended. */}
               {(reached || (reached === false && ended)) && (
                 <dd className="col-start-2 text-right">
                   <Badge variant={reached ? "secondary" : "outline"}>

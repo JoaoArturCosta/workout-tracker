@@ -45,6 +45,8 @@ export function checkinServer({
   sharedFrom = "2027-01-04",
   targets = null as TargetValues | null,
   workouts = 0,
+  /** The date where the client is. Nobody gave them another time zone. */
+  today = undefined as string | undefined,
 } = {}) {
   const days = new Map<string, DayValues>();
   const weeklies = new Map<string, Weekly>();
@@ -53,6 +55,8 @@ export function checkinServer({
       .map(([localDate, values]) => ({ localDate, ...values }));
   const week = (date: string) => {
     const weekStart = weekStartOf(date, 1);
+    const now = today ?? new Date().toLocaleDateString("sv-SE");
+    const ended = now > addDays(weekStart, 6);
     const shared = (from: string, to: string) => listed(from > sharedFrom ? from : sharedFrom, to);
     return {
       weekStart,
@@ -65,7 +69,9 @@ export function checkinServer({
         workouts,
         targets,
         isWhole: sharedFrom <= weekStart,
+        ended,
       }),
+      ended,
       changedAt: null as string | null,
     };
   };

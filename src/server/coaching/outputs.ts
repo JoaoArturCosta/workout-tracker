@@ -228,6 +228,13 @@ export const ClientWeekOutput = z.object({
       sleepHours: AverageOutput,
       steps: AverageOutput,
     }),
+    fromTarget: z.object({
+      caloriesKcal: z.number().nullable(),
+      proteinG: z.number().nullable(),
+      carbsG: z.number().nullable(),
+      fatG: z.number().nullable(),
+      sleepHours: z.number().nullable(),
+    }),
     weightChangeKg: z.number().nullable(),
     cardioMinutes: z.object({ total: z.number().nullable(), days: z.number() }),
     workouts: z.number(),
@@ -237,6 +244,8 @@ export const ClientWeekOutput = z.object({
       workouts: z.boolean().nullable(),
     }),
   }),
+  /** Its last day has passed in the time zone of the relationship. */
+  ended: z.boolean(),
   /**
    * The last save of a check-in that these numbers use. Days of the week before are
    * among them, for the weight change. Workouts and targets are not.

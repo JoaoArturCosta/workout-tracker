@@ -172,13 +172,13 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
   return (
     <>
       {forms}
-      {week && <Numbers week={week} today={today} />}
+      {week && <Numbers week={week} />}
     </>
   );
 }
 
 /** The week of the chosen day. */
-function Numbers({ week, today }: { week: OwnWeek; today: string }) {
+function Numbers({ week }: { week: OwnWeek }) {
   const t = useTranslations("week");
   const { locale } = useLocaleChoice();
   const end = addDays(week.weekStart, 6);
@@ -190,7 +190,7 @@ function Numbers({ week, today }: { week: OwnWeek; today: string }) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <WeekNumbers week={week} ended={end < today} sharedFrom={week.sharedFrom} />
+        <WeekNumbers week={week} sharedFrom={week.sharedFrom} />
       </CardContent>
     </Card>
   );

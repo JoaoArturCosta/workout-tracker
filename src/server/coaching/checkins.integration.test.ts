@@ -488,7 +488,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       });
       await answer("2026-07-27", "Invented week", "active", changedAt);
       await answer("2026-08-03", "Invented answer");
-      const values = { ...NO_TARGETS, steps: 9000, cardioMinutesWeek: 26 };
+      const values = {
+        ...NO_TARGETS,
+        steps: 9000,
+        caloriesKcal: 2200,
+        sleepHours: 7,
+        cardioMinutesWeek: 26,
+      };
       await db.delete(dailyTargets).where(eq(dailyTargets.relationshipId, relationship.active));
       await setTargets({ "2026-07-06": { steps: 1 }, "2026-08-03": values });
       const day = (localDate: string, values: object) => ({ localDate, ...NO_DAY, ...values });
@@ -513,8 +519,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
           weightChangeKg: 0.98,
           cardioMinutes: { total: 25, days: 1 },
           workouts: 0,
-          met: { steps: true, cardio: false, workouts: null },
+          fromTarget: {
+            caloriesKcal: -100,
+            proteinG: null,
+            carbsG: null,
+            fatG: null,
+            sleepHours: 0.5,
+          },
+          met: { steps: null, cardio: false, workouts: null },
         },
+        ended: false,
         changedAt: past,
         sharedFrom: "2026-07-01",
         today: "2026-08-05",
@@ -525,7 +539,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         },
       });
       const last = await mine.week({ date: "2026-07-27", today: "2026-08-05" });
-      expect(last.changedAt).toEqual(changedAt);
+      expect(last).toMatchObject({ changedAt, ended: true });
+    });
+
+    // The device is a day ahead of Lisbon, or a day behind it. Only Lisbon counts.
+    it.each([
+      ["2026-08-09T22:59:00Z", "2026-08-10", false],
+      ["2026-08-09T23:00:00Z", "2026-08-09", true],
+    ])("has a verdict on steps once it ends in the time zone of the coaching: %s", async (now, device, ended) => {
+      await at(now);
+      await db.delete(dailyTargets).where(eq(dailyTargets.relationshipId, relationship.active));
+      await setTargets({ "2026-07-06": { steps: 9000 } });
+      await logDays("client", { "2026-08-03": { steps: 12_000 } });
+      const own = await mine.week({ date: "2026-08-03", today: device });
+      const coach = as("coachActive").coach.checkins;
+      const theirs = await coach.week({ clientId: person.client, date: "2026-08-03" });
+      for (const week of [own, theirs]) {
+        expect(week.ended).toBe(ended);
+        expect(week.summary.met.steps).toBe(ended ? true : null);
+      }
+      expect(own.today).toBe(device);
     });
 
     it("without a check-in is empty, whoever else has one", async () => {

@@ -15,6 +15,7 @@ const user = userEvent.setup();
 function coached() {
   const server = checkinServer({
     sharedFrom: "2027-01-28",
+    today: "2027-02-03",
     targets: { ...NO_TARGETS, steps: 9000 },
   });
   server.days.set("2027-01-29", { ...NO_DAY, weightKg: 81, steps: 7000 });
@@ -65,8 +66,8 @@ describe("what a coach sees of a client's check-ins", () => {
     expect(screen.getByText(/^Last changed on Feb 2, 2027/)).toBeVisible();
     expect(screen.getByText("Not sent yet.")).toBeVisible();
     expect(await later()).toBeDisabled();
-    // The week is not over, so nothing is missed yet.
-    expect(screen.queryByText("Not met")).toBeNull();
+    // The week is not over, so nothing is met or missed yet.
+    expect(screen.queryByText(/^(Met|Not met)$/)).toBeNull();
   });
 
   it("lists the days that hold something, with every value of them", async () => {

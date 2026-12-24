@@ -33,6 +33,7 @@ const summary = (input: Partial<WeekToSummarize>) =>
     workouts: 0,
     targets: null,
     isWhole: true,
+    ended: true,
     ...input,
   });
 
@@ -85,6 +86,34 @@ describe("cardio", () => {
   });
 });
 
+describe("the difference from a target", () => {
+  it.each([
+    ["over", "sleepHours", [7.8], 7.5, 0.3],
+    ["under", "caloriesKcal", [2000, 2100], 2150, -100],
+    ["none", "proteinG", [150], 150, 0],
+    // 2080.5 shows as 2081, and the two numbers shown are the ones compared.
+    ["from the average as it is shown", "caloriesKcal", [2080, 2081], 2082, -1],
+    ["from a target of zero", "carbsG", [20], 0, 20],
+    ["no target", "fatG", [60], null, null],
+    ["no value", "fatG", [null], 60, null],
+  ] as const)("is %s", (_, field, values, target, difference) => {
+    const targets = { ...NO_TARGETS, [field]: target };
+    expect(summary({ week: rows(field, values), targets }).fromTarget).toEqual({
+      caloriesKcal: null,
+      proteinG: null,
+      carbsG: null,
+      fatG: null,
+      sleepHours: null,
+      [field]: difference,
+    });
+  });
+
+  it("is nothing without targets", () => {
+    const { fromTarget } = summary({ week: rows("sleepHours", [7]), targets: null });
+    expect(Object.values(fromTarget)).toEqual([null, null, null, null, null]);
+  });
+});
+
 describe("whether a target was met", () => {
   const targets = { ...NO_TARGETS, steps: 10_000, cardioMinutesWeek: 90, workoutsWeek: 4 };
   const day = (steps: number | null, cardioMinutes: number | null): DayValues => ({
@@ -111,6 +140,11 @@ describe("whether a target was met", () => {
     expect(partial.met).toEqual({ steps: true, cardio: null, workouts: null });
     expect(partial.cardioMinutes).toEqual({ total: 90, days: 1 });
     expect(partial.workouts).toBe(4);
+  });
+
+  it("is not said for the steps of a week that has not ended, whose average can still fall", () => {
+    const now = { week: [day(12_000, 90)], workouts: 4, targets, ended: false };
+    expect(summary(now).met).toEqual({ steps: null, cardio: true, workouts: true });
   });
 
   it("is not said without a target", () => {

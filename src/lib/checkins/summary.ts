@@ -19,6 +19,8 @@ export interface WeekToSummarize {
   targets: TargetValues | null;
   /** False if the coaching started after that day, so a total lacks some days. */
   isWhole: boolean;
+  /** False while the client can still be in this week. */
+  ended: boolean;
 }
 
 const scaleOf = (field: DayField) => 10 ** DAY_LIMITS[field].decimals;
@@ -50,29 +52,65 @@ const weightChange = (week: readonly DayValues[], before: readonly DayValues[]) 
   return divide(over, now.days * then.days) / scaleOf("weightKg");
 };
 
+/** The averages that are shown with their distance from a target, and no verdict. */
+export type ComparedField = "caloriesKcal" | "proteinG" | "carbsG" | "fatG" | "sleepHours";
+
+/** From the average as it is shown, so the three numbers on the screen add up. */
+const differenceFrom = (
+  field: ComparedField,
+  average: number | null,
+  targets: TargetValues | null
+) => {
+  const target = targets?.[field] ?? null;
+  if (average === null || target === null) return null;
+  const scale = scaleOf(field);
+  return (Math.round(average * scale) - Math.round(target * scale)) / scale;
+};
+
 const reaches = (value: number | null, target: number | null | undefined) =>
   value === null || target === null || target === undefined ? null : value >= target;
 
-export function summarizeWeek({ week, before, workouts, targets, isWhole }: WeekToSummarize) {
-  const steps = averageOf(week, "steps");
+export function summarizeWeek({
+  week,
+  before,
+  workouts,
+  targets,
+  isWhole,
+  ended,
+}: WeekToSummarize) {
+  const averages = {
+    weightKg: averageOf(week, "weightKg"),
+    caloriesKcal: averageOf(week, "caloriesKcal"),
+    proteinG: averageOf(week, "proteinG"),
+    carbsG: averageOf(week, "carbsG"),
+    fatG: averageOf(week, "fatG"),
+    sleepHours: averageOf(week, "sleepHours"),
+    steps: averageOf(week, "steps"),
+  };
+  const fromTarget = (field: ComparedField) =>
+    differenceFrom(field, averages[field].average, targets);
   const cardio = totalOf(week, "cardioMinutes");
   const cardioMinutes = { total: cardio.days ? cardio.sum : null, days: cardio.days };
   return {
-    averages: {
-      weightKg: averageOf(week, "weightKg"),
-      caloriesKcal: averageOf(week, "caloriesKcal"),
-      proteinG: averageOf(week, "proteinG"),
-      carbsG: averageOf(week, "carbsG"),
-      fatG: averageOf(week, "fatG"),
-      sleepHours: averageOf(week, "sleepHours"),
-      steps,
+    averages,
+    /** Null without a target or an entry. */
+    fromTarget: {
+      caloriesKcal: fromTarget("caloriesKcal"),
+      proteinG: fromTarget("proteinG"),
+      carbsG: fromTarget("carbsG"),
+      fatG: fromTarget("fatG"),
+      sleepHours: fromTarget("sleepHours"),
     },
     weightChangeKg: weightChange(week, before),
     cardioMinutes,
     workouts,
-    /** Null where there is no verdict: no target, no entry, or a total that lacks days. */
+    /**
+     * Null where there is no verdict: no target, no entry, a total that lacks days, or
+     * an average that can still fall. A total only grows, so before the week has ended
+     * its true is final and its false is not.
+     */
     met: {
-      steps: reaches(steps.average, targets?.steps),
+      steps: ended ? reaches(averages.steps.average, targets?.steps) : null,
       cardio: isWhole ? reaches(cardioMinutes.total, targets?.cardioMinutesWeek) : null,
       workouts: isWhole ? reaches(workouts, targets?.workoutsWeek) : null,
     },

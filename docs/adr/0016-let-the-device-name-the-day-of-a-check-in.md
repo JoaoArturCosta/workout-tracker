@@ -26,10 +26,11 @@ A daily check-in is about a day where the client is, and only their device knows
 
 - An average skips an empty day, counts a typed zero, and is rounded once. The number of days stands beside it.
 - The weight change is this week's average minus last week's, subtracted before rounding, as a spreadsheet does it.
-- Steps are judged on the average, cardio and workouts on the total of the week. There is no verdict on those totals when the coaching started inside the week, and the screen says "Not met" only when the week is over.
+- Steps are judged on the average, cardio and workouts on the total of the week. There is no verdict on those totals when the coaching started inside the week.
+- A week has ended when its last day has passed in the time zone of the relationship. The server says so in `ended`, for both sides. Before that steps have no verdict, because the average can still fall, and the screen does not say "Not met" of a total.
 - Calories, macros and sleep show the distance from the target and no verdict. Water has a target and is not logged.
 - The targets are those in force on the first day of the week.
-- No number is stored. `summarizeWeek` computes them on each read, for the client and the coach alike, from the days that the coach can see.
+- No number is stored. `summarizeWeek` computes them on each read, the distance from a target too, for the client and the coach alike, from the days that the coach can see.
 
 ## What was typed stays in the memory of the page
 

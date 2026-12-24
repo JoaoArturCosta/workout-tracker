@@ -75,7 +75,7 @@ export function CheckinsTab({ clientId }: { clientId: string }) {
         </div>
       </div>
       {shown.data ? (
-        <Week week={shown.data} ended={weekStart < now} />
+        <Week week={shown.data} />
       ) : (
         <ReadStatus what="clientCheckins" query={shown} />
       )}
@@ -83,7 +83,7 @@ export function CheckinsTab({ clientId }: { clientId: string }) {
   );
 }
 
-function Week({ week, ended }: { week: ClientWeek; ended: boolean }) {
+function Week({ week }: { week: ClientWeek }) {
   const t = useTranslations("week");
   const { locale } = useLocaleChoice();
   const changedAt = week.changedAt && new Date(week.changedAt);
@@ -102,7 +102,7 @@ function Week({ week, ended }: { week: ClientWeek; ended: boolean }) {
           <CardTitle role="heading" aria-level={3}>{t("numbers")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <WeekNumbers week={week} ended={ended} />
+          <WeekNumbers week={week} />
         </CardContent>
       </Card>
       <Card>
