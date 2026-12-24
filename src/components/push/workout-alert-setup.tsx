@@ -91,7 +91,7 @@ export function WorkoutAlertSetup({
   ]);
 
   if (!status.data) {
-    return <ReadStatus what="alert settings" query={status} />;
+    return <ReadStatus what="alertSettings" query={status} />;
   }
 
   const publicVapidKey = status.data.publicVapidKey;

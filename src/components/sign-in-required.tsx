@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LogIn, WifiOff } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -7,6 +8,7 @@ import { signIn, useSession } from "@/lib/session-client";
 
 /** Shown in place of a page. The children say what signing in is for. */
 export function SignInRequired({ children }: { children: ReactNode }) {
+  const t = useTranslations("signIn");
   const session = useSession();
   // The sign-in page needs the server too, and an installed app that opens it
   // without a connection has no way back.
@@ -22,14 +24,14 @@ export function SignInRequired({ children }: { children: ReactNode }) {
             <LogIn className="mx-auto" />
           )}
           <h2 className="text-xl font-semibold">
-            {unreachable ? "Can't reach the server" : "Sign in required"}
+            {unreachable ? t("unreachableTitle") : t("title")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {unreachable
-              ? "This page opens when you are connected again."
-              : children}
+            {unreachable ? t("unreachableBody") : children}
           </p>
-          {!unreachable && <Button onClick={() => signIn()}>Sign in</Button>}
+          {!unreachable && (
+            <Button onClick={() => signIn()}>{t("signIn")}</Button>
+          )}
         </CardContent>
       </Card>
     </div>

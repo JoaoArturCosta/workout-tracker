@@ -1,8 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it } from "vitest";
 
+import { render } from "@/test/locale";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./dialog";
 import { Select } from "./select";
 

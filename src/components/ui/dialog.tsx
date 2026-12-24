@@ -9,6 +9,7 @@ import {
   DialogTrigger,
 } from "@ui-sdk/react/dialog"
 import { XIcon } from "lucide-react"
+import { useTranslations } from "use-intl"
 
 import { cn } from "@/lib/utils"
 
@@ -39,6 +40,7 @@ function DialogContent({
   React.ComponentProps<typeof DialogContentPrimitive>,
   "className" | "children"
 > & { className?: string; children: React.ReactNode }) {
+  const t = useTranslations("dialog")
   return (
     <>
       <DialogBackdrop className={backdropClass} />
@@ -46,7 +48,7 @@ function DialogContent({
         {children}
         <DialogClose className="ring-offset-background focus:ring-ring absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
           <XIcon />
-          <span className="sr-only">Close</span>
+          <span className="sr-only">{t("close")}</span>
         </DialogClose>
       </DialogContentPrimitive>
     </>

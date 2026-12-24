@@ -3,5 +3,68 @@
     "templates": "Planos",
     "sessions": "Treinos",
     "progress": "Progresso"
+  },
+  "dialog": {
+    "close": "Fechar"
+  },
+  "confirm": {
+    "cancel": "Cancelar"
+  },
+  "toast": {
+    "region": "Notificações",
+    "close": "Fechar notificação"
+  },
+  "notFound": {
+    "body": "Não foi possível encontrar esta página."
+  },
+  "error": {
+    "title": "Algo correu mal",
+    "body": "Ocorreu um erro inesperado. Tenta novamente.",
+    "tryAgain": "Tentar novamente",
+    "reload": "Recarregar página"
+  },
+  "signIn": {
+    "title": "Tens de iniciar sessão",
+    "signIn": "Iniciar sessão",
+    "unreachableTitle": "Sem ligação ao servidor",
+    "unreachableBody": "Esta página abre quando voltares a ter ligação."
+  },
+  "readStatus": {
+    "templates": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia dos teus planos.",
+      "loading": "A carregar os planos…",
+      "failed": "Não foi possível carregar os teus planos."
+    },
+    "template": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia deste plano.",
+      "loading": "A carregar o plano…",
+      "failed": "Não foi possível carregar o plano."
+    },
+    "exercises": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia dos teus exercícios.",
+      "loading": "A carregar os exercícios…",
+      "failed": "Não foi possível carregar os teus exercícios."
+    },
+    "workoutHistory": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia do teu histórico de treinos.",
+      "loading": "A carregar o histórico de treinos…",
+      "failed": "Não foi possível carregar o teu histórico de treinos."
+    },
+    "weeklyNumbers": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia dos teus números da semana.",
+      "loading": "A carregar os números da semana…",
+      "failed": "Não foi possível carregar os teus números da semana."
+    },
+    "recentActivity": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia da tua atividade recente.",
+      "loading": "A carregar a atividade recente…",
+      "failed": "Não foi possível carregar a tua atividade recente."
+    },
+    "alertSettings": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia das tuas definições de alertas.",
+      "loading": "A carregar as definições de alertas…",
+      "failed": "Não foi possível carregar as tuas definições de alertas."
+    },
+    "tryAgain": "Tentar novamente"
   }
 }

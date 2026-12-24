@@ -207,7 +207,7 @@ export default function HomePage() {
 
       {/* Quick Stats */}
       {!weeklyStats && !weekQuery.isLoading ? (
-        <ReadStatus what="weekly numbers" query={weekQuery} />
+        <ReadStatus what="weeklyNumbers" query={weekQuery} />
       ) : (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {!weeklyStats ? (
@@ -398,7 +398,7 @@ export default function HomePage() {
 
       {/* Recent Activity */}
       {!recentSession && recentQuery.isError && (
-        <ReadStatus what="recent activity" query={recentQuery} />
+        <ReadStatus what="recentActivity" query={recentQuery} />
       )}
       {recentSession && recentSession.length > 0 && (
         <Card>

@@ -3,5 +3,68 @@
     "templates": "Templates",
     "sessions": "Sessions",
     "progress": "Progress"
+  },
+  "dialog": {
+    "close": "Close"
+  },
+  "confirm": {
+    "cancel": "Cancel"
+  },
+  "toast": {
+    "region": "Notifications",
+    "close": "Close toast"
+  },
+  "notFound": {
+    "body": "This page could not be found."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "body": "An unexpected error occurred. Please try again.",
+    "tryAgain": "Try again",
+    "reload": "Reload page"
+  },
+  "signIn": {
+    "title": "Sign in required",
+    "signIn": "Sign in",
+    "unreachableTitle": "Can't reach the server",
+    "unreachableBody": "This page opens when you are connected again."
+  },
+  "readStatus": {
+    "templates": {
+      "offline": "You are offline. This device has no copy of your templates.",
+      "loading": "Loading templates…",
+      "failed": "Could not load your templates."
+    },
+    "template": {
+      "offline": "You are offline. This device has no copy of your template.",
+      "loading": "Loading template…",
+      "failed": "Could not load your template."
+    },
+    "exercises": {
+      "offline": "You are offline. This device has no copy of your exercises.",
+      "loading": "Loading exercises…",
+      "failed": "Could not load your exercises."
+    },
+    "workoutHistory": {
+      "offline": "You are offline. This device has no copy of your workout history.",
+      "loading": "Loading workout history…",
+      "failed": "Could not load your workout history."
+    },
+    "weeklyNumbers": {
+      "offline": "You are offline. This device has no copy of your weekly numbers.",
+      "loading": "Loading weekly numbers…",
+      "failed": "Could not load your weekly numbers."
+    },
+    "recentActivity": {
+      "offline": "You are offline. This device has no copy of your recent activity.",
+      "loading": "Loading recent activity…",
+      "failed": "Could not load your recent activity."
+    },
+    "alertSettings": {
+      "offline": "You are offline. This device has no copy of your alert settings.",
+      "loading": "Loading alert settings…",
+      "failed": "Could not load your alert settings."
+    },
+    "tryAgain": "Try again"
   }
 }
