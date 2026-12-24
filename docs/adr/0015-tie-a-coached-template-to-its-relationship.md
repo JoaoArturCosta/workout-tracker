@@ -10,6 +10,14 @@ A coach writes workout templates for a client, and those templates belong to the
 - `coach.programme.exercises` and the coach's save share one rule for which exercises may be used: the library, the client's own, the coach's own, and any that a template of this client already has. The athlete's own save does not check this yet. Phase 6 scopes the library for everyone.
 - `template.*` answers `coached`, and never the relationship id or the owner of an exercise.
 
+## Who may learn what
+
+- `template` is an athlete's router: its athlete comes from the session. But a coach writes what it answers, so it keeps the rules of the coaching routers that fit. Each answer has a closed schema, and the disturbance test proves that a client's `template.*` queries depend on their own templates and on whether their coaching is Active, and on nothing else.
+- The athlete's writes lock their relationship first (`writeAsClient`). Like every caller of it, they pass the sealed `ctx.self` (ADR 0014) and never an id from an input.
+- The writes of `coach.programme.*` change no health data and no private notes. So they are in `NOT_IN_WRITES`, each with its reason, and answer the template's id.
+- No `coach.*` answer holds an account id other than the client's, the coach's own included. In a list that id says who made an exercise. The coach gets `own` instead.
+- When any tab of a client's page learns that the coach has lost access (`lostAccess`), the whole page goes, so nothing of that person stays beside the refusal. A tab that was opened stays mounted while another one shows, and keeps what was typed.
+
 ## Exercises and deleted accounts
 
 - `exercise.delete` refuses an exercise that any template or workout uses. The keys refuse it as well (`restrict`), so history survives a mistake in the code.
