@@ -29,7 +29,7 @@ export function ConsentText({
       </ul>
       <p>{t("writes")}</p>
       <p>{t("ending")}</p>
-      {returning && <p className="font-medium">{t("returning", { coach })}</p>}
+      {returning && <p className="font-medium">{t("returning", { coach, date })}</p>}
     </div>
   );
 }

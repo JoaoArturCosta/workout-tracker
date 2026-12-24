@@ -530,11 +530,11 @@
     "identity": "o teu nome e email;",
     "training": "o teu treino: todos os teus planos, incluindo os arquivados, os teus exercícios e os teus treinos a partir de {date};",
     "profile": "o teu perfil: ano de nascimento, altura, objetivo, peso-alvo e a respetiva data, nível de atividade, alergias, alimentos que evitas, restrições alimentares e medicação;",
-    "logs": "o que registas a partir de {date}: peso, calorias e macronutrientes, sono, passos e cardio;",
-    "checkins": "os teus check-ins semanais: cumprimento do plano, fome, qualidade do sono, energia, stress, motivação e as tuas notas.",
+    "logs": "os teus registos diários com data de {date} ou posterior, incluindo os que já fizeste: peso, calorias e macronutrientes, sono, passos e cardio;",
+    "checkins": "os teus check-ins semanais a partir da semana de {date}: cumprimento do plano, fome, qualidade do sono, energia, stress, motivação e as tuas notas.",
     "writes": "Pode criar os teus planos, definir as tuas metas diárias e escrever uma avaliação semanal. Guarda também notas privadas sobre ti, o nome do teu plano e uma data de pagamento, que não vês.",
     "ending": "Podes terminar quando quiseres, e perde logo o acesso. O que partilhaste fica guardado até apagares a tua conta.",
-    "returning": "Já trabalhaste com {coach}. O teu perfil, check-ins e avaliações anteriores voltam a ficar visíveis. Os planos que criou para ti voltam a ser editáveis por {coach}.",
+    "returning": "Já trabalhaste com {coach}. O teu perfil e as avaliações anteriores voltam a ficar visíveis, tal como os teus check-ins a partir de {date}. Os planos que criou para ti voltam a ser editáveis por {coach}.",
     "agree": "Aceito partilhar estes dados, incluindo informação de saúde, com {coach}."
   },
   "clients": {
