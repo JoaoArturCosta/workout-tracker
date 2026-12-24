@@ -29,8 +29,13 @@ Preconditions:
   b() { agent-browser --session "$AB_SESSION-b" "$@"; }
   stored() { $V expect "select coalesce(string_agg(s.external_load_kg::float || 'x' || s.actual_reps, ' ' order by s.set_number), 'none') from session_sets s join session_exercises e on e.id = s.session_exercise_id join workout_sessions w on w.id = e.session_id where s.status = 'Completed' and w.status = 'Active'" "$1"; }
   row() { echo "[data-testid=set-row-$1] [id\$=-$2]"; }
-  # Types over whatever the field holds, like a person: click, then keys.
-  over() { ab click "$(row "$1" external-load)"; ab keyboard type "$2"; }
+  # Chooses a set and waits until its load has the focus. Typing sooner races it.
+  choose() { "${2:-ab}" click "[data-testid=set-row-$1] [role=button]"; "${2:-ab}" wait 200; "${2:-ab}" eval "document.activeElement === document.querySelector('$(row "$1" external-load)')" | grep -qx true; }
+  # Checks what a field of a set holds, and prints it.
+  holds() { local value; value=$(ab get value "$(row "$1" "$2")"); echo "set $1 $2: $value"; [ "$value" = "$3" ]; }
+  # Types over whatever the field holds, like a person: click, then keys. Start
+  # from another field: a click in the field that has focus only moves the caret.
+  over() { ab click "$(row "$1" external-load)"; ab keyboard type "$2"; holds "$1" external-load "$2"; }
   empty() { ab click "$(row "$1" actual-value)"; ab click "$(row "$1" external-load)"; ab press Backspace; ab eval "document.activeElement.value === ''" | grep -qx true; }
   # One picture on a phone and one on a wide screen.
   shoot() { ab wait --fn "!/Workout started|Treino iniciado/.test(document.body.innerText)"; for width in 390 1280; do ab set viewport $width 1000; ab wait 300; ab screenshot "$EVIDENCE/$1-$LANGUAGE-$width.png"; done; }
@@ -42,18 +47,18 @@ Preconditions:
 
   ```bash
   open_workout
-  over 1 "78,5"; ab get value "$(row 1 external-load)" | grep -qx "78,5"
+  over 1 "78,5"
   ab fill "$(row 1 actual-value)" 8
   ab find role checkbox click --name "Complete Bench Press set 1"; ab wait --text "$SHOWN kg · 8 reps"
   stored 78.5x8 | tee "$EVIDENCE/load-comma-$LANGUAGE-db.txt"
-  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 external-load)"
-  ab get value "$(row 1 external-load)" | grep -qx "$SHOWN"; shoot load-comma
+  choose 1
+  holds 1 external-load "$SHOWN"; shoot load-comma
   ```
 
 - **Type letters.** On set 2, type `abc` and tick the set. Nothing is said while typing. Then the message shows under `Weight`, the set stays open, and nothing is stored. Clearing the field is refused too, and never stored as 0.
 
   ```bash
-  ab click '[data-testid=set-row-2] [role=button]'; ab wait "$(row 2 external-load)"
+  choose 2
   ab fill "$(row 2 actual-value)" 7; over 2 abc
   ab eval "document.querySelectorAll('[aria-invalid=true]').length" | grep -qx 0
   ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "$REFUSED"
@@ -66,13 +71,13 @@ Preconditions:
 - **Refuse an edit of a completed set.** Clear the load of set 1, then choose set 2. Set 1 stays open with the message and nothing is stored. Type `80,25` and leave, then `78.5`, with a point: each is saved, and the row closes when set 2 is chosen.
 
   ```bash
-  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 external-load)"
-  empty 1; ab click '[data-testid=set-row-2] [role=button]'
+  choose 1
+  empty 1; choose 2
   ab wait '[data-testid=set-row-2][data-selected=true]'; ab wait "$(row 1 external-load)[aria-invalid=true]"
   ab screenshot "$EVIDENCE/load-open-$LANGUAGE.png"; ab wait 1000; stored 78.5x8
   over 1 "80,25"; ab press Tab; stored 80.25x8
   over 1 "78.5"; ab press Tab; stored 78.5x8; ab wait --text "$SHOWN kg · 8 reps"
-  ab click '[data-testid=set-row-2] [role=button]'
+  choose 2
   ab wait --fn "!document.querySelector('[data-testid=set-row-1] [id$=-external-load]')"
   ```
 
@@ -81,8 +86,8 @@ Preconditions:
   ```bash
   $V sql "update session_sets s set external_load_kg = 61.235 from session_exercises e, workout_sessions w where e.id = s.session_exercise_id and w.id = e.session_id and w.status = 'Active' and s.status = 'Completed'"
   ab reload; ab wait --text "$EXACT kg · 8 reps"
-  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 external-load)"
-  ab get value "$(row 1 external-load)" | grep -qx "$EXACT"
+  choose 1
+  holds 1 external-load "$EXACT"
   ab fill "$(row 1 actual-value)" 9; ab press Tab
   stored 61.235x9 | tee "$EVIDENCE/load-exact-$LANGUAGE-db.txt"
   ```
@@ -90,9 +95,9 @@ Preconditions:
 - **Type a comma offline.** Lose the network, complete set 2 with `62,5`, and reconnect. It is stored once and nothing is left to send.
 
   ```bash
-  ab click '[data-testid=set-row-2] [role=button]'; ab wait "$(row 2 external-load)"
+  choose 2
   ab set offline on; ab wait --fn "!navigator.onLine"
-  over 2 "62,5"; ab fill "$(row 2 actual-value)" 7
+  ab fill "$(row 2 actual-value)" 7; over 2 "62,5"
   ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "1 change will sync later."
   ab screenshot "$EVIDENCE/load-offline-$LANGUAGE.png"; stored 61.235x9
   ab set offline off; stored "61.235x9 62.5x7" | tee "$EVIDENCE/load-offline-$LANGUAGE-db.txt"
@@ -110,15 +115,16 @@ Preconditions:
 
   ```bash
   ab click '[aria-label="Bench Press (complete)"]'; ab wait 300
-  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 actual-value)"
-  ab fill "$(row 1 actual-value)" 11
+  choose 1
+  ab fill "$(row 1 actual-value)" 11; holds 1 actual-value 11
+  ab eval "document.activeElement.id.endsWith('actual-value')" | grep -qx true; stored "61.235x9 62.5x7"
   b open "$(ab get url)"; b wait '[data-testid=workout-actions]'; b wait 1000
   b find role button click --name "Workout options"; b find role menuitem click --name "Device control"
   b wait '[data-testid=controller-controls] button:not([disabled])'
   b find role button click --name "Replace lost device"; answer "Replace" b
   b wait --text "This device now controls the workout"; b press Escape; b wait '[role=checkbox]:not([disabled])'
   b click '[aria-label="Bench Press (complete)"]'; b wait 300
-  b click '[data-testid=set-row-1] [role=button]'; b wait "$(row 1 external-load)"
+  choose 1 b
   b fill "$(row 1 external-load)" 70; b press Tab; stored "70x9 62.5x7"
   ab eval "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))"   # the phone comes back to the front
   ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"; ab wait --text "70 kg · 9 reps"
@@ -127,7 +133,7 @@ Preconditions:
   b wait '[data-testid=controller-controls] li button'; b click '[data-testid=controller-controls] li button'
   b wait --text "Controller handed off"; b press Escape
   ab wait '[role=checkbox]:not([disabled])'; ab wait "$(row 1 external-load)"
-  ab get value "$(row 1 external-load)" | grep -qx 70; ab get value "$(row 1 actual-value)" | grep -qx 11
+  holds 1 external-load 70; holds 1 actual-value 11
   ab screenshot "$EVIDENCE/load-control-back-$LANGUAGE.png"
   ab click "$(row 1 actual-value)"; ab press Tab; stored "70x11 62.5x7" | tee "$EVIDENCE/load-control-$LANGUAGE-db.txt"
   ab errors --json | grep -q '"errors":\[\]'; b errors --json | grep -q '"errors":\[\]'
@@ -147,6 +153,7 @@ Preconditions:
 
 - `ab fill` sets the whole value at once, and does nothing with an empty one. Only a click and `ab keyboard type` prove that typing replaces a prefilled `0`.
 - A refused row can be open beside the selected one, so `ab find label "Weight"` can find two fields. Use the row's test id.
+- Choosing a set moves the focus to its load a moment later. `ab fill` right after the click can lose to it, and leave `911` for an 11 typed over a 9. Use `choose`.
 - A first device does not hear that it lost control until it sends a change or comes back to the front.
 - Choosing another exercise drops an edit that was refused. The row then shows the stored value.
 - Apart from the message, the workout page is still in English in both languages.
