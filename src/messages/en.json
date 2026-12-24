@@ -222,7 +222,19 @@
     "blockedStale": "The server rejected an offline change, because this workout was changed from another device.",
     "blockedNotFound": "The server rejected an offline change: Workout not found.",
     "blockedInvalid": "The server rejected an offline change, because it does not fit this workout.",
-    "blockedUnsent": "An offline change could not be saved on the server."
+    "blockedUnsent": "An offline change could not be saved on the server.",
+    "notACoach": "Only a coach can do this.",
+    "clientNotFound": "This person is not your client, or the coaching has ended.",
+    "ownInvite": "You can't accept your own invite.",
+    "inviteForAnother": "This invite is for another account. Sign in with the account you used with this coach before.",
+    "hasCoach": "You already have a coach. End that coaching before you accept another invite.",
+    "formerClient": "You worked with this coach before. Ask for a new invite from your entry in their client list.",
+    "coachingNotFound": "This coaching no longer exists or has already ended.",
+    "inviteNotValid": "This invite link does not work. Ask your coach for a new one.",
+    "inviteExpired": "This invite link has expired. Ask your coach for a new one.",
+    "inviteStateChanged": "This invite changed in the meantime. Check the list and try again.",
+    "inviteChanged": "Your coach changed this invite. Read it again before you accept.",
+    "checkinDayFixed": "The Check-in day of a former client can't change."
   },
   "workoutList": {
     "loading": "Loading…",

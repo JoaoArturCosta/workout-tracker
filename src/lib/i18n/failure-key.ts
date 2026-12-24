@@ -13,15 +13,15 @@ import {
   type WorkoutTransitionErrorCode,
 } from "@/lib/workouts/state-machine";
 import type en from "@/messages/en.json";
+import type { AccessError } from "@/server/coaching/access";
+import type { CoachingError } from "@/server/coaching/relationships";
+import type { TemplateError } from "@/server/templates/service";
 import type { WorkoutCommandErrorCode } from "@/server/workouts/command-service";
 import type { ControllerErrorCode } from "@/server/workouts/controller-service";
 import type { StartWorkoutErrorCode } from "@/server/workouts/start-workout";
 
 /** A message in the `failure` namespace. */
 export type FailureKey = keyof typeof en.failure;
-
-/** The template router has no type for its codes yet. */
-type TemplateErrorCode = "TEMPLATE_NOT_FOUND";
 
 /**
  * Every `domainErrorCode` of the server. Add a module's own type here, so that
@@ -32,7 +32,9 @@ type ServerErrorCode =
   | StartWorkoutErrorCode
   | ControllerErrorCode
   | WorkoutCommandErrorCode
-  | TemplateErrorCode;
+  | TemplateError["code"]
+  | AccessError["code"]
+  | CoachingError["code"];
 
 type DeviceErrorCode = LocalErrorCode | WorkoutTransitionErrorCode;
 
@@ -72,6 +74,18 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   SAME_DEVICE: "sameDevice",
   PENDING_OPERATIONS: "pendingChanges",
   DATA_LOSS_CONFIRMATION_REQUIRED: "confirmDataLoss",
+  NOT_A_COACH: "notACoach",
+  CLIENT_NOT_FOUND: "clientNotFound",
+  OWN_INVITE: "ownInvite",
+  INVITE_FOR_ANOTHER_ACCOUNT: "inviteForAnother",
+  HAS_COACH: "hasCoach",
+  FORMER_CLIENT: "formerClient",
+  RELATIONSHIP_NOT_FOUND: "coachingNotFound",
+  INVITE_NOT_VALID: "inviteNotValid",
+  INVITE_EXPIRED: "inviteExpired",
+  INVITE_STATE_CHANGED: "inviteStateChanged",
+  INVITE_CHANGED: "inviteChanged",
+  CHECKIN_DAY_FIXED: "checkinDayFixed",
 };
 
 /** Phones hold blocks written by older versions, so no code may leave. */

@@ -222,7 +222,19 @@
     "blockedStale": "O servidor recusou uma alteração feita offline, porque este treino foi alterado noutro dispositivo.",
     "blockedNotFound": "O servidor recusou uma alteração feita offline, porque não encontrou o treino.",
     "blockedInvalid": "O servidor recusou uma alteração feita offline, porque não se aplica a este treino.",
-    "blockedUnsent": "Não foi possível guardar no servidor uma alteração feita offline."
+    "blockedUnsent": "Não foi possível guardar no servidor uma alteração feita offline.",
+    "notACoach": "Só um treinador pode fazer isto.",
+    "clientNotFound": "Esta pessoa não é tua cliente ou o acompanhamento já terminou.",
+    "ownInvite": "Não podes aceitar o teu próprio convite.",
+    "inviteForAnother": "Este convite é para outra conta. Inicia sessão com a conta que usaste antes com este treinador.",
+    "hasCoach": "Já tens um treinador. Termina esse acompanhamento antes de aceitares outro convite.",
+    "formerClient": "Já trabalhaste com este treinador. Pede um novo convite a partir do teu registo na lista de clientes.",
+    "coachingNotFound": "Este acompanhamento já não existe ou já terminou.",
+    "inviteNotValid": "Este link de convite não funciona. Pede um novo ao teu treinador.",
+    "inviteExpired": "Este link de convite expirou. Pede um novo ao teu treinador.",
+    "inviteStateChanged": "Este convite foi alterado entretanto. Verifica a lista e tenta novamente.",
+    "inviteChanged": "O teu treinador alterou este convite. Lê-o novamente antes de aceitares.",
+    "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar."
   },
   "workoutList": {
     "loading": "A carregar…",
