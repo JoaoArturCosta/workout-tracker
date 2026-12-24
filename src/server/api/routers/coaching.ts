@@ -1,19 +1,23 @@
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 import { z } from "zod";
 
 import { AcceptInviteSchema } from "@/lib/coaching";
+import { IntakeSchema } from "@/lib/coaching/profile";
 import {
   createTRPCRouter,
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import { findMembership, writeAsClient } from "@/server/coaching/access";
 import { hashInviteToken } from "@/server/coaching/invite-token";
 import {
   AcceptedOutput,
   InviteOutput,
   OkOutput,
+  OwnProfileOutput,
   StatusOutput,
 } from "@/server/coaching/outputs";
+import { getOwnProfile, saveIntake } from "@/server/coaching/profiles";
 import { describeInvite, findInvite, getStatus } from "@/server/coaching/queries";
 import {
   acceptInvite,
@@ -59,6 +63,38 @@ const inviteRouter = createTRPCRouter({
     ),
 });
 
+const profileRouter = createTRPCRouter({
+  /** The client's own intake and the targets their coach set. Null without a coach. */
+  get: protectedProcedure.output(OwnProfileOutput.nullable()).query(({ ctx }) =>
+    runProcedure(
+      ctx.runtime,
+      Effect.gen(function* () {
+        const db = yield* Db;
+        const now = yield* DateTime.nowAsDate;
+        return yield* db.run(async (q) => {
+          const own = await findMembership(q, ctx.session.user.id);
+          return own && getOwnProfile(q, own, now);
+        });
+      })
+    )
+  ),
+
+  /** Send only the fields that changed. */
+  updateIntake: protectedProcedure
+    .input(IntakeSchema)
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsClient(ctx.session.user.id, (athlete) => saveIntake(athlete, input))
+          )
+        )
+      )
+    ),
+});
+
 export const coachingRouter = createTRPCRouter({
   status: protectedProcedure.output(StatusOutput).query(({ ctx }) =>
     runProcedure(
@@ -80,4 +116,5 @@ export const coachingRouter = createTRPCRouter({
     ),
 
   invite: inviteRouter,
+  profile: profileRouter,
 });

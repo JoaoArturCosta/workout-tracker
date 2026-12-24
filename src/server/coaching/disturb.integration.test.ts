@@ -22,22 +22,22 @@ const PROTECTED = [
   // Always null while the relationship is Active.
   "readable coaching_relationships.invite_token_hash",
   "readable coaching_relationships.ended_at",
+  "readable coaching_relationships.invite_expires_at",
 ];
 
 /** One test changes every column of every row, one at a time. */
 const SLOW = 60_000;
 
 /**
- * The matrix looks for values it knows. This looks for any difference: the coach
- * reads, everything they may not read changes, and they read the same again.
+ * The matrix looks for values it knows. This looks for any difference: someone reads,
+ * everything they may not read changes, and they read the same again.
  */
-describe.skipIf(!process.env.TEST_DATABASE_URL)("what a coach reads", { timeout: SLOW }, () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout: SLOW }, () => {
   const { db, pool } = process.env.TEST_DATABASE_URL
     ? createTestDatabase()
     : ({} as ReturnType<typeof createTestDatabase>);
   const world = createWorld(db, "c6000000");
   const harness = createHarness(db, world, matrix);
-  const disturbance = createDisturbance(db, world, "coachActive");
 
   beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -55,21 +55,43 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what a coach reads", { timeout:
     .flatMap((path) =>
       harness.targetsOf(path).map((target): Call => ({ path, caller: "coachActive", target }))
     );
-  const scopes: { name: string; clients: Person[]; calls: Call[] }[] = [
-    ...(["client", "sibling"] as const).map((client) => ({
-      name: `of ${client}`,
+  const clients = ["client", "sibling"] as const;
+  const scopes: {
+    name: string;
+    reader: Person;
+    side: "coach" | "client";
+    clients: Person[];
+    calls: Call[];
+  }[] = [
+    ...clients.map((client) => ({
+      name: `what a coach reads of ${client}`,
+      reader: "coachActive" as const,
+      side: "coach" as const,
       clients: [client],
       calls: reads.filter(({ target }) => target.client === client),
     })),
+    ...clients.map((client) => ({
+      name: `what ${client} reads`,
+      reader: client,
+      side: "client" as const,
+      clients: [client],
+      calls: harness.paths
+        .filter((path) => path.startsWith("coaching.") && !harness.isMutation(path))
+        .map((path): Call => ({ path, caller: client, target: {} })),
+    })),
     {
-      name: "of everyone at once",
-      clients: ["client", "sibling"],
+      name: "what a coach reads of everyone at once",
+      reader: "coachActive",
+      side: "coach",
+      clients: [...clients],
       calls: reads.filter(({ target }) => !target.client),
     },
   ];
 
-  it.each(scopes)("$name comes from nothing hidden", async ({ clients, calls, name }) => {
-    const everyInvite = name === "of everyone at once";
+  it.each(scopes)("$name comes from nothing hidden", async ({ reader, side, clients, calls }) => {
+    const disturbance = createDisturbance(db, world, reader, side);
+    // Their own rows about people who are not their client now.
+    const everyInvite = side === "coach" && clients.length > 1;
     const answers = async () => {
       const all = await Promise.all(calls.map(harness.call));
       return calls.map((call, index) => ({ ...call, ...all[index] }));

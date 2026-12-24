@@ -11,6 +11,7 @@ import type { AthleteIds } from "./athlete-rows";
 import {
   checkinWeekday,
   COACHES,
+  currentWeek,
   RELATIONSHIPS,
   START_DATE,
   type OwnedMarker,
@@ -61,6 +62,8 @@ export interface Ids extends AthleteIds {
   invite: { token: string; startDate: string; checkinWeekday: number };
   /** The last date the coach may not read, then the first one they may. */
   date: string;
+  /** The first day of the current Coaching week of the client that is named. */
+  weekStart: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = {
@@ -97,6 +100,9 @@ const isActivePair = (coach: Caller, client: Caller | "unknown") =>
   relationships.some(
     ([, row]) => row.status === "Active" && row.coach === coach && row.client === client
   );
+/** The relationship this person is the Active client of. */
+const activeOf = (client: Target["client"] | Caller) =>
+  relationships.find(([, row]) => row.status === "Active" && row.client === client)?.[0];
 const isCoaching = (path: string) => /^coach(ing)?\./.test(path);
 /** They need no account. */
 export const PUBLIC: readonly ProcedurePath[] = [
@@ -106,6 +112,17 @@ export const PUBLIC: readonly ProcedurePath[] = [
   "exercise.search",
   "coaching.invite.read",
 ];
+
+/**
+ * The one table with health data or private notes that each of these changes. No
+ * other request may change these tables. The matrix does not look for a value that
+ * was derived from them, such as a length, so each of these answers `OkOutput`.
+ */
+export const WRITES: Partial<Record<ProcedurePath, string>> = {
+  "coaching.profile.updateIntake": "client_profiles",
+  "coach.clients.updateNotes": "coach_notes",
+  "coach.clients.setTargets": "daily_targets",
+};
 
 /** Why this person cannot accept this link, or null. */
 export function inviteProblem(invite: RelationshipName, caller: Person): string | null {
@@ -134,6 +151,9 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
       : row?.client === caller && row.status === "Active";
     if (!mine) return "RELATIONSHIP_NOT_FOUND";
   }
+  if (path === "coaching.profile.updateIntake" && !activeOf(caller)) {
+    return "RELATIONSHIP_NOT_FOUND";
+  }
   // Reading a link names the problem in its answer. Accepting it is refused.
   if (target.invite && path === "coaching.invite.accept") {
     return inviteProblem(target.invite, caller);
@@ -141,10 +161,24 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   return null;
 }
 
+/** Whether these are the two people of this relationship, and it is Active. */
+function isBetween(name: RelationshipName, { path, caller, target }: Call) {
+  const { status, coach, client }: Relationship = RELATIONSHIPS[name];
+  if (status !== "Active") return false;
+  return path.startsWith("coach.")
+    ? coach === caller && (target.client ?? client) === client
+    : path.startsWith("coaching.") && client === caller;
+}
+
 /** Whether this caller may have this value in the answer to this call. */
-function mayReceive(marker: OwnedMarker, { path, caller, target }: Call) {
+function mayReceive(marker: OwnedMarker, one: Call) {
+  const { path, caller, target } = one;
   const { owner, visibility, about } = marker;
   if (visibility === "secret") return false;
+  // Its owner has no right to it either once that relationship has ended.
+  if (marker.of) {
+    return isBetween(marker.of, one) && (visibility === "shared" || owner === caller);
+  }
   if (owner === caller) return true;
   if (!isCoaching(path)) {
     // The library's public reads answer with everyone's custom exercises and
@@ -226,6 +260,10 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       get: (values, key: keyof Ids) => {
         if (key === "invite") return inviteFor(invite);
         if (key === "date") return target.date ?? START_DATE;
+        if (key === "weekStart") {
+          const name = activeOf(client);
+          return name ? currentWeek(name) : START_DATE;
+        }
         if (key === "clientId") {
           return client && client !== "unknown" ? person[client] : unknown;
         }
@@ -245,7 +283,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         get: (_, key: string) => {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
-          return key === "date" ? PROBE_DATE : unknown;
+          return key === "date" || key === "weekStart" ? PROBE_DATE : unknown;
         },
       })
     );
@@ -273,6 +311,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const vary = (more: Target[]) => {
       targets = targets.flatMap((target) => more.map((one) => ({ ...target, ...one })));
     };
+    used.delete("weekStart");
     if (used.delete("clientId")) vary(people.map((client) => ({ client })));
     if (used.delete("relationshipId")) {
       vary(
@@ -352,6 +391,10 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   const mayChange = (one: Call, { table, row }: StoredRow) => {
     const { caller, target } = one;
     if (caller === "signedOut") return false;
+    if (one.path in WRITES || Object.values(WRITES).includes(table)) {
+      const of = relationships.find(([name]) => relationship[name] === row.relationship_id);
+      return WRITES[one.path] === table && !!of && isBetween(of[0], one);
+    }
     const isConsent = table === "coaching_consents";
     // Accepting adds a consent and ending closes it. An invite changes none.
     if (isConsent && one.path.startsWith("coach.invites.")) return false;

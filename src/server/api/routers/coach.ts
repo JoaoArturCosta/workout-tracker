@@ -1,3 +1,4 @@
+import { DateTime, Effect } from "effect";
 import { z } from "zod";
 
 import {
@@ -6,6 +7,11 @@ import {
   StartDateSchema,
 } from "@/lib/coaching";
 import {
+  CoachNotesSchema,
+  EffectiveFromSchema,
+  TargetValuesSchema,
+} from "@/lib/coaching/profile";
+import {
   coachClientProcedure,
   coachProcedure,
   createTRPCRouter,
@@ -13,10 +19,16 @@ import {
 import { clientIdInput, writeAsCoach } from "@/server/coaching/access";
 import {
   ClientOutput,
+  ClientProfileOutput,
   InviteLinkOutput,
   ListedClientOutput,
   OkOutput,
 } from "@/server/coaching/outputs";
+import {
+  getClientProfile,
+  saveCoachNotes,
+  setTargets,
+} from "@/server/coaching/profiles";
 import { getClient, listClients } from "@/server/coaching/queries";
 import {
   cancelInvite,
@@ -44,6 +56,57 @@ const clientsRouter = createTRPCRouter({
       Db.use((db) => db.run((q) => getClient(q, ctx.subject)))
     )
   ),
+
+  /** What the client wrote, the coach's own notes, and the Daily targets. */
+  profile: coachClientProcedure.output(ClientProfileOutput).query(({ ctx }) =>
+    runProcedure(
+      ctx.runtime,
+      Effect.gen(function* () {
+        const db = yield* Db;
+        const now = yield* DateTime.nowAsDate;
+        return yield* db.run((q) => getClientProfile(q, ctx.subject, now));
+      })
+    )
+  ),
+
+  updateNotes: coachProcedure
+    .input(CoachNotesSchema.extend({ clientId: clientIdInput }))
+    .output(OkOutput)
+    .mutation(({ ctx, input: { clientId, ...notes } }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, clientId, (subject) => saveCoachNotes(subject, notes))
+          )
+        )
+      )
+    ),
+
+  /** For this Coaching week or the next. `profile` names their first days. */
+  setTargets: coachProcedure
+    .input(
+      z
+        .object({
+          clientId: clientIdInput,
+          effectiveFrom: EffectiveFromSchema,
+          values: TargetValuesSchema,
+        })
+        .strict()
+    )
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              setTargets(subject, input)
+            )
+          )
+        )
+      )
+    ),
 
   end: coachProcedure
     .input(z.object({ clientId: clientIdInput }))

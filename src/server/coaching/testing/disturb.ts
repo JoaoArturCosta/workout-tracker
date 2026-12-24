@@ -3,11 +3,44 @@ import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core
 
 import type { Database } from "@/lib/db";
 import { tables, type StoredRow } from "./harness";
-import type { Person, World } from "./world";
+import {
+  RELATIONSHIPS,
+  type Person,
+  type Relationship,
+  type RelationshipName,
+  type World,
+} from "./world";
 
-// Changes everything a coach may not read. An answer that then differs came from
-// something the coach may not read, also when it is a count, a total or a column
+// Changes everything a reader may not read. An answer that then differs came from
+// something they may not read, also when it is a count, a total or a column
 // that no marker covers.
+
+const INTAKE = [
+  "birth_year",
+  "height_cm",
+  "goal",
+  "target_weight_kg",
+  "target_date",
+  "activity_level",
+  "allergies",
+  "disliked_foods",
+  "food_restrictions",
+  "medication",
+];
+const TARGETS = [
+  "effective_from",
+  "steps",
+  "calories_kcal",
+  "protein_g",
+  "carbs_g",
+  "fat_g",
+  "sleep_hours",
+  "cardio_minutes_week",
+  "workouts_week",
+  "water_l",
+  // The day they were set.
+  "updated_at",
+];
 
 /**
  * What a `coach.*` answer may depend on, for the coach's own rows and those of an
@@ -28,9 +61,35 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
     "time_zone",
   ],
   users: ["id", "name", "email"],
+  client_profiles: INTAKE,
+  coach_notes: ["plan_label", "next_payment_date", "notes"],
+  daily_targets: TARGETS,
 };
 
-const DAY = sql.raw("interval '1 day'");
+/**
+ * What a `coaching.*` answer may depend on, for a client's own Active relationship.
+ * Their coach's notes are not here, and neither is their own ended relationship.
+ */
+const CLIENT_MAY_READ: Record<string, readonly string[]> = {
+  coach_profiles: ["user_id", "display_name"],
+  coaching_relationships: [
+    "id",
+    "coach_id",
+    "client_id",
+    "status",
+    "start_date",
+    "checkin_weekday",
+    "time_zone",
+  ],
+  client_profiles: INTAKE,
+  daily_targets: TARGETS,
+};
+const MAY_READ = { coach: COACH_MAY_READ, client: CLIENT_MAY_READ };
+/** Each row of these belongs to one relationship. */
+const OF_RELATIONSHIP = ["client_profiles", "coach_notes", "daily_targets"];
+
+// Far enough to pass today: an answer may say no more than whether a date is over.
+const FAR = sql.raw("interval '20 years'");
 
 /** Another value for a column. A time moves back, so that a hidden row stays hidden. */
 const another = (column: PgColumn): SQL => {
@@ -49,8 +108,8 @@ const another = (column: PgColumn): SQL => {
     return sql`coalesce(${old}, 8) + 1`;
   }
   if (type === "boolean") return sql`not coalesce(${old}, false)`;
-  if (type.startsWith("timestamp")) return sql`coalesce(${old}, now()) - ${DAY}`;
-  if (type === "date") return sql`(coalesce(${old}, current_date) - ${DAY})::date`;
+  if (type.startsWith("timestamp")) return sql`coalesce(${old}, now()) - ${FAR}`;
+  if (type === "date") return sql`(coalesce(${old}, current_date) - ${FAR})::date`;
   if (type === "jsonb") return sql`'{"changed":true}'::jsonb`;
   if (type === "uuid") return sql`gen_random_uuid()`;
   throw new Error(`Say how to change a ${type}, for ${column.name}`);
@@ -64,14 +123,32 @@ const keyOf = (table: PgTable): PgColumn => {
 
 export function createDisturbance(
   db: Database,
-  { person, markers }: World,
-  coach: Person
+  { person, relationship, markers }: World,
+  reader: Person,
+  side: "coach" | "client"
 ) {
-  /** Whether this coach may read the row, if it may read its table at all. */
+  const active = (Object.keys(RELATIONSHIPS) as RelationshipName[])
+    .map((name): Relationship & { id: string } => ({
+      id: relationship[name],
+      ...RELATIONSHIPS[name],
+    }))
+    .filter((one) => one.status === "Active" && one[side] === reader);
+
+  /** Whether they may read the row, if they may read its table at all. */
   const mayRead = ({ table, row }: StoredRow, clients: Person[], everyInvite: boolean) => {
-    if (table === "coach_profiles") return row.user_id === person[coach];
+    if (OF_RELATIONSHIP.includes(table)) {
+      return active.some(
+        ({ id, client }) => id === row.relationship_id && clients.includes(client!)
+      );
+    }
+    if (side === "client") {
+      return table === "coach_profiles"
+        ? active.some(({ coach }) => person[coach] === row.user_id)
+        : active.some(({ id }) => id === row.id);
+    }
+    if (table === "coach_profiles") return row.user_id === person[reader];
     if (table === "coaching_relationships") {
-      const mine = row.coach_id === person[coach];
+      const mine = row.coach_id === person[reader];
       return mine && (everyInvite || clients.some((one) => row.client_id === person[one]));
     }
     const text = JSON.stringify(row);
@@ -93,7 +170,7 @@ export function createDisturbance(
       const key = keyOf(table);
       const keys = (some: StoredRow[]) => some.map(({ row }) => row[key.name] as string);
       const readable = own.filter(
-        (row) => name in COACH_MAY_READ && mayRead(row, clients, everyInvite)
+        (row) => name in MAY_READ[side] && mayRead(row, clients, everyInvite)
       );
       return {
         table,
@@ -106,7 +183,7 @@ export function createDisturbance(
     });
 
   /**
-   * Changes every column the coach may not read, one at a time and row by row.
+   * Changes every column they may not read, one at a time and row by row.
    * Returns those that a constraint kept the same in every row, about which this
    * test therefore says nothing.
    */
@@ -131,7 +208,7 @@ export function createDisturbance(
           ...foreignKeys.flatMap((foreignKey) => foreignKey.reference().columns),
         ]);
         for (const column of columns.filter((column) => !fixed.has(column))) {
-          const listed = COACH_MAY_READ[name]?.includes(column.name);
+          const listed = MAY_READ[side][name]?.includes(column.name);
           const kinds = { hidden, readable: listed ? [] : readable };
           for (const [kind, ids] of Object.entries(kinds)) {
             let changed = 0;
@@ -151,7 +228,8 @@ export function createDisturbance(
   const remove = (rows: StoredRow[], clients: Person[], everyInvite: boolean) =>
     db.transaction(async (tx) => {
       const parts = split(rows, clients, everyInvite);
-      // Deleting an account would take the coach's own rows about it along.
+      // Deleting an account would take the reader's own rows about it along. A row
+      // that nothing refers to takes nothing along, so it always goes.
       const needed = JSON.stringify(parts.flatMap(({ readableRows }) => readableRows));
       const left = new Map(parts.map((part) => [part.table, part]));
       while (left.size > 0) {
@@ -166,7 +244,12 @@ export function createDisturbance(
         );
         if (!part) throw new Error("the tables refer to each other in a circle");
         left.delete(part.table);
-        const ids = part.hidden.filter((id) => !needed.includes(id));
+        const isReferenced = tables.some((other) =>
+          getTableConfig(other).foreignKeys.some(
+            (key) => key.reference().foreignTable === part.table
+          )
+        );
+        const ids = part.hidden.filter((id) => !isReferenced || !needed.includes(id));
         if (ids.length > 0) await tx.delete(part.table).where(inArray(part.key, ids));
       }
     });

@@ -317,6 +317,7 @@ export function createWorld(db: Database, block: string) {
     person,
     relationship,
     targetId,
+    paymentDate,
     token,
     unknown: randomUUID(),
     athleteIds: Object.fromEntries(

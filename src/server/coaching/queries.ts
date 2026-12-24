@@ -2,15 +2,20 @@ import { and, asc, eq, ne } from "drizzle-orm";
 
 import { CONSENT_VERSION } from "@/lib/coaching";
 import type { Database } from "@/lib/db";
-import { coachingRelationships, coachProfiles, users } from "@/lib/db/schema";
+import {
+  coachingRelationships,
+  coachNotes,
+  coachProfiles,
+  users,
+} from "@/lib/db/schema";
 import type { Coach, Subject } from "./access";
 import type { InviteProblem } from "./outputs";
 
 type ReadDatabase = Pick<Database, "select">;
 
 /**
- * The coach's own rows. The account is joined on Active rows only, so an invited
- * or former client shows as the coach's own label and nothing else.
+ * The coach's own rows. The account and the notes are joined on Active rows only, so
+ * an invited or former client shows as the coach's own label and nothing else.
  */
 export const listClients = (db: ReadDatabase, coach: Coach) =>
   db
@@ -24,12 +29,20 @@ export const listClients = (db: ReadDatabase, coach: Coach) =>
       inviteExpiresAt: coachingRelationships.inviteExpiresAt,
       name: users.name,
       email: users.email,
+      nextPaymentDate: coachNotes.nextPaymentDate,
     })
     .from(coachingRelationships)
     .leftJoin(
       users,
       and(
         eq(users.id, coachingRelationships.clientId),
+        eq(coachingRelationships.status, "Active")
+      )
+    )
+    .leftJoin(
+      coachNotes,
+      and(
+        eq(coachNotes.relationshipId, coachingRelationships.id),
         eq(coachingRelationships.status, "Active")
       )
     )

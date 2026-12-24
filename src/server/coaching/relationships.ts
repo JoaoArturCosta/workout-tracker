@@ -23,6 +23,7 @@ export class CoachingError extends DomainError("CoachingError", {
   OWN_INVITE: "CONFLICT",
   INVITE_FOR_ANOTHER_ACCOUNT: "CONFLICT",
   FORMER_CLIENT: "CONFLICT",
+  TARGETS_WEEK_PASSED: "CONFLICT",
 }) {}
 
 export const refuse = (code: CoachingError["code"]) =>
@@ -123,6 +124,7 @@ export const updateInvite = (
       inviteExpiresAt: row.inviteExpiresAt,
       name: null,
       email: null,
+      nextPaymentDate: null,
     } satisfies ListedClient;
   });
 

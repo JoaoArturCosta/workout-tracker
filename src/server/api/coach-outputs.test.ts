@@ -2,6 +2,8 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { OkOutput } from "@/server/coaching/outputs";
+import { WRITES } from "@/server/coaching/testing/harness";
 import { createInnerTRPCContext, createTRPCRouter, publicProcedure } from "@/server/api/trpc";
 import { appRouter } from "./root";
 
@@ -46,6 +48,16 @@ describe("what a coaching procedure answers", () => {
       expect(openParts(procedures[path]._def.output, path)).toEqual([]);
     }
   );
+
+  // The matrix makes every later write of these tables join `WRITES`. An answer with
+  // more in it could tell a client how long their coach's note is.
+  it.each(Object.keys(WRITES))("%s says only that it saved", (path) => {
+    expect(procedures[path]._def.output).toBe(OkOutput);
+  });
+  it("has nothing else in that answer", () => {
+    expect(Object.keys(WRITES).length).toBeGreaterThanOrEqual(3);
+    expect(Object.keys(OkOutput.shape)).toEqual(["ok"]);
+  });
 
   it("finds a schema that lets anything through", () => {
     const parts = (schema?: z.ZodTypeAny) => openParts(schema, "x");

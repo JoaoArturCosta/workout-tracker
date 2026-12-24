@@ -42,6 +42,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coach.clients", () => {
       RELATIONSHIPS[name].status === "Invited" ? expect.any(Date) : null,
     name: null,
     email: null,
+    nextPaymentDate: null,
   });
   const active = (name: "active" | "sibling" | "other") => {
     const client = RELATIONSHIPS[name].client;
@@ -50,6 +51,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coach.clients", () => {
       clientId: person[client],
       name: `${block}-${client}-name`,
       email: `${client}@${block}.invalid`,
+      nextPaymentDate: world.paymentDate(name),
     };
   };
 
