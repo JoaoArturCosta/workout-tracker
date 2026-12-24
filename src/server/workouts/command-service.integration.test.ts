@@ -258,6 +258,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       });
     });
 
+    it("stores the heaviest load the screen accepts", async () => {
+      const envelope = command("20000000-0000-4000-8000-000000000010");
+      envelope.command.result.externalLoadKg = 1000;
+
+      await executeWorkoutCommand({
+        store: createDrizzleWorkoutCommandStore(db),
+        userId: ids.user,
+        envelope,
+      });
+
+      const [saved] = await db
+        .select({ externalLoadKg: sessionSets.externalLoadKg })
+        .from(sessionSets)
+        .where(eq(sessionSets.id, ids.firstSet));
+      expect(saved).toEqual({ externalLoadKg: 1000 });
+    });
+
     it("updates a completed set without replacing its completion time", async () => {
       const originalCompletedAt = new Date("2026-07-27T11:00:00.000Z");
       await db
