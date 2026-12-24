@@ -1,0 +1,153 @@
+# Load field
+
+An athlete types the load of a set with a comma or a point, in either language of the app. A value that cannot be read is refused with a message and never stored.
+
+## Sub-features
+
+- `load-comma` stores `78,5` as 78.5 and shows it the way the language writes it.
+- `load-point` stores `78.5` as 78.5, also in Portuguese.
+- `load-refused` explains `abc` and an empty load, and stores nothing.
+- `load-open` keeps a completed row open while its edit is refused.
+- `load-exact` sends a stored load with three decimals back unchanged when only the reps change.
+- `load-offline` stores a load typed offline once, after reconnecting.
+- `load-control` keeps typed reps, and takes the new load, when another device changes the set and gives control back.
+
+## How to get to it (user POV)
+
+- Start or resume a workout, choose a set, then `Weight`.
+
+## Driving it with agent-browser
+
+Preconditions:
+
+- No Active workout, launched with `VERIFY_APP=build`, an account in English. `$V login "$AB_SESSION-b"` ran for the second device.
+- Run every step below in English. Then do **Change to Portuguese** and run them all again, from **Type a comma** on.
+
+- **Define the helpers.** `stored` reads the completed sets of the Active workout as `<load>x<reps>`, in order.
+
+  ```bash
+  b() { agent-browser --session "$AB_SESSION-b" "$@"; }
+  stored() { $V expect "select coalesce(string_agg(s.external_load_kg::float || 'x' || s.actual_reps, ' ' order by s.set_number), 'none') from session_sets s join session_exercises e on e.id = s.session_exercise_id join workout_sessions w on w.id = e.session_id where s.status = 'Completed' and w.status = 'Active'" "$1"; }
+  row() { echo "[data-testid=set-row-$1] [id\$=-$2]"; }
+  # Types over whatever the field holds, like a person: click, then keys.
+  over() { ab click "$(row "$1" external-load)"; ab keyboard type "$2"; }
+  empty() { ab click "$(row "$1" actual-value)"; ab click "$(row "$1" external-load)"; ab press Backspace; ab eval "document.activeElement.value === ''" | grep -qx true; }
+  # One picture on a phone and one on a wide screen.
+  shoot() { ab wait --fn "!/Workout started|Treino iniciado/.test(document.body.innerText)"; for width in 390 1280; do ab set viewport $width 1000; ab wait 300; ab screenshot "$EVIDENCE/$1-$LANGUAGE-$width.png"; done; }
+  open_workout() { ab open $BASE/; ab wait "[aria-label=\"$START Verify Push Day\"]:not([disabled])"; ab click "[aria-label=\"$START Verify Push Day\"]"; ab wait --url "**/sessions/*-*"; ab wait '[data-testid=set-inline-editor]'; }
+  LANGUAGE=en START=Start SHOWN=78.5 EXACT=61.235 REFUSED="Enter a weight from 0 to 1000 kg, with up to two decimals."
+  ```
+
+- **Type a comma.** Click `Weight` and type `78,5` over the prefilled `0`, then 8 reps, and tick the set. The row reads `78.5 kg · 8 reps` in English and `78,5 kg · 8 reps` in Portuguese. The database holds 78.5.
+
+  ```bash
+  open_workout
+  over 1 "78,5"; ab get value "$(row 1 external-load)" | grep -qx "78,5"
+  ab fill "$(row 1 actual-value)" 8
+  ab find role checkbox click --name "Complete Bench Press set 1"; ab wait --text "$SHOWN kg · 8 reps"
+  stored 78.5x8 | tee "$EVIDENCE/load-comma-$LANGUAGE-db.txt"
+  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 external-load)"
+  ab get value "$(row 1 external-load)" | grep -qx "$SHOWN"; shoot load-comma
+  ```
+
+- **Type letters.** On set 2, type `abc` and tick the set. Nothing is said while typing. Then the message shows under `Weight`, the set stays open, and nothing is stored. Clearing the field is refused too, and never stored as 0.
+
+  ```bash
+  ab click '[data-testid=set-row-2] [role=button]'; ab wait "$(row 2 external-load)"
+  ab fill "$(row 2 actual-value)" 7; over 2 abc
+  ab eval "document.querySelectorAll('[aria-invalid=true]').length" | grep -qx 0
+  ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "$REFUSED"
+  ab wait "$(row 2 external-load)[aria-invalid=true]"; shoot load-refused
+  empty 2; ab find role checkbox click --name "Complete Bench Press set 2"
+  ab wait 1000; ab wait "$(row 2 external-load)[aria-invalid=true]"
+  stored 78.5x8 | tee "$EVIDENCE/load-refused-$LANGUAGE-db.txt"
+  ```
+
+- **Refuse an edit of a completed set.** Clear the load of set 1, then choose set 2. Set 1 stays open with the message and nothing is stored. Type `80,25` and leave, then `78.5`, with a point: each is saved, and the row closes when set 2 is chosen.
+
+  ```bash
+  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 external-load)"
+  empty 1; ab click '[data-testid=set-row-2] [role=button]'
+  ab wait '[data-testid=set-row-2][data-selected=true]'; ab wait "$(row 1 external-load)[aria-invalid=true]"
+  ab screenshot "$EVIDENCE/load-open-$LANGUAGE.png"; ab wait 1000; stored 78.5x8
+  over 1 "80,25"; ab press Tab; stored 80.25x8
+  over 1 "78.5"; ab press Tab; stored 78.5x8; ab wait --text "$SHOWN kg · 8 reps"
+  ab click '[data-testid=set-row-2] [role=button]'
+  ab wait --fn "!document.querySelector('[data-testid=set-row-1] [id$=-external-load]')"
+  ```
+
+- **Keep three decimals.** Nobody can type a third decimal, so put one in the database: the only write by SQL here. Reload, change only the reps, and the load is still 61.235.
+
+  ```bash
+  $V sql "update session_sets s set external_load_kg = 61.235 from session_exercises e, workout_sessions w where e.id = s.session_exercise_id and w.id = e.session_id and w.status = 'Active' and s.status = 'Completed'"
+  ab reload; ab wait --text "$EXACT kg · 8 reps"
+  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 external-load)"
+  ab get value "$(row 1 external-load)" | grep -qx "$EXACT"
+  ab fill "$(row 1 actual-value)" 9; ab press Tab
+  stored 61.235x9 | tee "$EVIDENCE/load-exact-$LANGUAGE-db.txt"
+  ```
+
+- **Type a comma offline.** Lose the network, complete set 2 with `62,5`, and reconnect. It is stored once and nothing is left to send.
+
+  ```bash
+  ab click '[data-testid=set-row-2] [role=button]'; ab wait "$(row 2 external-load)"
+  ab set offline on; ab wait --fn "!navigator.onLine"
+  over 2 "62,5"; ab fill "$(row 2 actual-value)" 7
+  ab find role checkbox click --name "Complete Bench Press set 2"; ab wait --text "1 change will sync later."
+  ab screenshot "$EVIDENCE/load-offline-$LANGUAGE.png"; stored 61.235x9
+  ab set offline off; stored "61.235x9 62.5x7" | tee "$EVIDENCE/load-offline-$LANGUAGE-db.txt"
+  ab wait --fn "!document.body.innerText.includes('will sync later')"
+  ab eval --stdin <<'JS' | grep -qx 0
+  new Promise((resolve) => {
+    indexedDB.open("workout-tracker-offline").onsuccess = ({ target: { result: db } }) => {
+      db.transaction("outbox").objectStore("outbox").count().onsuccess = ({ target }) => { db.close(); resolve(target.result); };
+    };
+  })
+  JS
+  ```
+
+- **Lose and regain control mid-edit.** Both sets of Bench Press are done, so the page moved on: choose `Bench Press` again. Type 11 reps on set 1 and stay in the field. The second device takes over and saves 70 kg. The first is read-only once it is in front again. The second hands control back: the first still holds the 11, now beside 70, and saves both.
+
+  ```bash
+  ab click '[aria-label="Bench Press (complete)"]'; ab wait 300
+  ab click '[data-testid=set-row-1] [role=button]'; ab wait "$(row 1 actual-value)"
+  ab fill "$(row 1 actual-value)" 11
+  b open "$(ab get url)"; b wait '[data-testid=workout-actions]'; b wait 1000
+  b find role button click --name "Workout options"; b find role menuitem click --name "Device control"
+  b wait '[data-testid=controller-controls] button:not([disabled])'
+  b find role button click --name "Replace lost device"; answer "Replace" b
+  b wait --text "This device now controls the workout"; b press Escape; b wait '[role=checkbox]:not([disabled])'
+  b click '[aria-label="Bench Press (complete)"]'; b wait 300
+  b click '[data-testid=set-row-1] [role=button]'; b wait "$(row 1 external-load)"
+  b fill "$(row 1 external-load)" 70; b press Tab; stored "70x9 62.5x7"
+  ab eval "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))"   # the phone comes back to the front
+  ab wait --fn "[...document.querySelectorAll('[role=checkbox]')].every(c=>c.disabled)"; ab wait --text "70 kg · 9 reps"
+  ab screenshot "$EVIDENCE/load-control-lost-$LANGUAGE.png"
+  b find role button click --name "Workout options"; b find role menuitem click --name "Device control"
+  b wait '[data-testid=controller-controls] li button'; b click '[data-testid=controller-controls] li button'
+  b wait --text "Controller handed off"; b press Escape
+  ab wait '[role=checkbox]:not([disabled])'; ab wait "$(row 1 external-load)"
+  ab get value "$(row 1 external-load)" | grep -qx 70; ab get value "$(row 1 actual-value)" | grep -qx 11
+  ab screenshot "$EVIDENCE/load-control-back-$LANGUAGE.png"
+  ab click "$(row 1 actual-value)"; ab press Tab; stored "70x11 62.5x7" | tee "$EVIDENCE/load-control-$LANGUAGE-db.txt"
+  ab errors --json | grep -q '"errors":\[\]'; b errors --json | grep -q '"errors":\[\]'
+  ```
+
+- **Change to Portuguese.** Discard the workout, choose `Português`, and run the steps again with these values.
+
+  ```bash
+  ab find role button click --name "Workout options"; ab find role menuitem click --name "Discard"
+  answer "Discard"; ab wait --text "Discarded"
+  ab open $BASE/; ab wait --text "Your Templates"; ab find role button click --name "Account"; ab wait '[role=menuitemradio]'; ab wait 300
+  ab find role menuitemradio click --name "Português"; ab wait --text "Os teus planos"; $V expect "select locale from users" pt-PT
+  LANGUAGE=pt START=Começar SHOWN=78,5 EXACT=61,235 REFUSED="Escreve um peso de 0 a 1000 kg, com duas casas decimais no máximo."
+  ```
+
+## Gotchas
+
+- `ab fill` sets the whole value at once, and does nothing with an empty one. Only a click and `ab keyboard type` prove that typing replaces a prefilled `0`.
+- A refused row can be open beside the selected one, so `ab find label "Weight"` can find two fields. Use the row's test id.
+- A first device does not hear that it lost control until it sends a change or comes back to the front.
+- Choosing another exercise drops an edit that was refused. The row then shows the stored value.
+- Apart from the message, the workout page is still in English in both languages.
+- Not provable here: which decimal key the keyboard of a real phone shows.
