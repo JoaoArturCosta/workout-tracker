@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { Client } from "pg";
+import { readTarget, Refusal, reportError } from "./read-target";
 
 // Makes an account a coach. Nothing in the app can do it. Run it once without
 // --apply, check the account it shows, then run it again as it says.
@@ -10,8 +10,6 @@ const USAGE = `Usage: MAKE_COACH_DATABASE_URL=... tsx scripts/make-coach.ts
   --email <email> --name <name that clients see, up to 80 characters>
   [--confirm <user>@<host>:<port>/<database>] [--apply --user-id <account id>]
 It needs --confirm to write, and to read a database that is not on this machine.`;
-
-class Refusal extends Error {}
 
 const readArguments = (argv: string[]) => {
   try {
@@ -34,17 +32,6 @@ const readArguments = (argv: string[]) => {
   }
 };
 
-/** `pg` lets a parameter such as ?host= replace the host in the address. */
-const checkAddress = (address: string) => {
-  const url = URL.canParse(address) ? new URL(address) : null;
-  if (!url || !["postgres:", "postgresql:"].includes(url.protocol)) {
-    throw new Refusal("MAKE_COACH_DATABASE_URL is not a Postgres address.");
-  }
-  if ([...url.searchParams.keys()].some((key) => key !== "sslmode")) {
-    throw new Refusal("the address may have no parameter other than sslmode.");
-  }
-};
-
 const isLocal = (host: string) =>
   ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host);
 
@@ -64,22 +51,8 @@ export async function makeCoach(
   }
   const { email, name, apply, "user-id": userId } = options;
   try {
-    if (!address) throw new Refusal("set MAKE_COACH_DATABASE_URL.");
-    checkAddress(address);
-    // `pg` sends it along, and a search_path in it changes which tables are meant.
-    if (process.env.PGOPTIONS !== undefined) {
-      throw new Refusal("unset PGOPTIONS. It can point at other tables.");
-    }
-    const client = new Client({
-      connectionString: address,
-      connectionTimeoutMillis: 10_000,
-    });
-    // What `pg` will really use, also when a PGHOST or PGUSER fills a gap.
+    const client = readTarget("MAKE_COACH_DATABASE_URL", address, print);
     const target = `${client.user}@${client.host}:${client.port}/${client.database}`;
-    print(`Host: ${client.host}`);
-    print(`Port: ${client.port}`);
-    print(`User: ${client.user}`);
-    print(`Database: ${client.database}`);
     if (apply && !userId) {
       throw new Refusal("--apply needs --user-id. Run without --apply to see it.");
     }
@@ -143,9 +116,7 @@ export async function makeCoach(
       await client.end();
     }
   } catch (error) {
-    if (error instanceof Refusal) print(`Refused: ${error.message}`);
-    else print(`Failed: ${error instanceof Error ? error.message : String(error)}`);
-    return 1;
+    return reportError(error, print);
   }
 }
 
