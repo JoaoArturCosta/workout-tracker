@@ -181,6 +181,66 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual([]);
   });
 
+  it("fails when a nested transaction was caught inside", async () => {
+    const nested = Effect.catchCause(transaction(add("b")), () => Effect.void);
+    const cause = await failure(transaction(Effect.andThen(add("a"), nested)));
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { cause: { message: "Db.transaction cannot be nested" } } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("fails when a Db.run inside was caught", async () => {
+    const outsideTx = Effect.flatMap(Db, (db) => db.run((q) => insert(q, "b")));
+    const caught = Effect.catchCause(outsideTx, () => Effect.void);
+    const cause = await failure(transaction(Effect.andThen(add("a"), caught)));
+    expect(cause.reasons).toMatchObject([
+      {
+        _tag: "Fail",
+        error: { cause: { message: "Use Tx.run inside Db.transaction" } },
+      },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  /** Insert a, send raw SQL, insert b. */
+  const around = (raw: string) =>
+    transaction(
+      Effect.gen(function* () {
+        const tx = yield* Tx;
+        yield* add("a");
+        // The callback hides an error, so that only the guard can notice.
+        yield* tx.run((q) => q.execute(sql.raw(raw)).catch(() => "hidden"));
+        yield* add("b");
+      })
+    );
+
+  // Postgres commits what follows a raw end by itself, so it can stay stored.
+  // What matters is that the caller never hears of a success.
+  it.each<{ raw: string; left: Name[] }>([
+    { raw: "rollback", left: ["b"] },
+    { raw: "commit", left: ["a", "b"] },
+    { raw: "rollback; begin", left: [] },
+    { raw: "commit; begin", left: ["a"] },
+    { raw: "rollback and chain", left: [] },
+    { raw: "commit and chain", left: ["a"] },
+    { raw: "rollback; select 1 / 0", left: ["b"] },
+  ])("fails when a callback sent a raw $raw", async ({ raw, left }) => {
+    const cause = await failure(around(raw));
+    expect(cause.reasons).toMatchObject([
+      {
+        _tag: "Fail",
+        error: { cause: { message: "A callback ended the transaction with raw SQL" } },
+      },
+    ]);
+    expect(await stored()).toEqual(left);
+  });
+
+  it("commits everything after a raw begin, which Postgres ignores", async () => {
+    await runtime.runPromise(around("begin"));
+    expect(await stored()).toEqual(["a", "b"]);
+  });
+
   it("fails when a failed statement was caught inside", async () => {
     const cause = await failure(
       transaction(Effect.andThen(add("a"), Effect.ignore(add("existing"))))

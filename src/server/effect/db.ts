@@ -37,8 +37,10 @@ export class Db extends Context.Service<
      * the caller is interrupted.
      *
      * A failed `Tx.run` always fails the whole transaction, even if the effect
-     * catches it. For a duplicate you expect, use `onConflictDoNothing`. Join
-     * every fiber you fork: one still in `Tx.run` at the end is a bug and dies.
+     * catches it. So do a nested `Db.transaction`, a `Db.run` inside, and a raw
+     * `rollback` or `commit`. For a duplicate you expect, use
+     * `onConflictDoNothing`. Join every fiber you fork: one still in `Tx.run` at
+     * the end is a bug and dies.
      */
     readonly transaction: <A, E, R>(
       effect: Effect.Effect<A, E, R>
@@ -53,19 +55,33 @@ const attempt = <A>(run: () => PromiseLike<A>) =>
 
 const ignoreError = () => {};
 
+// Postgres drops a `set local` when its transaction ends, however that happens.
+const BEGIN = "begin; set local workout_tracker.transaction = 'open'";
+const READ_MARK = "select current_setting('workout_tracker.transaction', true) as mark";
+
+/** Die, and fail the transaction too: someone may catch the defect. */
+const misuse = (tx: Tx["Service"], message: string) => {
+  const error = new Error(message);
+  return Effect.andThen(
+    Effect.ignore(tx.run(() => Promise.reject(error))),
+    Effect.die(error)
+  );
+};
+
 const makeDb = (db: Database): Db["Service"] => ({
   run: (query) =>
     Effect.flatMap(Effect.serviceOption(Tx), (tx) =>
       Option.isSome(tx)
         ? // It would take a second client and miss the locks and the rollback.
-          Effect.die(new Error("Use Tx.run inside Db.transaction"))
+          misuse(tx.value, "Use Tx.run inside Db.transaction")
         : attempt(() => query(db))
     ),
 
   transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
-      if (Option.isSome(yield* Effect.serviceOption(Tx))) {
-        return yield* Effect.die(new Error("Db.transaction cannot be nested"));
+      const outer = yield* Effect.serviceOption(Tx);
+      if (Option.isSome(outer)) {
+        return yield* misuse(outer.value, "Db.transaction cannot be nested");
       }
       const client = yield* attempt(() => db.$client.connect());
       // The pool stops listening while a client is out, and a connection lost
@@ -98,29 +114,42 @@ const makeDb = (db: Database): Db["Service"] => ({
             Effect.ensuring(Effect.sync(() => void running--))
           );
         }).pipe(Effect.uninterruptible);
-      const statement = (text: "begin" | "commit" | "rollback") =>
+      const statement = (text: typeof BEGIN | "commit" | "rollback") =>
         attempt(() => client.query(text));
+      // Also fails if a callback hid a failed statement: Postgres then refuses
+      // every statement but the end.
+      const checkOpen = Effect.gen(function* () {
+        const { rows } = yield* attempt(() => client.query<{ mark: string }>(READ_MARK));
+        if (rows[0].mark === "open") return;
+        return yield* new DatabaseFailure({
+          sqlState: null,
+          cause: new Error("A callback ended the transaction with raw SQL"),
+        });
+      });
 
       return yield* Effect.gen(function* () {
-        yield* statement("begin");
+        yield* statement(BEGIN);
         const exit = yield* Effect.exit(Effect.provideService(effect, Tx, { run }));
         // Let a fiber that was forked last start its Tx.run, so it is counted.
         yield* Effect.yieldNow;
         open = false;
-        const result: Exit.Exit<A, E | DatabaseError> = Exit.isFailure(exit)
+        let result: Exit.Exit<A, E | DatabaseError> = Exit.isFailure(exit)
           ? exit
           : failed
             ? Exit.fail(failed)
             : running > 0
               ? Exit.die(new Error("Db.transaction ended while a Tx.run was still running"))
               : exit;
+        if (Exit.isSuccess(result)) {
+          const check = yield* Effect.exit(checkOpen);
+          if (Exit.isFailure(check)) result = Exit.failCause(check.cause);
+        }
         const end = yield* Effect.exit(
           statement(Exit.isSuccess(result) ? "commit" : "rollback")
         );
         healthy = Exit.isSuccess(end);
         if (Exit.isFailure(result)) return yield* result;
-        // A callback can hide a failed statement in its own try/catch. Postgres
-        // then answers the commit with "ROLLBACK".
+        // Postgres can answer a commit with "ROLLBACK" and no error.
         const { command } = yield* end;
         if (command !== "COMMIT") {
           return yield* new DatabaseFailure({
@@ -132,7 +161,6 @@ const makeDb = (db: Database): Db["Service"] => ({
       }).pipe(
         Effect.ensuring(
           Effect.sync(() => {
-            open = false;
             client.off("error", ignoreError);
             // `true` closes a connection in an unknown state.
             client.release(!healthy);
