@@ -118,6 +118,26 @@ it("shows nothing of the client once a tab learns that the coaching has ended", 
   expect(screen.queryByRole("tab")).toBeNull();
 });
 
+it("keeps what the coach typed about a client while they look at another tab", async () => {
+  const user = userEvent.setup();
+  open({
+    "coach.clients.get": () => ines,
+    "coach.training.log": () => ({ weeks: [], hasEarlier: false, workouts: [] }),
+  });
+  await user.click(await screen.findByRole("tab", { name: "Profile" }));
+  await user.type(await screen.findByLabelText("Private notes"), "Prefere manhãs");
+  await user.type(screen.getByLabelText("Steps per day"), "8000");
+  for (const name of ["Training", "Programme"]) {
+    await user.click(screen.getByRole("tab", { name }));
+    expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  }
+  await user.click(screen.getByRole("tab", { name: "Profile" }));
+  expect(screen.getByLabelText("Private notes")).toBeVisible();
+  expect(screen.getByLabelText("Private notes")).toHaveValue("Prefere manhãs");
+  expect(screen.getByLabelText("Steps per day")).toHaveValue("8000");
+});
+
 describe("a person who may not see it", () => {
   it.each([
     ["another coach's client", 404, "CLIENT_NOT_FOUND", /^This person is not your client/],
