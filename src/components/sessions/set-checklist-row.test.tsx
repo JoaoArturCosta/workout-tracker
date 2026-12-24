@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -178,6 +178,45 @@ describe("SetChecklistRow", () => {
     // Leaving any field of the row tries again.
     await user.click(reps);
     expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  it("still saves on leaving after a press on the checkbox was released elsewhere", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => true);
+    render(<><SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={8} onSave={onSave} onUncomplete={vi.fn()} /><button>Below</button></>);
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: screen.getByRole("checkbox", { name: "Complete Squat set 1" }) },
+      { keys: "[/MouseLeft]", target: screen.getByText("Below") },
+    ]);
+    await user.click(screen.getByLabelText("Weight"));
+    await user.keyboard("80");
+    await user.tab();
+
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 80, actualReps: 8, rpe: null });
+  });
+
+  it("does not save an edit first when a tap on the checkbox reopens the set", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => true);
+    const onUncomplete = vi.fn();
+    render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected actualReps={8} onSave={onSave} onUncomplete={onUncomplete} />);
+    const weight = screen.getByLabelText("Weight");
+    const checkbox = screen.getByRole("checkbox", { name: "Complete Squat set 1" });
+    await user.click(weight);
+    await user.keyboard("80");
+
+    // A tap ends before its mouse events, which take the focus, begin.
+    fireEvent.pointerDown(checkbox);
+    fireEvent.pointerUp(checkbox);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+    fireEvent.mouseDown(checkbox);
+    act(() => weight.blur());
+    fireEvent.mouseUp(checkbox);
+    fireEvent.click(checkbox);
+
+    expect(onUncomplete).toHaveBeenCalledOnce();
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it("keeps and saves what is typed while an earlier value saves", async () => {

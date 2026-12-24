@@ -244,6 +244,13 @@ export function SetChecklistRow({
     void submit(() => onComplete(result));
   };
 
+  // A press released elsewhere never toggles, so the release ends it too. Not
+  // pointerup: in a tap, the field loses focus after that, before mouseup.
+  const pressCheckbox = () => {
+    togglingCompletionRef.current = true;
+    document.addEventListener("mouseup", () => window.setTimeout(() => { togglingCompletionRef.current = false; }, 0), { once: true });
+  };
+
   return (
     <Item
       variant="outline"
@@ -303,7 +310,7 @@ export function SetChecklistRow({
           aria-label={`Complete ${exerciseName} set ${setNumber}`}
           checked={completed}
           disabled={disabled || readOnly || skipped || (completed ? !onUncomplete : !onComplete)}
-          onPointerDown={() => { togglingCompletionRef.current = true; }}
+          onPointerDown={pressCheckbox}
           onPointerCancel={() => { togglingCompletionRef.current = false; }}
           onCheckedChange={(checked) => {
             if (checked === true) complete();
