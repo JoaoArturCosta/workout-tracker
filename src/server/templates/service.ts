@@ -4,6 +4,7 @@ import { DateTime, Effect } from "effect";
 import { exercises, templateExercises, workoutTemplates } from "@/lib/db/schema";
 import type { CreateTemplateExercise, CreateWorkoutTemplate } from "@/lib/schemas";
 import { isCoached } from "@/server/coaching/coached";
+import { isAvailableTo } from "@/server/coaching/programme";
 import type { LockedAthlete, LockedSubject } from "@/server/coaching/access";
 import { Tx } from "@/server/effect/db";
 import { DomainError } from "@/server/effect/errors";
@@ -85,8 +86,12 @@ const change = (id: string, values: Partial<typeof workoutTemplates.$inferInsert
     return template;
   });
 
-/** Locks what these rows name, so none can be deleted before the commit. */
-const lockExercises = (items: CreateTemplateExercise[]) =>
+/**
+ * Locks what these rows name, so none can be deleted before the commit. Only a coach
+ * is held to what `coach.programme.exercises` offers. An athlete can still name any
+ * exercise, as `exercise.getAll` shows them all.
+ */
+const lockExercises = (editor: TemplateEditor, items: CreateTemplateExercise[]) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
     const ids = new Set(items.map(({ exerciseId }) => exerciseId));
@@ -94,20 +99,29 @@ const lockExercises = (items: CreateTemplateExercise[]) =>
       q
         .select({ id: exercises.id })
         .from(exercises)
-        .where(inArray(exercises.id, [...ids]))
+        .where(
+          and(
+            inArray(exercises.id, [...ids]),
+            "membership" in editor ? undefined : isAvailableTo(editor)
+          )
+        )
         .orderBy(asc(exercises.id))
         .for("key share")
     );
     if (found.length < ids.size) return yield* refuse("EXERCISE_NOT_AVAILABLE");
   });
 
-const setExercises = (templateId: string, items: CreateTemplateExercise[]) =>
+const setExercises = (
+  editor: TemplateEditor,
+  templateId: string,
+  items: CreateTemplateExercise[]
+) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
     const distinct = new Set(items.map(({ exerciseId, mode }) => `${exerciseId} ${mode}`));
     if (distinct.size < items.length) return yield* refuse("EXERCISE_REPEATED");
     // Before the old rows go. A delete of an exercise locks it first, and then those rows.
-    if (items.length > 0) yield* lockExercises(items);
+    if (items.length > 0) yield* lockExercises(editor, items);
     yield* tx.run((q) =>
       q.delete(templateExercises).where(eq(templateExercises.templateId, templateId))
     );
@@ -149,7 +163,7 @@ export const createTemplate = (
         })
         .returning(templateSelection)
     );
-    yield* setExercises(template.id, items);
+    yield* setExercises(editor, template.id, items);
     return template;
   });
 
@@ -163,7 +177,7 @@ export const updateTemplate = (
 ) =>
   Effect.gen(function* () {
     yield* lockEditable(editor, id);
-    if (items) yield* setExercises(id, items);
+    if (items) yield* setExercises(editor, id, items);
     return yield* change(id, { name, dayNumber, updatedAt: yield* DateTime.nowAsDate });
   });
 

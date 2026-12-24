@@ -93,7 +93,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     },
   ];
 
-  it("knows which workouts a coach may read", async () => {
+  it("knows which templates and workouts a coach may read", async () => {
     const { isReadable } = createDisturbance(db, world, "coachActive", "coach");
     const rows = await harness.storedRows();
     const read = (table: string, column: string) =>
@@ -105,6 +105,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     expect(read("workout_sessions", "template_name")).toEqual([text]);
     expect(read("session_exercises", "exercise_name")).toEqual([`${text}-exercise`]);
     expect(read("session_sets", "id")).toEqual([world.athleteIds.client.sessionSetId]);
+    const { templateId, coachedTemplateId, formerTemplateId } = world.athleteIds.client;
+    expect(read("workout_templates", "id").sort()).toEqual(
+      [templateId, coachedTemplateId, formerTemplateId].sort()
+    );
   });
 
   it.each(scopes)("$name comes from nothing hidden", async ({ reader, side, clients, calls }) => {

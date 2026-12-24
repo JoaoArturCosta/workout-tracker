@@ -11,6 +11,7 @@ import {
   EffectiveFromSchema,
   TargetValuesSchema,
 } from "@/lib/coaching/profile";
+import { CreateWorkoutTemplateSchema } from "@/lib/schemas";
 import {
   coachClientProcedure,
   coachProcedure,
@@ -23,12 +24,20 @@ import {
   InviteLinkOutput,
   ListedClientOutput,
   OkOutput,
+  ProgrammeExerciseOutput,
+  ProgrammeTemplateOutput,
+  TemplateIdOutput,
 } from "@/server/coaching/outputs";
 import {
   getClientProfile,
   saveCoachNotes,
   setTargets,
 } from "@/server/coaching/profiles";
+import {
+  getProgrammeTemplate,
+  listProgramme,
+  listProgrammeExercises,
+} from "@/server/coaching/programme";
 import { getClient, listClients } from "@/server/coaching/queries";
 import {
   cancelInvite,
@@ -40,6 +49,13 @@ import {
 } from "@/server/coaching/relationships";
 import { Db } from "@/server/effect/db";
 import { runProcedure } from "@/server/effect/trpc";
+import {
+  archiveTemplate,
+  createTemplate,
+  orNotFound,
+  restoreTemplate,
+  updateTemplate,
+} from "@/server/templates/service";
 
 const clientsRouter = createTRPCRouter({
   /** Everyone the coach invited, trains or trained. */
@@ -130,6 +146,112 @@ const clientsRouter = createTRPCRouter({
     ),
 });
 
+const TemplateDataSchema = CreateWorkoutTemplateSchema.omit({ userId: true })
+  .extend({ dayNumber: z.number().int().min(1).max(7) })
+  .strict();
+const OneClientSchema = z.object({ clientId: clientIdInput }).strict();
+const OneTemplateSchema = OneClientSchema.extend({ templateId: z.string().uuid() });
+
+/** The client's templates. A coach changes only those written in this relationship. */
+const programmeRouter = createTRPCRouter({
+  list: coachClientProcedure
+    .input(OneClientSchema)
+    .output(z.array(ProgrammeTemplateOutput))
+    .query(({ ctx }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) => db.run((q) => listProgramme(q, ctx.subject)))
+      )
+    ),
+
+  get: coachClientProcedure
+    .input(OneTemplateSchema)
+    .output(ProgrammeTemplateOutput)
+    .query(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.run((q) => getProgrammeTemplate(q, ctx.subject, input.templateId))
+        ).pipe(Effect.flatMap(orNotFound))
+      )
+    ),
+
+  /** What a save may name. */
+  exercises: coachClientProcedure
+    .input(OneClientSchema)
+    .output(z.array(ProgrammeExerciseOutput))
+    .query(({ ctx }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) => db.run((q) => listProgrammeExercises(q, ctx.subject)))
+      )
+    ),
+
+  create: coachProcedure
+    .input(OneClientSchema.extend({ data: TemplateDataSchema }))
+    .output(TemplateIdOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              createTemplate(subject, input.data)
+            )
+          )
+        )
+      )
+    ),
+
+  update: coachProcedure
+    .input(OneTemplateSchema.extend({ data: TemplateDataSchema.partial() }))
+    .output(TemplateIdOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              updateTemplate(subject, { id: input.templateId, data: input.data })
+            )
+          )
+        )
+      )
+    ),
+
+  archive: coachProcedure
+    .input(OneTemplateSchema)
+    .output(TemplateIdOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              archiveTemplate(subject, input.templateId)
+            )
+          )
+        )
+      )
+    ),
+
+  restore: coachProcedure
+    .input(OneTemplateSchema)
+    .output(TemplateIdOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              restoreTemplate(subject, input.templateId)
+            )
+          )
+        )
+      )
+    ),
+});
+
 const InviteTermsSchema = z.object({
   label: ClientLabelSchema,
   startDate: StartDateSchema,
@@ -194,5 +316,6 @@ const invitesRouter = createTRPCRouter({
 
 export const coachRouter = createTRPCRouter({
   clients: clientsRouter,
+  programme: programmeRouter,
   invites: invitesRouter,
 });

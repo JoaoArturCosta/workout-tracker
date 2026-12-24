@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { TemplateExerciseOutput } from "@/server/templates/outputs";
+
 // What each coaching procedure may answer. A field that is not listed here does not
 // leave the server, so list one only after deciding that this reader may have it.
 
@@ -114,6 +116,28 @@ export const OwnProfileOutput = z.object({
   intake: IntakeOutput.nullable(),
   targets: TargetWeeksOutput,
 });
+
+export const ProgrammeTemplateOutput = z.object({
+  id: z.string(),
+  name: z.string(),
+  dayNumber: z.number(),
+  archivedAt: z.date().nullable(),
+  /** Written in this relationship, so this coach may change it. */
+  editable: z.boolean(),
+  template_exercises: z.array(TemplateExerciseOutput),
+});
+
+export const ProgrammeExerciseOutput = z.object({
+  id: z.string(),
+  name: z.string(),
+  muscleGroup: z.string(),
+  equipment: z.string().nullable(),
+  isCustom: z.boolean().nullable(),
+  /** The coach made it, so they may rename it. */
+  own: z.boolean(),
+});
+
+export const TemplateIdOutput = z.object({ id: z.string() });
 
 export const ClientProfileOutput = z.object({
   intake: IntakeOutput.nullable(),

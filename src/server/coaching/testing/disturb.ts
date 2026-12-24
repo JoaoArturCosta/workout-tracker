@@ -5,6 +5,7 @@ import type { Database } from "@/lib/db";
 import { tables, type StoredRow } from "./harness";
 import {
   RELATIONSHIPS,
+  type OwnedMarker,
   type Person,
   type Relationship,
   type RelationshipName,
@@ -192,10 +193,11 @@ export function createDisturbance(
       values.some((value) => text.includes(value))
     );
     // A workout from before the start, or a Discarded one, names a shared template
-    // and exercise too. What they may not read decides.
-    if (held.some(({ visibility }) => ["beforeStart", "private"].includes(visibility))) {
-      return false;
-    }
+    // and exercise too. What they may not read decides. The id of a relationship is no
+    // such thing: a Coached template names the one it was written in.
+    const isHidden = ({ visibility, about }: OwnedMarker) =>
+      !about && ["beforeStart", "private"].includes(visibility);
+    if (held.some(isHidden)) return false;
     return held.some(
       ({ owner, visibility, about }) =>
         clients.includes(owner) &&

@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CONSENT_VERSION } from "@/lib/coaching";
-import { templateExercises, workoutTemplates } from "@/lib/db/schema";
+import { exercises, templateExercises, workoutTemplates } from "@/lib/db/schema";
 import { appRouter } from "@/server/api/root";
 import { Db } from "@/server/effect/db";
 import { createTestRuntime } from "@/server/effect/testing";
@@ -187,6 +187,162 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
         name: "While invited",
         coached: true,
       });
+    });
+  });
+
+  describe("on the coach's side", () => {
+    const { programme } = process.env.TEST_DATABASE_URL
+      ? as("coachActive").coach
+      : ({} as ReturnType<typeof as>["coach"]);
+    const clientId = person?.client;
+    const data = (exerciseId = own?.exerciseId, name = "By the coach") => ({
+      name,
+      dayNumber: 5,
+      exercises: [item(exerciseId)],
+    });
+    const writes = (templateId: string) =>
+      [
+        ["update", () => programme.update({ clientId, templateId, data: data() })],
+        ["archive", () => programme.archive({ clientId, templateId })],
+        ["restore", () => programme.restore({ clientId, templateId })],
+      ] as const;
+
+    it("lists every template of the client, and says which this coach may change", async () => {
+      await as("client").template.archive({ id: own.templateId });
+      const list = await programme.list({ clientId });
+      expect(
+        list.map(({ id, editable, archivedAt }) => [id, editable, archivedAt !== null])
+      ).toEqual([
+        [own.templateId, false, true],
+        [own.coachedTemplateId, true, false],
+        // A former coach wrote it, so it is the client's own.
+        [own.formerTemplateId, false, false],
+      ]);
+      for (const one of list) {
+        expect(await programme.get({ clientId, templateId: one.id })).toEqual(one);
+      }
+      expect(list[1].template_exercises).toMatchObject([
+        { exerciseId: own.exerciseId, sets: 1, exercise: { name: "cd000000-client-exercise" } },
+      ]);
+    });
+
+    it("answers 'not found' for a template of anyone but this client", async () => {
+      const others = [
+        athleteIds.sibling.coachedTemplateId,
+        athleteIds.otherClient.coachedTemplateId,
+        athleteIds.coachActive.templateId,
+        world.unknown,
+      ];
+      for (const templateId of others) {
+        const before = await stored(templateId);
+        expect(await outcome(programme.get({ clientId, templateId }))).toBe(
+          "NOT_FOUND TEMPLATE_NOT_FOUND"
+        );
+        for (const [what, write] of writes(templateId)) {
+          expect(await outcome(write()), what).toBe("NOT_FOUND TEMPLATE_NOT_FOUND");
+        }
+        expect(await stored(templateId)).toEqual(before);
+      }
+    });
+
+    it("writes a template that is Coached for the client at once", async () => {
+      const { id, ...rest } = await programme.create({ clientId, data: data() });
+      expect(rest).toEqual({});
+      const { template: row, rows } = await stored(id);
+      expect(row).toMatchObject({
+        userId: person.client,
+        coachRelationshipId: relationship.active,
+        name: "By the coach",
+      });
+      expect(rows).toHaveLength(1);
+      expect(await as("client").template.getById({ id })).toMatchObject({ coached: true });
+    });
+
+    it("changes only what was written in this relationship", async () => {
+      const id = own.coachedTemplateId;
+      for (const [what, write] of writes(id)) {
+        expect(await write(), what).toEqual({ id });
+      }
+      expect((await stored(id)).template).toMatchObject({
+        name: "By the coach",
+        archivedAt: null,
+        coachRelationshipId: relationship.active,
+      });
+      for (const templateId of [own.templateId, own.formerTemplateId]) {
+        const before = await stored(templateId);
+        for (const [what, write] of writes(templateId)) {
+          expect(await outcome(write()), what).toBe("CONFLICT TEMPLATE_NOT_COACHED");
+        }
+        expect(await stored(templateId)).toEqual(before);
+      }
+    });
+
+    it("offers the exercises that its save takes, and no others", async () => {
+      const id = (n: number) => `cd000000-0000-4000-8000-0000000000e${n}`;
+      const add = (n: number, userId: string | null, isCustom: boolean | null) =>
+        db
+          .insert(exercises)
+          .values({ id: id(n), userId, isCustom, name: `Move ${n}`, muscleGroup: "back" });
+      const cases: [string, string, boolean][] = [
+        ["in the library", id(0), true],
+        ["in the library, from before the column", id(1), true],
+        ["the client's own", own.exerciseId, true],
+        ["the coach's own", athleteIds.coachActive.exerciseId, true],
+        ["a former coach's, in a template of the client", id(2), true],
+        ["a former coach's, in none", id(3), false],
+        ["marked as library, with an owner", id(4), false],
+        ["another client's of this coach", athleteIds.sibling.exerciseId, false],
+        ["a stranger's", athleteIds.otherClient.exerciseId, false],
+      ];
+      try {
+        await add(0, null, false);
+        await add(1, null, null);
+        await add(2, person.coachEnded, true);
+        await add(3, person.coachEnded, true);
+        await add(4, person.coachEnded, false);
+        await as("client").template.update({
+          id: own.formerTemplateId,
+          data: { exercises: [item(id(2))] },
+        });
+        const offered = new Map(
+          (await programme.exercises({ clientId })).map((one) => [one.id, one])
+        );
+        for (const [what, exerciseId, available] of cases) {
+          expect(offered.has(exerciseId), what).toBe(available);
+          const answer = available ? "ok" : "NOT_FOUND EXERCISE_NOT_AVAILABLE";
+          expect(
+            await outcome(programme.create({ clientId, data: data(exerciseId) })),
+            what
+          ).toBe(answer);
+          expect(
+            await outcome(
+              programme.update({
+                clientId,
+                templateId: own.coachedTemplateId,
+                data: data(exerciseId),
+              })
+            ),
+            what
+          ).toBe(answer);
+        }
+        expect(offered.get(athleteIds.coachActive.exerciseId)?.own).toBe(true);
+        expect(offered.get(own.exerciseId)?.own).toBe(false);
+        expect(offered.get(id(0))?.own).toBe(false);
+      } finally {
+        await db.delete(workoutTemplates).where(eq(workoutTemplates.userId, person.client));
+        await db.delete(exercises).where(inArray(exercises.id, [id(0), id(1)]));
+      }
+    });
+
+    it("refuses an exercise twice in one mode, and a field it does not know", async () => {
+      const twice = { ...data(), exercises: [item(own.exerciseId), item(own.exerciseId, 1)] };
+      expect(await outcome(programme.create({ clientId, data: twice }))).toBe(
+        "CONFLICT EXERCISE_REPEATED"
+      );
+      const extra = { ...data(), coachRelationshipId: relationship.ended };
+      expect(await outcome(programme.create({ clientId, data: extra }))).toMatch(
+        /^BAD_REQUEST/
+      );
     });
   });
 

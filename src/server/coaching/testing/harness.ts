@@ -160,6 +160,10 @@ export const NOT_IN_WRITES: Partial<Record<ProcedurePath, string>> = {
   "coach.invites.renew": "Changes the link, which is the answer.",
   "coach.invites.cancel": "Closes the invite, and answers `OkOutput`.",
   "coach.invites.reinvite": "Opens the row again. The answer is the link.",
+  "coach.programme.create": "Adds a template of the client. The answer is its id.",
+  "coach.programme.update": "Changes a Coached template. The answer is its id.",
+  "coach.programme.archive": "Archives a Coached template. The answer is its id.",
+  "coach.programme.restore": "Restores a Coached template. The answer is its id.",
   "coaching.invite.read": "Reads. The disturbance test compares its answers.",
   "coaching.invite.accept": "Changes the relationship. The answer is the coach's name.",
   "coaching.end": "Ends the relationship, and answers `OkOutput`.",
@@ -194,6 +198,17 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   }
   if (path === "coaching.profile.updateIntake" && !activeOf(caller)) {
     return "RELATIONSHIP_NOT_FOUND";
+  }
+  if (path.startsWith("coach.programme.") && target.athlete) {
+    // The client is the caller's own by now, and the template or exercise may not be.
+    const { athlete, client } = target;
+    if (!target.template) {
+      return athlete === client || athlete === caller ? null : "EXERCISE_NOT_AVAILABLE";
+    }
+    if (athlete !== client) return "TEMPLATE_NOT_FOUND";
+    return path.endsWith(".get") || target.template === "coached"
+      ? null
+      : "TEMPLATE_NOT_COACHED";
   }
   const editsTemplate = /^template\.(update|archive|restore)$/.test(path);
   if (editsTemplate && target.template === "coached" && target.athlete === caller) {

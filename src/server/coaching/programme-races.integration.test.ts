@@ -1,20 +1,26 @@
+import { randomUUID } from "node:crypto";
+
+import { and, count, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { exercises } from "@/lib/db/schema";
+import { CONSENT_VERSION } from "@/lib/coaching";
+import { exercises, sessionExercises, sessionSets, workoutSessions } from "@/lib/db/schema";
 import { appRouter } from "@/server/api/root";
 import { createTestRuntime } from "@/server/effect/testing";
 import { createTestContext } from "@/test/server-context";
-import { createWorld, type Person } from "./testing/world";
+import { checkinWeekday, createWorld, START_DATE, type Person } from "./testing/world";
 
 /** Enough to catch a lost lock most times. `RACE_ROUNDS=200` is the long run. */
 const ROUNDS = Number(process.env.RACE_ROUNDS ?? 20);
+/** `RACE_MS=20000` is the long run. */
+const MIX_MS = Number(process.env.RACE_MS ?? 1_500);
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("programme writes at the same time", () => {
   const { db, pool } = process.env.TEST_DATABASE_URL
-    ? createTestRuntime()
+    ? createTestRuntime({ max: 16, connectionTimeoutMillis: 10_000 })
     : ({} as ReturnType<typeof createTestRuntime>);
   const world = createWorld(db, "ce000000");
-  const { person, athleteIds } = world;
+  const { person, relationship, athleteIds } = world;
   const own = athleteIds.client;
   const second = "ce000000-0000-4000-8000-00000000eeee";
   const secondExercise = {
@@ -116,6 +122,144 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("programme writes at the same ti
     } = seen;
     expect(rest).toEqual({});
     expect([saved + late, deleted + refused]).toEqual([2 * ROUNDS, ROUNDS]);
+  }, 60_000);
+
+  it("everything at once never deadlocks, and loses no set", async () => {
+    const client = as("client");
+    const coach = as("coachActive");
+    const clientId = person.client;
+    const relationshipId = relationship.active;
+    const { seen, note } = tally();
+    const theirs = [1, 2, 3].map((n) => `ce000000-0000-4000-8000-00000000ccc${n}`);
+    const add = (id: string) =>
+      db.insert(exercises).values({
+        id,
+        userId: person.coachActive,
+        name: "Theirs",
+        muscleGroup: "back",
+        isCustom: true,
+      });
+    await Promise.all(theirs.map(add));
+
+    const until = Date.now() + MIX_MS;
+    const loop = async (step: () => Promise<unknown>, pause = 0) => {
+      while (Date.now() < until) {
+        await step();
+        await new Promise((resolve) => setTimeout(resolve, pause));
+      }
+    };
+    const pick = <T,>(all: T[]) => all[Math.floor(Math.random() * all.length)];
+    const templates = [own.templateId, own.coachedTemplateId];
+    const mix = () =>
+      [own.exerciseId, second, ...theirs]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 1 + Math.floor(Math.random() * 4))
+        .map(item);
+    const command = async (type: "CompleteSet" | "End") => {
+      const workout = await client.session.getCurrent();
+      const set = workout?.occurrences
+        .flatMap(({ sets }) => sets)
+        .find(({ status }) => status === "Pending");
+      if (!workout || !set) return;
+      await note(
+        type,
+        client.session.command({
+          operationId: randomUUID(),
+          sessionId: workout.id,
+          deviceId,
+          controllerEpoch: workout.controllerEpoch,
+          expectedRevision: workout.revision,
+          command:
+            type === "End"
+              ? { type }
+              : {
+                  type,
+                  sessionSetId: set.id,
+                  result: {
+                    mode: "Reps",
+                    externalLoadKg: 5,
+                    actualReps: 5,
+                    actualSeconds: null,
+                    rpe: null,
+                  },
+                },
+        })
+      );
+    };
+    const coachSave = () =>
+      note(
+        "coach save",
+        coach.coach.programme.update({
+          clientId,
+          templateId: own.coachedTemplateId,
+          data: { exercises: mix() },
+        })
+      );
+    const clientSave = () =>
+      note(
+        "client save",
+        client.template.update({ id: pick(templates), data: { exercises: mix() } })
+      );
+    await Promise.all([
+      loop(coachSave),
+      loop(coachSave),
+      loop(clientSave),
+      loop(clientSave),
+      loop(
+        () => note("start", client.session.start({ templateId: pick(templates), deviceId })),
+        40
+      ),
+      loop(() => command("CompleteSet")),
+      loop(() => command("End"), 150),
+      loop(
+        () =>
+          note(
+            "copy",
+            client.template.duplicate({ id: pick(templates), newName: "Copy", newDayNumber: 1 })
+          ),
+        50
+      ),
+      loop(() =>
+        note("change", coach.exercise.update({ id: pick(theirs), data: { equipment: "Bar" } }))
+      ),
+      loop(async () => {
+        const id = pick(theirs);
+        if (await note("delete", coach.exercise.delete({ id }))) await add(id);
+      }),
+      loop(async () => {
+        await note("end", client.coaching.end({ relationshipId }));
+        const again = await note(
+          "invite",
+          coach.coach.invites.reinvite({ relationshipId, startDate: START_DATE })
+        );
+        if (!again) return;
+        await note(
+          "accept",
+          client.coaching.invite.accept({
+            token: again.token,
+            consentVersion: CONSENT_VERSION,
+            startDate: START_DATE,
+            checkinWeekday: checkinWeekday("active"),
+            locale: "pt-PT",
+            timeZone: "Europe/Lisbon",
+          })
+        );
+      }, 60),
+    ]);
+
+    if (process.env.RACE_MS) console.log(seen);
+    // Whatever else happens to a call, it is a refusal that has a name.
+    expect(Object.keys(seen).filter((line) => !/: (ok|[A-Z_]+ [A-Z_]+)$/.test(line))).toEqual([]);
+    for (const what of ["coach save", "client save", "start", "CompleteSet", "accept"]) {
+      expect(seen[`${what}: ok`], what).toBeGreaterThan(0);
+    }
+    const [kept] = await db
+      .select({ sets: count() })
+      .from(sessionSets)
+      .innerJoin(sessionExercises, eq(sessionExercises.id, sessionSets.sessionExerciseId))
+      .innerJoin(workoutSessions, eq(workoutSessions.id, sessionExercises.sessionId))
+      .where(and(eq(workoutSessions.userId, person.client), eq(sessionSets.externalLoadKg, 5)));
+    expect(kept.sets).toBe(seen["CompleteSet: ok"]);
   }, 60_000);
 
   it("two starts leave one Active workout, and the other is told so", async () => {

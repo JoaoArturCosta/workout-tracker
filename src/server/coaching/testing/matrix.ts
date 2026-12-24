@@ -4,6 +4,23 @@ import { START_DATE } from "./world";
 
 const terms = { startDate: START_DATE, checkinWeekday: 1 };
 const envelope = { controllerEpoch: 1, expectedRevision: 0 };
+const templateData = (exerciseId: string) => ({
+  name: "Changed",
+  dayNumber: 2,
+  exercises: [
+    {
+      exerciseId,
+      orderIndex: 0,
+      sets: 1,
+      mode: "Reps" as const,
+      repsMin: 5,
+      repsMax: 8,
+      targetSeconds: null,
+      rpeTarget: 8,
+      restTimeSeconds: 60,
+    },
+  ],
+});
 
 /**
  * How to build a valid input for each procedure. Take every id from `ids`: the
@@ -36,6 +53,21 @@ export const matrix: Matrix = {
       waterL: 1.5,
     },
   }),
+
+  "coach.programme.list": ({ clientId }) => ({ clientId }),
+  "coach.programme.get": ({ clientId, templateId }) => ({ clientId, templateId }),
+  "coach.programme.exercises": ({ clientId }) => ({ clientId }),
+  "coach.programme.create": ({ clientId, exerciseId }) => ({
+    clientId,
+    data: templateData(exerciseId),
+  }),
+  "coach.programme.update": ({ clientId, templateId, exerciseId }) => ({
+    clientId,
+    templateId,
+    data: templateData(exerciseId),
+  }),
+  "coach.programme.archive": ({ clientId, templateId }) => ({ clientId, templateId }),
+  "coach.programme.restore": ({ clientId, templateId }) => ({ clientId, templateId }),
 
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({

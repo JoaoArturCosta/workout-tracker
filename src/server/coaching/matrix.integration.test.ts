@@ -165,9 +165,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
           const answer = await call(one);
           const { status, code } = answer;
           const required = requiredRefusal(one);
-          // `template.create` answers 500 for an exercise that does not exist.
-          const crashed = status >= 500 && one.target.athlete !== "unknown";
-          if (required ? code !== required : status === 400 || crashed) {
+          if (required ? code !== required : status === 400 || status >= 500) {
             problems.push({ ...one, required, status, code });
           }
           problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
