@@ -52,6 +52,12 @@ const withoutOtherFiles = (body: string) => {
   return rows.filter((row) => !isOfOther(row));
 };
 
+/**
+ * Now, and on the first day of the coaching. On that day the current week, which a
+ * request without a date is about, has days that the coach may not read.
+ */
+const CLOCKS = [new Date(), new Date(`${START_DATE}T12:00:00Z`)];
+
 /** One test changes every column of every row, one at a time. */
 const SLOW = 60_000;
 
@@ -164,12 +170,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     // Their own rows about people who are not their client now.
     const everyInvite = side === "coach" && clients.length > 1;
     const answers = async () => {
-      const all = await Promise.all(calls.map(harness.call));
-      return calls.map((call, index) => ({
-        ...call,
-        ...all[index],
-        body: withoutOtherFiles(all[index].body),
-      }));
+      const found = [];
+      for (const now of CLOCKS) {
+        vi.useFakeTimers({ toFake: ["Date"], now });
+        const all = await Promise.all(calls.map(harness.call));
+        found.push(
+          ...calls.map((call, index) => ({
+            ...call,
+            now,
+            ...all[index],
+            body: withoutOtherFiles(all[index].body),
+          }))
+        );
+      }
+      return found;
     };
     const before = await answers();
     expect(before.length).toBeGreaterThan(0);
@@ -222,7 +236,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
             !harness.isMutation(path) || path === "coaching.invite.read" || path in WRITES
         )
         .flatMap((path) => harness.targetsOf(path).map((target): Call => ({ path, caller, target })))
-        .filter(({ target }) => (target.athlete ?? caller) === caller);
+        .filter(({ target }) => (target.athlete ?? caller) === caller)
+        // They run at the same time, so two saves must not differ in what they send.
+        .filter(({ path, target }) => !harness.isMutation(path) || !target.empty);
       const answers = async () => {
         const all = await Promise.all(calls.map(harness.call));
         return calls.map((call, index) => ({

@@ -139,6 +139,8 @@ export function createWorld(db: Database, block: string) {
       coachRelationshipId: relationshipOf(owner),
       formerRelationshipId: owner === "client" ? relationship.ended : null,
       earlyDays: owner !== "otherClient",
+      // The coach sees no day in the first week of this one, only that it has some.
+      firstDay: owner === "sibling" ? 7 : 0,
     }),
   }));
   const email = (name: Person) => `${name}@${block}.invalid`;
@@ -267,6 +269,8 @@ export function createWorld(db: Database, block: string) {
   };
   // The same values every time, so that a reset leaves no difference.
   const past = new Date("2026-12-01T10:00:00Z");
+  /** Of a row that a coach may not read. Their answer must not say that it is later. */
+  const hiddenPast = new Date("2026-12-03T10:00:00Z");
   const inviteExpiresAt = new Date(Date.now() + 86_400_000);
   const insertRelationships = async () => {
     await db.insert(coachingRelationships).values(
@@ -360,7 +364,7 @@ export function createWorld(db: Database, block: string) {
           stress: 3,
           drive: 8,
           summary: weeklyText(name, n),
-          updatedAt: past,
+          updatedAt: n === 0 && RELATIONSHIPS[name].status === "Active" ? past : hiddenPast,
         }))
       )
     );
