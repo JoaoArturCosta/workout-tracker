@@ -31,6 +31,7 @@ describe("failureKey", () => {
     [409, "STALE_REVISION", "workoutChanged"],
     [409, "STALE_CONTROLLER", "otherDevice"],
     [400, "INVALID_TRANSITION", "changeRefused"],
+    [400, "START_FAILED", "startFailed"],
     [404, "TEMPLATE_NOT_FOUND", "templateUnavailable"],
     [400, "TEMPLATE_ARCHIVED", "templateArchived"],
     [400, "EMPTY_TEMPLATE", "templateEmpty"],

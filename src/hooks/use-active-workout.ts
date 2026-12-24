@@ -5,7 +5,7 @@ import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useOnline } from "@/hooks/use-online";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { blockKey, failureKey, type FailureKey } from "@/lib/i18n/failure-key";
+import { blockKey, failureKey, type FailureKey, type FailureOverrides } from "@/lib/i18n/failure-key";
 import { LocalWorkoutError } from "@/lib/offline-workouts/local-error";
 import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import {
@@ -31,7 +31,7 @@ import { isEnded } from "@/lib/workouts/state-machine";
 
 const WATCH_INTERVAL_MS = 5_000;
 
-const READ_ERRORS: Record<string, FailureKey> = {
+const READ_ERRORS: FailureOverrides = {
   BAD_REQUEST: "notAWorkout",
   NOT_FOUND: "noWorkoutHere",
 };
