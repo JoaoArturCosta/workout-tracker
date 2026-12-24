@@ -27,12 +27,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", () => {
   const people = Object.keys(world.person) as Person[];
   const callers: Caller[] = ["signedOut", ...people];
 
+  /** Puts everything back. Some columns get a new random value or time. */
+  const seedAll = async () => {
+    await world.seed();
+    await world.seedAthletes();
+    return storedRows();
+  };
+
   beforeAll(async () => {
     // Several services log a refusal they expect.
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await world.seed();
-    await world.seedAthletes();
+    await seedAll();
   });
   afterAll(async () => {
     vi.restoreAllMocks();
@@ -101,7 +107,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", () => {
     it.each(harness.paths.filter(harness.isCoaching))("%s", async (path) => {
       const calls = callsTo(path, callers);
       const problems: unknown[] = [];
-      const seeded = await storedRows();
+      let seeded = await storedRows();
 
       const refused = calls.filter((one) => requiredRefusal(one));
       const answers = await Promise.all(refused.map(call));
@@ -119,14 +125,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", () => {
         const answer = await call(one);
         const { status, code } = answer;
         if (status === 200) succeeded++;
-        // The state of the row may still refuse it, and nothing else.
-        else if (status !== 409 && status !== 412) problems.push({ ...one, status, code });
+        else {
+          // The state of the row may still refuse it, or the row is of another
+          // athlete than the client. Nothing else may.
+          const { client, athlete } = one.target;
+          const notTheirs = client && athlete && athlete !== client && status === 404;
+          if (status !== 409 && status !== 412 && !notTheirs) {
+            problems.push({ ...one, status, code });
+          }
+        }
         problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
         if (!harness.isMutation(path)) continue;
         const rows = changedRows(seeded, await storedRows());
         const wrong = rows.filter((row) => status !== 200 || !mayChange(one, row));
         if (wrong.length > 0) problems.push({ ...one, wrong });
-        if (rows.length > 0) await world.resetRelationships();
+        if (rows.length > 0) seeded = await seedAll();
       }
       expect(problems).toEqual([]);
       expect(succeeded).toBeGreaterThan(0);

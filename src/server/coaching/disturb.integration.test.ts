@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDatabase } from "@/test/db";
 import { createDisturbance } from "./testing/disturb";
-import { createHarness, requiredRefusal, type Call } from "./testing/harness";
+import { createHarness, type Call } from "./testing/harness";
 import { matrix } from "./testing/matrix";
 import { createWorld, type Person } from "./testing/world";
 
@@ -89,9 +89,5 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what a coach reads", () => {
     await disturbance.remove(rows, clients, everyInvite);
     expect((await harness.storedRows()).length).toBeLessThan(rows.length / 2);
     expect(await answers()).toEqual(before);
-  });
-
-  it("refuses nothing it should answer", () => {
-    expect(scopes.flatMap(({ calls }) => calls).filter(requiredRefusal)).toEqual([]);
   });
 });

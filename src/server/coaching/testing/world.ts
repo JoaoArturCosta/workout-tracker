@@ -226,13 +226,6 @@ export function createWorld(db: Database, block: string) {
         }))
     );
   };
-  /** Puts the relationships back, and nothing else. */
-  const resetRelationships = async () => {
-    await db
-      .delete(coachingRelationships)
-      .where(inArray(coachingRelationships.coachId, Object.values(person)));
-    await insertRelationships();
-  };
   /** Every athlete's templates, workouts and the rest. */
   const seedAthletes = () =>
     Promise.all(athletes.map(({ insert }) => insert(db)));
@@ -249,7 +242,6 @@ export function createWorld(db: Database, block: string) {
     markers,
     clean,
     seed,
-    resetRelationships,
     seedAthletes,
   };
 }
