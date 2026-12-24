@@ -353,12 +353,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
         ok({ ...answer.body.result.data, template_exercises: [pushBench, pushPlank] })
       );
     });
+
+    it("saves an archived template, which stays archived", async () => {
+      const answer = await call("update", { id: archived, data: { name: "Older" } });
+      expect(answer).toEqual(ok({ ...archivedRow, name: "Older", updatedAt: aTime }));
+      expect(await call("getById", { id: archived })).toEqual(
+        ok({ ...answer.body.result.data, template_exercises: [archivedBench] })
+      );
+    });
   });
 
   it("archives a template once", async () => {
     const answer = await call("archive", { id: push });
     expect(answer).toEqual(ok({ ...pushRow, archivedAt: aTime, updatedAt: aTime }));
-    expect(answer.body.result.data.updatedAt > created).toBe(true);
+    const { archivedAt, updatedAt } = answer.body.result.data;
+    expect(updatedAt > created).toBe(true);
+    expect(archivedAt).toBe(updatedAt);
     const before = await stored();
     expect(await call("archive", { id: push })).toEqual(notFound("archive"));
     expect(await stored()).toEqual(before);
@@ -369,7 +379,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
 
   it("restores a template, also one that is active", async () => {
     const restored = ok({ ...archivedRow, archivedAt: null, updatedAt: aTime });
-    expect(await call("restore", { id: archived })).toEqual(restored);
+    const first = await call("restore", { id: archived });
+    expect(first).toEqual(restored);
+    expect(first.body.result.data.updatedAt > created).toBe(true);
     const again = await call("restore", { id: archived });
     expect(again).toEqual(restored);
     expect(await call("getByDay", { dayNumber: 3 })).toEqual(
