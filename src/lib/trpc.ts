@@ -22,11 +22,8 @@ export const api = createTRPCReact<AppRouter>();
 
 export const trpcClient = api.createClient({
   links: [
-    loggerLink({
-      enabled: (opts) =>
-        import.meta.env.DEV ||
-        (opts.direction === "down" && opts.result instanceof Error),
-    }),
+    // Prints inputs and answers, which are health data.
+    ...(import.meta.env.DEV ? [loggerLink()] : []),
     // Queued workout commands go alone, so a slow query can't hold them up.
     splitLink({
       condition: (op) => op.context.skipBatch === true,

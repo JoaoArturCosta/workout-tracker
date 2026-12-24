@@ -1,5 +1,6 @@
 import { TRPCClientError } from "@trpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { LocalWorkoutError } from "@/lib/offline-workouts/local-error";
 import { WorkoutTransitionError } from "@/lib/workouts/state-machine";
@@ -53,12 +54,8 @@ describe("failureKey", () => {
     expect(failureKey(new WorkoutTransitionError("SET_NOT_CURRENT", "x"))).toBe("changeRefused");
   });
 
-  it("knows an unreachable server from other failures", () => {
-    expect(failureKey(TRPCClientError.from(new TypeError("Failed to fetch")))).toBe("unreachable");
-    const gateway = TRPCClientError.from(new Error("Unexpected token <"), {
-      meta: { response: { status: 504 } },
-    });
-    expect(failureKey(gateway)).toBe("unexpected");
+  // failure-key.links.test.ts tells an unreachable server from a bad answer.
+  it("does not blame the connection for what is no request", () => {
     expect(failureKey(new Error("x"))).toBe("unexpected");
     expect(failureKey(new DOMException("Disk full", "QuotaExceededError"))).toBe("unexpected");
   });
@@ -83,10 +80,17 @@ describe("failureKey", () => {
     expect(failureKey(refusal(400, "BAD_REQUEST", "constructor"), { overrides })).toBe("unexpected");
   });
 
-  it("logs only what it cannot explain, as the error object alone", () => {
-    const error = new Error("insert into sets …");
+  it.each([
+    ["a server error", refusal(500, "INTERNAL_SERVER_ERROR", "23505", "insert 61.5"),
+      { code: "INTERNAL_SERVER_ERROR", httpStatus: 500, domainErrorCode: "23505" }],
+    ["bad data", z.object({ sets: z.array(z.object({ load: z.number() })) }).safeParse({ sets: [{ load: "61.5" }] }).error,
+      { name: "ZodError", issues: [{ code: "invalid_type", path: ["sets", 0, "load"] }] }],
+    ["another error", new DOMException("Disk full", "QuotaExceededError"),
+      { name: "QuotaExceededError", message: "Disk full" }],
+    ["no error at all", undefined, { name: undefined, message: undefined }],
+  ])("logs a small record of %s", (_name, error, record) => {
     expect(failureKey(error, { fallback: "storage" })).toBe("storage");
-    expect(vi.mocked(console.error).mock.calls).toEqual([[error]]);
+    expect(vi.mocked(console.error).mock.calls).toStrictEqual([[record]]);
   });
 
   it("keeps the English sentence for an unknown failure", () => {

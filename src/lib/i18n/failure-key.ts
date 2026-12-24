@@ -1,4 +1,5 @@
 import { TRPCClientError } from "@trpc/client";
+import { ZodError } from "zod";
 
 import {
   LocalWorkoutError,
@@ -73,6 +74,33 @@ interface FailureOptions {
   overrides?: Record<string, FailureKey>;
 }
 
+/** `data` is set only when our own API answered. */
+interface ApiError {
+  data?: {
+    httpStatus?: number;
+    code?: string;
+    domainErrorCode?: string | null;
+  } | null;
+}
+
+/**
+ * What may be logged of an error. Never the object: a tRPC error holds every
+ * answer of its batch, and its message can hold SQL, so both can hold health
+ * data.
+ */
+function describe(error: unknown) {
+  if (error instanceof TRPCClientError) {
+    const { code, httpStatus, domainErrorCode } = (error as ApiError).data ?? {};
+    return { code, httpStatus, domainErrorCode };
+  }
+  if (error instanceof ZodError) {
+    const issues = error.issues.map(({ code, path }) => ({ code, path }));
+    return { name: error.name, issues };
+  }
+  const { name, message } = Object(error) as Partial<Error>;
+  return { name, message };
+}
+
 function explain(
   error: unknown,
   overrides: Record<string, FailureKey>
@@ -85,17 +113,13 @@ function explain(
   }
   if (!(error instanceof TRPCClientError)) return undefined;
 
-  // `data` is set only when our own API answered; a proxy may have instead.
-  const { data, meta } = error as {
-    data?: {
-      httpStatus?: number;
-      code?: string;
-      domainErrorCode?: string | null;
-    } | null;
-    meta?: { response?: { status?: number } };
-  };
-  const status = data?.httpStatus ?? meta?.response?.status;
-  if (status === undefined) return "unreachable";
+  const { data } = error as ApiError;
+  const status = data?.httpStatus;
+  if (status === undefined) {
+    // Something answered, such as a gateway that gave up, but not in JSON. The
+    // client drops the status of such an answer.
+    return error.cause instanceof SyntaxError ? undefined : "unreachable";
+  }
   // The code of a server error can be the database driver's.
   if (status >= 500) return undefined;
   return (
@@ -108,14 +132,14 @@ function explain(
 
 /**
  * The message that explains a failure. Never the error's own text, which is
- * English and can hold SQL: what has no message is logged instead.
+ * English and can hold SQL. What has no message is logged.
  */
 export function failureKey(
   error: unknown,
   { fallback = "unexpected", overrides = {} }: FailureOptions = {}
 ): FailureKey {
   const key = explain(error, overrides);
-  if (!key) console.error(error);
+  if (!key) console.error(describe(error));
   return key ?? fallback;
 }
 
