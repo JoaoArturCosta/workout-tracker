@@ -71,6 +71,13 @@
       "when": 1798133388864,
       "tag": "0009_coached_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798147067644,
+      "tag": "0010_checkins",
+      "breakpoints": true
     }
   ]
 }

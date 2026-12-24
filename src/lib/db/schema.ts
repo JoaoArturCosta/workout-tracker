@@ -21,9 +21,12 @@ import {
 import { relations, sql } from "drizzle-orm";
 
 import {
+  CHECKIN_DATE_LIMIT,
+  DAY_LIMITS,
   EFFECTIVE_FROM_LIMIT,
   INTAKE_LIMITS,
   NOTES_LIMITS,
+  SCORE_LIMITS,
   TARGET_LIMITS,
   type Limit,
   type NumberLimit,
@@ -816,6 +819,74 @@ export const dailyTargets = pgTable(
   })
 );
 dailyTargets.enableRLS();
+
+/**
+ * What a client logged for one of their own days. It is theirs and not of one
+ * relationship: a coach reads the days from the start date on.
+ */
+export const dailyCheckins = pgTable(
+  "daily_checkins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The date where the client was, as their device named it. */
+    localDate: date("local_date").notNull(),
+    weightKg: limitedDecimal("weight_kg", DAY_LIMITS.weightKg),
+    caloriesKcal: integer("calories_kcal"),
+    proteinG: integer("protein_g"),
+    carbsG: integer("carbs_g"),
+    fatG: integer("fat_g"),
+    sleepHours: limitedDecimal("sleep_hours", DAY_LIMITS.sleepHours),
+    steps: integer("steps"),
+    cardioMinutes: integer("cardio_minutes"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    dayUniqueIdx: uniqueIndex("uq_daily_checkins_day").on(table.userId, table.localDate),
+    rangeCheck: rangeCheck("daily_checkins_range_check", table, {
+      localDate: CHECKIN_DATE_LIMIT,
+      ...DAY_LIMITS,
+    }),
+  })
+);
+dailyCheckins.enableRLS();
+
+/**
+ * What a client answered about one Coaching week. A row exists once it was sent. The
+ * input needs every score, and the columns do not: a failed not-null prints the row.
+ */
+export const weeklyCheckins = pgTable(
+  "weekly_checkins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    /** The first day of that Coaching week. */
+    weekStart: date("week_start").notNull(),
+    adherence: smallint("adherence"),
+    hunger: smallint("hunger"),
+    sleepQuality: smallint("sleep_quality"),
+    energy: smallint("energy"),
+    stress: smallint("stress"),
+    drive: smallint("drive"),
+    summary: text("summary"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    weekUniqueIdx: uniqueIndex("uq_weekly_checkins_week").on(
+      table.relationshipId,
+      table.weekStart
+    ),
+    rangeCheck: rangeCheck("weekly_checkins_range_check", table, {
+      weekStart: CHECKIN_DATE_LIMIT,
+      ...SCORE_LIMITS,
+    }),
+  })
+);
+weeklyCheckins.enableRLS();
 
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({

@@ -1,6 +1,7 @@
 import {
   accounts,
   bodyWeightLogs,
+  dailyCheckins,
   deliveryEvents,
   exercises,
   operationReceipts,
@@ -15,6 +16,7 @@ import {
   workoutSessions,
   workoutTemplates,
 } from "@/lib/db/schema";
+import { addDays } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { sinceInstant } from "@/server/coaching/since";
 
@@ -60,7 +62,8 @@ export interface AthleteIds {
  * One athlete's rows in every table that holds athlete data, with a value in each
  * that no other row has. `id` makes ids that belong to this athlete. The workouts
  * lie half an hour either side of midnight in `timeZone`, where the start date
- * begins.
+ * begins. One athlete has no `earlyDays`: a week without a check-in, where a query
+ * that forgets whose days it reads finds those of the others.
  */
 export function athleteRows(
   userId: string,
@@ -71,6 +74,7 @@ export function athleteRows(
     timeZone,
     coachRelationshipId,
     formerRelationshipId,
+    earlyDays,
   }: {
     owner: string;
     index: number;
@@ -78,6 +82,7 @@ export function athleteRows(
     timeZone: string;
     coachRelationshipId: string | null;
     formerRelationshipId: string | null;
+    earlyDays: boolean;
   }
 ) {
   const start = sinceInstant({ since: START_DATE, timeZone }).getTime();
@@ -159,6 +164,27 @@ export function athleteRows(
     mark("private", row.rest, `${row.name}-rest`);
     return row;
   });
+
+  const days = [
+    // Always in the Coaching week before the one of the start.
+    { n: 60, offset: -7, visibility: "beforeStart" as const },
+    { n: 61, offset: -1, visibility: "beforeStart" as const },
+    { n: 62, offset: 0, visibility: "shared" as const },
+  ]
+    .filter(({ visibility }) => earlyDays || visibility === "shared")
+    .map(({ n, offset, visibility }) => {
+      const row = {
+        id: id(n),
+        localDate: addDays(START_DATE, offset),
+        steps: 50_000 + 10 * index + n,
+        weightKg: 60 + index + n / 100,
+        // The coach must not learn from an answer that a hidden day was saved later.
+        updatedAt: new Date(`2026-12-0${visibility === "shared" ? 2 : 3}T10:00:00Z`),
+      };
+      // As JSON has it. The bare digits could also be part of a time.
+      mark(visibility, row.id, `":${row.steps}`);
+      return row;
+    });
 
   const insert = async (db: Database) => {
     const target = { mode: "Reps", repsMin: 5, repsMax: 8 } as const;
@@ -319,6 +345,18 @@ export function athleteRows(
         userId,
         weight: row.weight,
         loggedAt: row.at,
+      }))
+    );
+    await db.insert(dailyCheckins).values(
+      days.map((row) => ({
+        ...row,
+        userId,
+        caloriesKcal: 2000,
+        proteinG: 120,
+        carbsG: 200,
+        fatG: 60,
+        sleepHours: 7.5,
+        cardioMinutes: 30,
       }))
     );
   };

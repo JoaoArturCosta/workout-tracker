@@ -15,6 +15,7 @@ import {
   exercises,
   users,
   workoutTemplates,
+  weeklyCheckins,
 } from "@/lib/db/schema";
 import { hashInviteToken } from "@/server/coaching/invite-token";
 import { removeUsers } from "@/test/remove-users";
@@ -137,6 +138,7 @@ export function createWorld(db: Database, block: string) {
       timeZone: timeZoneOf(owner),
       coachRelationshipId: relationshipOf(owner),
       formerRelationshipId: owner === "client" ? relationship.ended : null,
+      earlyDays: owner !== "otherClient",
     }),
   }));
   const email = (name: Person) => `${name}@${block}.invalid`;
@@ -147,6 +149,18 @@ export function createWorld(db: Database, block: string) {
   const targetId = (name: RelationshipName, n: 0 | 1) =>
     id(names.indexOf(name) + 301 + 100 * n);
   const steps = (name: RelationshipName, n: 0 | 1) => 70_000 + 100 * n + names.indexOf(name);
+  /** 0 is the week of the start, 1 the one before it, from an earlier period. */
+  const weeklyId = (name: RelationshipName, n: 0 | 1) => id(names.indexOf(name) + 501 + 100 * n);
+  const weeklyText = (name: RelationshipName, n: 0 | 1) => text(name, `weekly${n}`);
+  const weeklyStart = (name: RelationshipName, n: 0 | 1) => {
+    // A client's other relationships have the same weeks as the Active one, so a query
+    // that forgets the relationship finds their rows.
+    const { client }: Relationship = RELATIONSHIPS[name];
+    const active = names.find(
+      (other) => RELATIONSHIPS[other].client === client && RELATIONSHIPS[other].status === "Active"
+    );
+    return addDays(weekStartOf(START_DATE, checkinWeekday(active ?? name)), -7 * n);
+  };
   const paymentDate = (name: RelationshipName) => `2031-01-${10 + names.indexOf(name)}`;
   const intakeTexts = (name: RelationshipName) => ({
     goal: text(name, "goal"),
@@ -193,6 +207,12 @@ export function createWorld(db: Database, block: string) {
       return [
         { owner: client!, of, visibility: "shared", values: Object.values(intakeTexts(of)) },
         { owner: client!, of, visibility: "shared", values: targets },
+        ...([0, 1] as const).map((n) => ({
+          owner: client!,
+          of,
+          visibility: n === 0 ? ("shared" as const) : ("beforeStart" as const),
+          values: [weeklyId(of, n), weeklyText(of, n)],
+        })),
         // The client never reads these.
         { owner: coach, of, visibility: "private", values: notes },
       ];
@@ -327,6 +347,23 @@ export function createWorld(db: Database, block: string) {
         }))
       )
     );
+    await db.insert(weeklyCheckins).values(
+      withClient.flatMap((name) =>
+        ([0, 1] as const).map((n) => ({
+          id: weeklyId(name, n),
+          relationshipId: relationship[name],
+          weekStart: weeklyStart(name, n),
+          adherence: 8,
+          hunger: 4,
+          sleepQuality: 7,
+          energy: 6,
+          stress: 3,
+          drive: 8,
+          summary: weeklyText(name, n),
+          updatedAt: past,
+        }))
+      )
+    );
   };
   /** Every athlete's templates, workouts and the rest. */
   const seedAthletes = () =>
@@ -337,6 +374,7 @@ export function createWorld(db: Database, block: string) {
     person,
     relationship,
     targetId,
+    weeklyId,
     paymentDate,
     token,
     unknown: randomUUID(),
