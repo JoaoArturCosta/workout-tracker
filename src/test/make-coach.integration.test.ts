@@ -6,6 +6,7 @@ import { Client } from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { coachProfiles, users, workoutSessions, workoutTemplates } from "@/lib/db/schema";
+import { removeUsers } from "@/test/remove-users";
 import { makeCoach } from "../../scripts/make-coach";
 import { createTestDatabase } from "./db";
 
@@ -22,7 +23,7 @@ describe.skipIf(!url)("make-coach", () => {
 
   const clean = async () => {
     await db.delete(coachProfiles).where(inArray(coachProfiles.userId, everyone));
-    await db.delete(users).where(inArray(users.id, everyone));
+    await removeUsers(db, everyone);
   };
   beforeEach(async () => {
     await clean();

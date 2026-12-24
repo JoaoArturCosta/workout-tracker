@@ -1,10 +1,11 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { Data, Effect } from "effect";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { exercises, templateExercises, users, workoutTemplates } from "@/lib/db/schema";
 import { Db, Tx } from "@/server/effect/db";
 import { createTestRuntime } from "@/server/effect/testing";
+import { removeUsers } from "@/test/remove-users";
 import { getTemplate, listTemplates } from "./queries";
 import { archiveTemplate, createTemplate, TemplateError, updateTemplate } from "./service";
 
@@ -21,7 +22,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template service", () => {
     ? createTestRuntime()
     : ({} as ReturnType<typeof createTestRuntime>);
 
-  const clean = () => db.delete(users).where(eq(users.id, userId));
+  const clean = () => removeUsers(db, [userId]);
   beforeEach(async () => {
     await clean();
     await db.insert(users).values({ id: userId, email: "template-service@example.test" });

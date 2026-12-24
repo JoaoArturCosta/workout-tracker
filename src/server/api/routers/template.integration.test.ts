@@ -6,6 +6,7 @@ import { exercises, templateExercises, users, workoutTemplates } from "@/lib/db/
 import { logServerError } from "@/server/api/log-error";
 import { appRouter } from "@/server/api/root";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
 
 const id = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -161,7 +162,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
     : ({} as ReturnType<typeof createTestDatabase>);
   const everyone = [athlete, stranger, newcomer];
 
-  const clean = () => outside.db.delete(users).where(inArray(users.id, everyone));
+  const clean = () => removeUsers(outside.db, everyone);
   beforeEach(async () => {
     await clean();
     await outside.db

@@ -15,6 +15,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { hashInviteToken } from "@/server/coaching/invite-token";
+import { removeUsers } from "@/test/remove-users";
 import { athleteRows, START_DATE, type AthleteIds, type Marker } from "./athlete-rows";
 
 /** Everyone the access tests need. `client` has a history with three coaches. */
@@ -207,7 +208,7 @@ export function createWorld(db: Database, block: string) {
       .delete(coachingRelationships)
       .where(inArray(coachingRelationships.coachId, everyone));
     await db.delete(coachProfiles).where(inArray(coachProfiles.userId, everyone));
-    await db.delete(users).where(inArray(users.id, everyone));
+    await removeUsers(db, everyone);
   };
 
   const seed = async () => {

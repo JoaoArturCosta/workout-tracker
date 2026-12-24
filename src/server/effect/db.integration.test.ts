@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { users } from "@/lib/db/schema";
 import { describeForLog } from "@/server/api/log-error";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { Db, Tx, type NoDb, type Transaction } from "./db";
 import { createTestRuntime } from "./testing";
 
@@ -45,7 +46,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     ? createTestDatabase()
     : ({} as ReturnType<typeof createTestDatabase>);
 
-  const clean = () => outside.db.delete(users).where(inArray(users.id, Object.values(ids)));
+  const clean = () => removeUsers(outside.db, Object.values(ids));
   /** The added rows that were stored. */
   const stored = async () => {
     const found = await outside.db

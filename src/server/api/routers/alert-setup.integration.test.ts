@@ -8,6 +8,7 @@ import { pushSubscriptions, users } from "@/lib/db/schema";
 import { acceptWorkerAck } from "@/server/alerts/ack-service";
 import { logServerError } from "@/server/api/log-error";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { createTestContext } from "@/test/server-context";
 import { deviceRouter } from "./device";
 
@@ -37,7 +38,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("alert setup", () => {
   beforeAll(() => {
     ({ db, pool } = createTestDatabase());
   });
-  const clean = () => db.delete(users).where(eq(users.id, userId));
+  const clean = () => removeUsers(db, [userId]);
   beforeEach(async () => {
     vi.clearAllMocks();
     await clean();

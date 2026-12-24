@@ -15,6 +15,7 @@ import {
 } from "@/lib/db/schema";
 import { sessionRouter } from "@/server/api/routers/session";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { createTestContext } from "@/test/server-context";
 import { startWorkout } from "./start-workout";
 
@@ -43,7 +44,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     });
 
     beforeEach(async () => {
-      await db.delete(users).where(eq(users.id, ids.user));
+      await removeUsers(db, [ids.user]);
       await db.insert(users).values({
         id: ids.user,
         email: "start-replacement@example.test",
@@ -140,7 +141,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     });
 
     afterAll(async () => {
-      await db?.delete(users).where(eq(users.id, ids.user));
+      if (db) await removeUsers(db, [ids.user]);
       await pool?.end();
     });
 

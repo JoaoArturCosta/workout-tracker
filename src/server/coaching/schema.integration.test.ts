@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { coachingConsents, coachingRelationships, coachProfiles, users } from "@/lib/db/schema";
 import { readPostgresError } from "@/server/effect/postgres-error";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 
 const coach = "c0000000-0000-4000-8000-000000000001";
 const otherCoach = "c0000000-0000-4000-8000-000000000002";
@@ -50,7 +51,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the coaching tables", () => {
       .delete(coachingRelationships)
       .where(inArray(coachingRelationships.coachId, everyone));
     await db.delete(coachProfiles).where(inArray(coachProfiles.userId, everyone));
-    await db.delete(users).where(inArray(users.id, everyone));
+    await removeUsers(db, everyone);
   };
   beforeEach(async () => {
     await clean();
