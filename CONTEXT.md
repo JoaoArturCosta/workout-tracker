@@ -12,6 +12,10 @@ _Avoid_: Exercise instance, exercise copy
 A reusable definition for starting workouts, including its exercise occurrences, their order, set count, Reps or Duration mode, targets, RPE targets, and rest duration.
 _Avoid_: Routine, program
 
+**Coached template**:
+A Workout template that a Coach wrote for a Client, for as long as their Coaching relationship is Active. It belongs to the Client, who can start and copy it, but only the Coach can change, archive or restore it. When the relationship ends it is an ordinary template of the Client, and it is Coached again if they accept a new Invite from the same Coach.
+_Avoid_: Coach's template, shared template, assigned program
+
 **Archived workout template**:
 A workout template hidden from new workout choices but retained for existing workouts and history. It can be restored.
 _Avoid_: Deleted template, inactive template

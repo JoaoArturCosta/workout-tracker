@@ -1,0 +1,17 @@
+# Tie a Coached template to its relationship
+
+A coach writes workout templates for a client, and those templates belong to the client. `workout_templates.user_id` is always the client, and `coach_relationship_id` names the Coaching relationship a template was written in. A template is Coached while that relationship is Active. This is computed in `src/server/coaching/coached.ts` and stored nowhere, so ending the coaching gives the templates back without writing to them, and a new accept makes them the coach's again. We rejected a stored flag, because every end and every accept would have to change it and one missed write would leave a client locked out of their own template. We rejected templates owned by the coach, because the client's history and Prior set values hang on them.
+
+- The key is `(coach_relationship_id, user_id)` against `(id, client_id)` of the relationship. A template cannot name the relationship of another client, even through a bug. It has no action on delete: `set null` on a key of two columns would clear `user_id` too.
+- While a template is Coached, only the coach creates, changes, archives or restores it. The client can start it and copy it. A copy is the client's own.
+- The coach reads the client's own templates, as the consent text tells the client, and cannot change them.
+- A refusal is decided on the locked template, after the lock on the relationship (ADR 0012). The `coached` and `editable` that a screen reads only choose which buttons to show.
+- `coach.programme.exercises` and the coach's save share one rule for which exercises may be used: the library, the client's own, the coach's own, and any that a template of this client already has. The athlete's own save does not check this yet. Phase 6 scopes the library for everyone.
+- `template.*` answers `coached`, and never the relationship id or the owner of an exercise.
+
+## Exercises and deleted accounts
+
+- `exercise.delete` refuses an exercise that any template or workout uses. The keys refuse it as well (`restrict`), so history survives a mistake in the code.
+- An exercise's owner can always rename it, since a workout keeps the name it started with. Any other change is refused while a template or workout of another account uses it. The refusal tells a former coach that someone still uses their exercise, but not who. We accept that.
+- An exercise outlives the account that made it, because others may use it: its owner becomes null and it stays custom, so it does not join the library. A library exercise has no owner and `is_custom` is not true. That column can be null, so `is_custom = false` misses some.
+- Deleting an account is Phase 6. It must lock the account's relationships first, then delete the account, then those of its exercises that nothing uses. A coach's account cannot go while a template names one of their relationships: clear `coach_relationship_id` on those templates first, and then delete the relationships, the coach profile and the user.

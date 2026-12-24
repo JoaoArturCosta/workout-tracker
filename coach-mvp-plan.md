@@ -8,6 +8,8 @@ Rechecked against `main` at `191a15b` on 2026-12-24, after the app moved from Ne
 
 Phase 1 was built on 2026-12-24 and corrected this plan where the code or a ruling said otherwise: no Playwright before Phase 6, no change of the Check-in day after acceptance, a copy button only beside a new link, transitions for cancelling an invite and replacing a link, a table of consents, and a time zone fixed at acceptance.
 
+Phase 2 was built on 2026-12-24 and corrected it again: the key of a Coached template, what "library exercise" means, which exercise changes are refused, and what was already locked. Prior set values from another template and `template.exercises` were left out of the phase.
+
 ## Goal
 
 One coach runs three to five real clients through a full weekly cycle without opening their spreadsheet. The client logs daily and trains with the app, the coach reviews the week and writes the adjustment, and the client sees it. The pilot is in Portugal and free.
@@ -78,16 +80,18 @@ One row for each accepted period: `relationship_id` (on delete cascade), `consen
 
 ### `workout_templates` (changed)
 
-- `coach_relationship_id uuid null` references `coaching_relationships(id)` on delete set null, with an index.
+- `coach_relationship_id uuid null`, with an index. `(coach_relationship_id, user_id)` references `coaching_relationships(id, client_id)`, with no action on delete. A key on the id alone would not guarantee whose template it is, and `set null` would clear `user_id` too.
 
-Set means a Coached template: the coach edits it, and the client can run and duplicate it but not edit or archive it while the relationship is Active. `user_id` is still the client.
+Set, and the relationship Active, means a Coached template: the coach edits it, and the client can run and duplicate it but not edit or archive it. `user_id` is still the client. Coached is computed, never stored (ADR 0015).
 
 ### `exercises`, `template_exercises`, `session_exercises` (changed in Phase 2)
 
 - `template_exercises.exercise_id` and `session_exercises.exercise_id`: from on delete cascade to restrict.
 - `exercises.user_id`: from on delete cascade to set null.
 
-Today `exercise.delete` hard-deletes, and both child keys cascade. Once a coach's exercises sit in clients' templates, one call would delete those template rows and the clients' logged sets. After the change a deleted user's custom exercises have no owner, so "library exercise" must mean `is_custom = false`, never `user_id is null`.
+Today `exercise.delete` hard-deletes, and both child keys cascade. Once a coach's exercises sit in clients' templates, one call would delete those template rows and the clients' logged sets. After the change a deleted user's custom exercises have no owner, so "library exercise" must mean `is_custom is not true and user_id is null`. The owner alone does not say it, and `is_custom = false` misses rows where the column is null.
+
+Tests that delete their users must now delete templates and workouts first, then exercises, because the keys no longer cascade.
 
 This migration is not neutral for the deployed code: `exercise.delete` on an exercise in use starts failing where it used to cascade. That is the intended behaviour, and no screen calls it today.
 
@@ -321,13 +325,15 @@ Acceptance:
 ### Phase 2: Coached programme and training log (L)
 
 - Migration: `workout_templates.coach_relationship_id`, and the three foreign-key changes on exercises.
-- `exercise.delete` refuses an exercise that any template or workout uses. `exercise.update` refuses one that another athlete's template uses.
+- `exercise.delete` refuses an exercise that any template or workout uses. `exercise.update` refuses one that a template or workout of another account uses, except that its owner can always rename it.
 - `coach.programme.*`: list and get for all of a client's templates; create, update, archive and restore for Coached ones.
 - `template.update`, `archive` and `restore` refuse a Coached template while the relationship is Active.
-- `template.update` and `startWorkout` both lock the template row. Today an update deletes and reinserts the exercise rows, so a coach saving while the client starts a workout can fail the start.
+- `startWorkout` locks the template row, as `template.update` already did. An update deletes and reinserts the exercise rows, so a coach saving while the client starts a workout could fail the start.
+- A tie-breaker keeps exercises with equal positions in one order. That alone did not make such a template startable, because a workout refuses two exercises with the same number, so `startWorkout` now numbers them itself.
 - `coach.training.log`: logged sets per template, exercise and Coaching week, listing each workout of the week, and counting the same sets that analytics count today (completed sets in Completed and Partial workouts).
-- Screens: Programme and Training tabs under `/coach/clients/$clientId`. `TemplateForm` in `src/components/templates/template-form.tsx` already takes its values and its save handler as props, and the create and edit wrappers hold the API calls. The coach gets wrappers of its own. `TemplateForm` still loads the exercise list itself with `api.exercise.getAll`, so the list becomes a prop. The template forms are translated here.
-- A fixture in the verification skill's seed with workouts in earlier weeks, since a workout's start time is always now.
+- Screens: Programme and Training tabs under `/coach/clients/$clientId`. `TemplateForm` in `src/components/templates/template-form.tsx` already takes its values and its save handler as props, and the create and edit wrappers hold the API calls. The coach gets wrappers of its own. The exercise list becomes a prop of `TemplateForm`, so the coach's editor offers `coach.programme.exercises` and the athlete's keeps `api.exercise.getAll`. The template forms are translated here.
+- Not in this phase: Prior set values from another template, which need João's yes and a PR of their own, and `template.exercises`, which goes with library scoping in Phase 6.
+- A fixture of its own in the verification skill (`verify.sh seed coaching`) with workouts in earlier weeks, since a workout's start time is always now.
 
 Acceptance:
 
@@ -350,7 +356,7 @@ Acceptance: the client fills the intake and the coach sees it; the coach sets ta
 ### Phase 4a: Daily and weekly check-in (L)
 
 - Migration: `daily_checkins`, `weekly_checkins`.
-- `src/lib/checkins/summary.ts`: pure functions with table tests, on top of `src/lib/coaching/weeks.ts` from Phase 3. The tests include the reference sheet's dates (start Monday 27 July 2026, Check-in day Monday), the last day of a week and the Check-in day itself, and a workout started at 00:30 Lisbon time on a Check-in day.
+- `src/lib/checkins/summary.ts`: pure functions with table tests, on top of `src/lib/coaching/weeks.ts` from Phases 2 and 3. The tests include the reference sheet's dates (start Monday 27 July 2026, Check-in day Monday), the last day of a week and the Check-in day itself, and a workout started at 00:30 Lisbon time on a Check-in day.
 - `checkin` router: upsert a day, read a week, upsert the weekly check-in. `coach.checkins.week` and `range` for the coach.
 - Screen: `/check-in`, built for a phone, showing today, the other days of the current week, and each value against its target. A card on the home page shows whether today is logged.
 
@@ -495,12 +501,12 @@ Already on `main`, so no longer in this plan: the alert setup is in the account 
 
 ## Terms to add to `CONTEXT.md`
 
-Added in Phase 1: Coach, Client, Coaching relationship, Invite, Consent, Start date, Check-in day. Still to add: Coached template, Client profile, Daily targets, Daily check-in, Weekly check-in, Coaching week, Weekly review, Week summary, Review inbox.
+Added in Phase 1: Coach, Client, Coaching relationship, Invite, Consent, Start date, Check-in day. Added in Phase 2: Coached template. Still to add: Client profile, Daily targets, Daily check-in, Weekly check-in, Coaching week, Weekly review, Week summary, Review inbox.
 
 ## ADRs this plan implies
 
 - Coaching code reaches athlete data only with a `Subject` built by one relationship check, and athlete routers never take a client id. Written: ADR 0013.
-- The athlete owns templates and check-ins; a coach edits Coached templates through the relationship.
+- The athlete owns templates and check-ins; a coach edits Coached templates through the relationship. Written for templates: ADR 0015.
 - Coaching weeks derive from the Check-in day, check-in rows are keyed by the local date the client sends, and Daily targets are dated.
 - A Weekly review locks its week; the Week summary is computed, not stored.
 - Translation uses `use-intl` in the browser, without locale routes, and the server writes notification text.
