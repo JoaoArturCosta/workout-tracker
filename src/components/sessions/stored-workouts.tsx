@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Play } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,6 +21,7 @@ import { api } from "@/lib/trpc";
  * changes and, while the server can't say, the one that was still Active.
  */
 export function StoredWorkouts() {
+  const t = useTranslations("storedWorkouts");
   const { status } = useSession();
   const { userId, known } = useAccount();
   const deviceId = useDeviceId();
@@ -61,14 +63,14 @@ export function StoredWorkouts() {
         <Card className="border-orange-200 bg-orange-50">
           <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
             <div>
-              <p className="font-semibold">Active workout</p>
+              <p className="font-semibold">{t("activeWorkout")}</p>
               <p className="text-sm text-muted-foreground">
-                {stored.name}. Saved on this device.
+                {t("savedHere", { name: stored.name })}
               </p>
             </div>
             <Link to="/sessions/$sessionId" params={{ sessionId: stored.sessionId }} className={buttonVariants()}>
                 <Play className="h-4 w-4" />
-                Resume
+                {t("resume")}
               </Link>
           </CardContent>
         </Card>

@@ -1,8 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ConfirmHost } from "@/components/ui/confirm";
+import { render } from "@/test/locale";
 import { WorkoutActions } from "./workout-actions";
 
 afterEach(() => {

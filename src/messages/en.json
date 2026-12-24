@@ -1,0 +1,171 @@
+{
+  "nav": {
+    "templates": "Templates",
+    "sessions": "Sessions",
+    "progress": "Progress"
+  },
+  "dialog": {
+    "close": "Close"
+  },
+  "confirm": {
+    "cancel": "Cancel"
+  },
+  "toast": {
+    "region": "Notifications",
+    "close": "Close toast"
+  },
+  "notFound": {
+    "body": "This page could not be found."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "body": "An unexpected error occurred. Please try again.",
+    "tryAgain": "Try again",
+    "reload": "Reload page"
+  },
+  "signIn": {
+    "title": "Sign in required",
+    "signIn": "Sign in",
+    "unreachableTitle": "Can't reach the server",
+    "unreachableBody": "This page opens when you are connected again."
+  },
+  "readStatus": {
+    "templates": {
+      "offline": "You are offline. This device has no copy of your templates.",
+      "loading": "Loading templates…",
+      "failed": "Could not load your templates."
+    },
+    "template": {
+      "offline": "You are offline. This device has no copy of your template.",
+      "loading": "Loading template…",
+      "failed": "Could not load your template."
+    },
+    "exercises": {
+      "offline": "You are offline. This device has no copy of your exercises.",
+      "loading": "Loading exercises…",
+      "failed": "Could not load your exercises."
+    },
+    "workoutHistory": {
+      "offline": "You are offline. This device has no copy of your workout history.",
+      "loading": "Loading workout history…",
+      "failed": "Could not load your workout history."
+    },
+    "weeklyNumbers": {
+      "offline": "You are offline. This device has no copy of your weekly numbers.",
+      "loading": "Loading weekly numbers…",
+      "failed": "Could not load your weekly numbers."
+    },
+    "recentActivity": {
+      "offline": "You are offline. This device has no copy of your recent activity.",
+      "loading": "Loading recent activity…",
+      "failed": "Could not load your recent activity."
+    },
+    "alertSettings": {
+      "offline": "You are offline. This device has no copy of your alert settings.",
+      "loading": "Loading alert settings…",
+      "failed": "Could not load your alert settings."
+    },
+    "tryAgain": "Try again"
+  },
+  "home": {
+    "heroTitle": "Track Your Fitness Journey",
+    "heroBody": "Plan workouts, track progress, and achieve your goals with our comprehensive workout tracker.",
+    "planWorkouts": "Plan Workouts",
+    "planWorkoutsBody": "Create custom templates",
+    "trackSessions": "Track Sessions",
+    "trackSessionsBody": "Log your workouts",
+    "seeProgress": "View Progress",
+    "seeProgressBody": "Analyze your gains",
+    "getStarted": "Get Started",
+    "signInWithGoogle": "Sign in with Google to start tracking your workouts",
+    "signInPrompt": "Sign in to start tracking your workouts.",
+    "goodMorning": "Good morning, {name}! 💪",
+    "goodAfternoon": "Good afternoon, {name}! 💪",
+    "goodEvening": "Good evening, {name}! 💪",
+    "athlete": "Athlete",
+    "intro": "Ready to crush your workout today? Let's see what you've got planned.",
+    "thisWeek": "This Week",
+    "sessionsCompleted": "Sessions completed",
+    "weeklyVolume": "Weekly Volume",
+    "totalLifted": "kg total lifted",
+    "averageDuration": "Avg Duration",
+    "minutesPerSession": "minutes per session",
+    "currentWeight": "Current Weight",
+    "bodyWeight": "Body weight",
+    "noData": "No data",
+    "quickActions": "Quick Actions",
+    "startNewWorkout": "Start New Workout",
+    "createTemplate": "Create Template",
+    "viewProgress": "View Progress",
+    "yourTemplates": "Your Templates",
+    "viewAll": "View All",
+    "noTemplates": "No templates yet",
+    "createFirstTemplate": "Create Your First Template",
+    "startTemplate": "Start {name}",
+    "recentActivity": "Recent Activity",
+    "day": "Day {day}",
+    "minutes": "{minutes}min"
+  },
+  "muscleGroup": {
+    "chest": "chest",
+    "back": "back",
+    "shoulders": "shoulders",
+    "arms": "arms",
+    "legs": "legs",
+    "core": "core"
+  },
+  "workoutStatus": {
+    "Active": "Active",
+    "Completed": "Completed",
+    "Partial": "Partial",
+    "Discarded": "Discarded"
+  },
+  "storedWorkouts": {
+    "activeWorkout": "Active workout",
+    "savedHere": "{name}. Saved on this device.",
+    "resume": "Resume",
+    "notSynced": "Changes not synced",
+    "open": "Open"
+  },
+  "startWorkout": {
+    "notSynced": "{name} has changes that did not sync. Open it before starting another workout.",
+    "replaceTitle": "{name} is still active",
+    "replaceBody": "End it and start this workout?",
+    "replaceConfirm": "End and start",
+    "started": "Workout started",
+    "failed": "Unable to start the workout"
+  },
+  "account": {
+    "label": "Account",
+    "restAlerts": "Rest alerts",
+    "restAlertsBody": "Know when a rest ends, also while this app is closed.",
+    "language": "Language",
+    "languageFailed": "Could not change the language. Check your connection and try again.",
+    "signOut": "Sign out",
+    "signOutFailed": "Could not sign out. Check your connection and try again.",
+    "unsyncedTitle": "Sign out with unsynced changes?",
+    "unsyncedBody": "They stay on this device and sync when you sign in here again."
+  },
+  "alertSetup": {
+    "title": "Get rest-finished alerts",
+    "body": "Grant notification access, save this device, and show one test alert. The test must finish within 15 seconds.",
+    "install": "Install this app first. On iPhone, open the Share menu and choose Add to Home Screen. On Android, use the browser's Install app action. Then reopen the installed app.",
+    "setUp": "Set up alerts",
+    "testing": "Testing alert…",
+    "skip": "Skip for now",
+    "ready": "Background-alert ready",
+    "readyBody": "This device passed its alert display test.",
+    "updateFailed": "Could not update the alerts on this device, so they may not arrive. Check your connection, then close and reopen this window.",
+    "keepOpen": "Keep this app open for rest alerts.",
+    "foregroundOnly": "Foreground-only alerts",
+    "foregroundOnlyBody": "Keep this app open for rest alerts. You can set up background alerts at any time.",
+    "failed": {
+      "unsupported": "This browser does not support background alerts.",
+      "denied": "Notification access was not granted.",
+      "incomplete": "The browser returned an incomplete push subscription.",
+      "expired": "The test alert was not shown within 15 seconds.",
+      "sendFailed": "The test alert could not be sent.",
+      "unknown": "Background alert setup failed."
+    }
+  }
+}

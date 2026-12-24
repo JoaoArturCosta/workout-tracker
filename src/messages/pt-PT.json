@@ -1,0 +1,171 @@
+{
+  "nav": {
+    "templates": "Planos",
+    "sessions": "Treinos",
+    "progress": "Progresso"
+  },
+  "dialog": {
+    "close": "Fechar"
+  },
+  "confirm": {
+    "cancel": "Cancelar"
+  },
+  "toast": {
+    "region": "Notificações",
+    "close": "Fechar notificação"
+  },
+  "notFound": {
+    "body": "Não foi possível encontrar esta página."
+  },
+  "error": {
+    "title": "Algo correu mal",
+    "body": "Ocorreu um erro inesperado. Tenta novamente.",
+    "tryAgain": "Tentar novamente",
+    "reload": "Recarregar página"
+  },
+  "signIn": {
+    "title": "Tens de iniciar sessão",
+    "signIn": "Iniciar sessão",
+    "unreachableTitle": "Sem ligação ao servidor",
+    "unreachableBody": "Esta página abre quando voltares a ter ligação."
+  },
+  "readStatus": {
+    "templates": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia dos teus planos.",
+      "loading": "A carregar os planos…",
+      "failed": "Não foi possível carregar os teus planos."
+    },
+    "template": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia deste plano.",
+      "loading": "A carregar o plano…",
+      "failed": "Não foi possível carregar o plano."
+    },
+    "exercises": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia dos teus exercícios.",
+      "loading": "A carregar os exercícios…",
+      "failed": "Não foi possível carregar os teus exercícios."
+    },
+    "workoutHistory": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia do teu histórico de treinos.",
+      "loading": "A carregar o histórico de treinos…",
+      "failed": "Não foi possível carregar o teu histórico de treinos."
+    },
+    "weeklyNumbers": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia dos teus números da semana.",
+      "loading": "A carregar os números da semana…",
+      "failed": "Não foi possível carregar os teus números da semana."
+    },
+    "recentActivity": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia da tua atividade recente.",
+      "loading": "A carregar a atividade recente…",
+      "failed": "Não foi possível carregar a tua atividade recente."
+    },
+    "alertSettings": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia das tuas definições de alertas.",
+      "loading": "A carregar as definições de alertas…",
+      "failed": "Não foi possível carregar as tuas definições de alertas."
+    },
+    "tryAgain": "Tentar novamente"
+  },
+  "home": {
+    "heroTitle": "Acompanha a tua evolução",
+    "heroBody": "Planeia os treinos, acompanha o teu progresso e atinge os teus objetivos, tudo na mesma app.",
+    "planWorkouts": "Planeia os treinos",
+    "planWorkoutsBody": "Cria planos à tua medida",
+    "trackSessions": "Regista os treinos",
+    "trackSessionsBody": "Aponta tudo o que fazes",
+    "seeProgress": "Vê o teu progresso",
+    "seeProgressBody": "Analisa os teus ganhos",
+    "getStarted": "Começar",
+    "signInWithGoogle": "Inicia sessão com o Google para começares a registar os teus treinos",
+    "signInPrompt": "Inicia sessão para começares a registar os teus treinos.",
+    "goodMorning": "Bom dia, {name}! 💪",
+    "goodAfternoon": "Boa tarde, {name}! 💪",
+    "goodEvening": "Boa noite, {name}! 💪",
+    "athlete": "Atleta",
+    "intro": "Vamos a isso? Vê o que tens planeado para hoje.",
+    "thisWeek": "Esta semana",
+    "sessionsCompleted": "Treinos feitos",
+    "weeklyVolume": "Volume semanal",
+    "totalLifted": "kg levantados no total",
+    "averageDuration": "Duração média",
+    "minutesPerSession": "minutos por treino",
+    "currentWeight": "Peso atual",
+    "bodyWeight": "Peso corporal",
+    "noData": "Sem dados",
+    "quickActions": "Ações rápidas",
+    "startNewWorkout": "Começar novo treino",
+    "createTemplate": "Criar plano",
+    "viewProgress": "Ver progresso",
+    "yourTemplates": "Os teus planos",
+    "viewAll": "Ver todos",
+    "noTemplates": "Ainda não tens planos",
+    "createFirstTemplate": "Criar o teu primeiro plano",
+    "startTemplate": "Começar {name}",
+    "recentActivity": "Atividade recente",
+    "day": "Dia {day}",
+    "minutes": "{minutes} min"
+  },
+  "muscleGroup": {
+    "chest": "peito",
+    "back": "costas",
+    "shoulders": "ombros",
+    "arms": "braços",
+    "legs": "pernas",
+    "core": "core"
+  },
+  "workoutStatus": {
+    "Active": "Ativo",
+    "Completed": "Concluído",
+    "Partial": "Parcial",
+    "Discarded": "Descartado"
+  },
+  "storedWorkouts": {
+    "activeWorkout": "Treino ativo",
+    "savedHere": "{name}. Guardado neste dispositivo.",
+    "resume": "Retomar",
+    "notSynced": "Alterações por sincronizar",
+    "open": "Abrir"
+  },
+  "startWorkout": {
+    "notSynced": "O treino {name} tem alterações por sincronizar. Abre-o antes de começares outro.",
+    "replaceTitle": "O treino {name} ainda está ativo",
+    "replaceBody": "Queres terminá-lo e começar este?",
+    "replaceConfirm": "Terminar e começar",
+    "started": "Treino iniciado",
+    "failed": "Não foi possível começar o treino"
+  },
+  "account": {
+    "label": "Conta",
+    "restAlerts": "Alertas de descanso",
+    "restAlertsBody": "Fica a saber quando acaba o descanso, mesmo com a app fechada.",
+    "language": "Idioma",
+    "languageFailed": "Não foi possível mudar o idioma. Verifica a tua ligação e tenta novamente.",
+    "signOut": "Terminar sessão",
+    "signOutFailed": "Não foi possível terminar a sessão. Verifica a tua ligação e tenta novamente.",
+    "unsyncedTitle": "Terminar sessão com alterações por sincronizar?",
+    "unsyncedBody": "Ficam neste dispositivo e sincronizam quando voltares a iniciar sessão aqui."
+  },
+  "alertSetup": {
+    "title": "Recebe um alerta quando acaba o descanso",
+    "body": "Autoriza as notificações, guarda este dispositivo e recebe um alerta de teste. O teste tem de acabar em 15 segundos.",
+    "install": "Primeiro, instala a app. No iPhone, abre o menu Partilhar e escolhe Adicionar ao ecrã principal. No Android, usa a opção Instalar aplicação do navegador. Depois, abre a app instalada.",
+    "setUp": "Configurar alertas",
+    "testing": "A testar o alerta…",
+    "skip": "Agora não",
+    "ready": "Alertas em segundo plano ativos",
+    "readyBody": "Este dispositivo passou no teste de alertas.",
+    "updateFailed": "Não foi possível atualizar os alertas neste dispositivo, por isso podem não chegar. Verifica a tua ligação e depois fecha e volta a abrir esta janela.",
+    "keepOpen": "Mantém a app aberta para receberes os alertas de descanso.",
+    "foregroundOnly": "Alertas só com a app aberta",
+    "foregroundOnlyBody": "Mantém a app aberta para receberes os alertas de descanso. Podes configurar os alertas em segundo plano quando quiseres.",
+    "failed": {
+      "unsupported": "Este navegador não suporta alertas em segundo plano.",
+      "denied": "Não autorizaste as notificações.",
+      "incomplete": "O navegador não devolveu todos os dados necessários para os alertas.",
+      "expired": "O alerta de teste não apareceu em 15 segundos.",
+      "sendFailed": "Não foi possível enviar o alerta de teste.",
+      "unknown": "Não foi possível configurar os alertas em segundo plano."
+    }
+  }
+}

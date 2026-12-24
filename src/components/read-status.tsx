@@ -1,8 +1,16 @@
+import { useTranslations } from "use-intl";
+
 import { Button } from "@/components/ui/button";
 
 interface ReadStatusProps {
-  /** What is being read, as in "Loading templates…". */
-  what: string;
+  what:
+    | "templates"
+    | "template"
+    | "exercises"
+    | "workoutHistory"
+    | "weeklyNumbers"
+    | "recentActivity"
+    | "alertSettings";
   query: {
     data: unknown;
     isError: boolean;
@@ -16,31 +24,32 @@ interface ReadStatusProps {
  * nothing once there is data, even if a later refresh failed.
  */
 export function ReadStatus({ what, query }: ReadStatusProps) {
+  const t = useTranslations("readStatus");
   if (query.data !== undefined) return null;
   if (query.fetchStatus === "paused") {
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        You are offline. This device has no copy of your {what}.
+        {t(`${what}.offline`)}
       </p>
     );
   }
   if (!query.isError) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Loading {what}…
+        {t(`${what}.loading`)}
       </p>
     );
   }
   return (
     <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-      <p className="text-destructive">Could not load your {what}.</p>
+      <p className="text-destructive">{t(`${what}.failed`)}</p>
       <Button
         type="button"
         size="sm"
         variant="outline"
         onClick={() => void query.refetch()}
       >
-        Try again
+        {t("tryAgain")}
       </Button>
     </div>
   );

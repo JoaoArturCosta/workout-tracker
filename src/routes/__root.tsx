@@ -1,18 +1,18 @@
 import { type ReactNode } from "react";
 import {
+  ClientOnly,
   createRootRoute,
   HeadContent,
-  Link,
   Outlet,
   Scripts,
 } from "@tanstack/react-router";
-import { BarChart3, Dumbbell, Play, TrendingUp } from "lucide-react";
 
-import { AccountMenu } from "@/components/account-menu";
+import { AppLoading } from "@/components/app-loading";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { LocaleProvider } from "@/components/locale-provider";
+import { Navigation, NavigationBar } from "@/components/navigation";
 import { Providers } from "@/components/providers";
 import { RouteAnnouncer } from "@/components/route-announcer";
-import { buttonVariants } from "@/components/ui/button";
 import styles from "@/styles/globals.css?url";
 
 const TITLE = "Workout Tracker";
@@ -81,58 +81,45 @@ function Document({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The server cannot know the language, and its document serves every address
+ * and every user. So it holds no translated text, and only the browser renders
+ * the rest.
+ */
 function Layout() {
   return (
-    <ErrorBoundary>
-      <Providers>
-        <div className="min-h-screen bg-background">
-          <Navigation />
-          <main className="flex-1 pb-safe">
-            <Outlet />
-          </main>
-        </div>
-        <RouteAnnouncer />
-      </Providers>
-    </ErrorBoundary>
+    <ClientOnly
+      fallback={
+        <Page navigation={<NavigationBar />}>
+          <AppLoading />
+        </Page>
+      }
+    >
+      <LocaleProvider>
+        <ErrorBoundary>
+          <Providers>
+            <Page navigation={<Navigation />}>
+              <Outlet />
+            </Page>
+            <RouteAnnouncer />
+          </Providers>
+        </ErrorBoundary>
+      </LocaleProvider>
+    </ClientOnly>
   );
 }
 
-function Navigation() {
+function Page({
+  navigation,
+  children,
+}: {
+  navigation: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <nav className="border-b bg-white sticky top-0 z-50">
-                <div className="container mx-auto px-4">
-                  <div className="flex items-center justify-between h-16">
-                    <Link
-                      to="/"
-                      className="flex items-center gap-2 font-bold text-lg"
-                    >
-                      <Dumbbell className="h-6 w-6" />
-                      {/* Leaves room for the icons on the narrowest phones. */}
-                      <span className="whitespace-nowrap max-[380px]:sr-only">Workout Tracker</span>
-                    </Link>
-
-                    <div className="flex min-w-0 items-center gap-2 md:gap-4">
-                    <div className="flex min-w-0 items-center gap-2 md:gap-4 overflow-x-auto">
-                      <Link
-                          to="/templates" className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 flex items-center gap-2" })}>
-                          <TrendingUp className="h-4 w-4" />
-                          <span className="max-sm:sr-only">Templates</span>
-                        </Link>
-                      <Link
-                          to="/sessions" className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 flex items-center gap-2" })}>
-                          <Play className="h-4 w-4" />
-                          <span className="max-sm:sr-only">Sessions</span>
-                        </Link>
-                      <Link
-                          to="/progress" className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 flex items-center gap-2" })}>
-                          <BarChart3 className="h-4 w-4" />
-                          <span className="max-sm:sr-only">Progress</span>
-                        </Link>
-                    </div>
-                    <AccountMenu />
-                    </div>
-                  </div>
-                </div>
-              </nav>
+    <div className="min-h-screen bg-background">
+      {navigation}
+      <main className="flex-1 pb-safe">{children}</main>
+    </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   AlertDialogTitle,
   createConfirm,
 } from "@ui-sdk/react/alert-dialog"
+import { useTranslations } from "use-intl"
 
 import { buttonVariants } from "@/components/ui/button"
 import { backdropClass, contentClass, DialogHeader } from "@/components/ui/dialog"
@@ -45,6 +46,7 @@ function useConfirm() {
 
 /** Shows the questions of `useConfirm`. Render it once, near the root. */
 function ConfirmHost() {
+  const t = useTranslations("confirm")
   return (
     <AlertDialog controller={ask.controller}>
       <AlertDialogBackdrop className={backdropClass} />
@@ -63,7 +65,7 @@ function ConfirmHost() {
             </DialogHeader>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <AlertDialogClose className={buttonVariants({ variant: "outline" })}>
-                Cancel
+                {t("cancel")}
               </AlertDialogClose>
               <AlertDialogClose
                 value="confirm"

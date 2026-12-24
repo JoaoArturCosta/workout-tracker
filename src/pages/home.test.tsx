@@ -1,0 +1,91 @@
+import { screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderWithApi } from "@/test/api";
+import { Marked, Portuguese, untranslatedText } from "@/test/locale";
+import HomePage from "./home";
+
+const auth = vi.hoisted(() => ({ session: {} as object }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
+}));
+vi.mock("@/lib/session-client", () => ({
+  signIn: vi.fn(),
+  useSession: () => auth.session,
+}));
+vi.mock("@/hooks/use-start-workout", () => ({
+  useStartWorkout: () => ({ startWorkout: vi.fn(), canStart: true, startingId: null }),
+}));
+vi.mock("@/components/sessions/stored-workouts", () => ({ StoredWorkouts: () => null }));
+
+beforeEach(() => {
+  auth.session = {
+    status: "authenticated",
+    data: { user: { id: "me", name: "Vera Verify" } },
+  };
+});
+
+const groups = ["chest", "back", "shoulders", "arms", "legs", "core"];
+const statuses = ["Completed", "Partial"];
+const full = {
+  "template.getAll": () =>
+    [0, 2, 4].map((at) => ({
+      id: `t${at}`,
+      name: "Xpto",
+      dayNumber: 1,
+      template_exercises: [...groups.slice(at, at + 2), "chest"].map((muscleGroup) => ({
+        exercise: { muscleGroup },
+      })),
+    })),
+  "session.getHistory": () =>
+    statuses.map((status) => ({
+      id: status,
+      templateName: null,
+      templateDayNumber: 3,
+      startTime: "2026-12-01T12:00:00.000Z",
+      durationMinutes: 42,
+      status,
+    })),
+  "progress.getBodyWeightHistory": () => [{ id: "w", weight: "81.50", unit: "kg" }],
+  "progress.getSessionHistory": () => [{ durationMinutes: 42, stats: { totalVolume: 600 } }],
+};
+const empty = Object.fromEntries(Object.keys(full).map((path) => [path, () => []]));
+const failing = Object.fromEntries(
+  Object.keys(full).map((path) => [
+    path,
+    () => {
+      throw new Error("down");
+    },
+  ])
+);
+
+describe("Home has no text outside the messages", () => {
+  // The user's name, the template's name, the unit and the date.
+  const data = ["Vera", "Xpto", "kg", "Dec 1, 2026"];
+
+  it.each([
+    ["with workouts", full, "⟦Recent Activity⟧"],
+    ["without anything", empty, "⟦No templates yet⟧"],
+    ["when every read fails", failing, "⟦Could not load your recent activity.⟧"],
+  ])("%s", async (_, handlers, shown) => {
+    renderWithApi(<HomePage />, handlers, { wrapper: Marked });
+    expect(await screen.findByText(shown)).toBeVisible();
+    await waitFor(() => expect(untranslatedText(data)).toEqual([]));
+  });
+
+  it.each(["signed-out", "unreachable"])("while %s", (reason) => {
+    auth.session = { status: "unauthenticated", reason, data: null };
+    renderWithApi(<HomePage />, empty, { wrapper: Marked });
+    expect(document.body).toHaveTextContent("⟦");
+    expect(untranslatedText()).toEqual([]);
+  });
+});
+
+it("writes numbers and dates the Portuguese way", async () => {
+  renderWithApi(<HomePage />, full, { wrapper: Portuguese });
+  expect(await screen.findByText("81,50 kg")).toBeVisible();
+  expect(await screen.findAllByText("01/12/2026")).toHaveLength(2);
+  expect(screen.getByText("Concluído")).toBeVisible();
+  expect(screen.getByText("ombros")).toBeVisible();
+});

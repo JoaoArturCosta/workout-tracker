@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { CloudOff } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,6 +21,7 @@ const OTHER_TAB_SEND_MS = 3_000;
  * opened again would keep them forever.
  */
 export function UnsyncedWorkouts() {
+  const t = useTranslations("storedWorkouts");
   const utils = api.useUtils();
   const send = useCommandSender();
   const { userId, known } = useAccount();
@@ -71,12 +73,12 @@ export function UnsyncedWorkouts() {
       <CardContent className="space-y-3 p-4">
         <p className="flex items-center gap-2 font-semibold">
           <CloudOff className="h-4 w-4" aria-hidden="true" />
-          Changes not synced
+          {t("notSynced")}
         </p>
         {workouts.map(({ sessionId, name }) => (
           <div key={sessionId} className="flex items-center justify-between gap-3">
             <span className="text-sm text-muted-foreground">{name}</span>
-            <Link to="/sessions/$sessionId" params={{ sessionId }} className={buttonVariants({ variant: "outline", size: "sm" })}>Open</Link>
+            <Link to="/sessions/$sessionId" params={{ sessionId }} className={buttonVariants({ variant: "outline", size: "sm" })}>{t("open")}</Link>
           </div>
         ))}
       </CardContent>

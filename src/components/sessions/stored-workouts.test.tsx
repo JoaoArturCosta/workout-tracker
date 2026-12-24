@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteOfflineDb, getDeviceId } from "@/lib/offline-workouts/db";
 import { serverWorkout, USER_A } from "@/lib/offline-workouts/fixtures";
 import { adoptServer, findStoredActiveWorkout } from "@/lib/offline-workouts/store";
+import { Marked, untranslatedText } from "@/test/locale";
 import { renderWithRouter } from "@/test/router";
 import { StoredWorkouts } from "./stored-workouts";
 
@@ -41,6 +42,12 @@ describe("StoredWorkouts", () => {
       "href",
       `/sessions/${serverWorkout().id}`
     );
+  });
+
+  it("has no text outside the messages", async () => {
+    await renderWithRouter(<StoredWorkouts />, { wrapper: Marked });
+    expect(await screen.findByText("⟦Push. Saved on this device.⟧")).toBeVisible();
+    expect(untranslatedText()).toEqual([]);
   });
 
   it("forgets it when the server says there is none", async () => {
