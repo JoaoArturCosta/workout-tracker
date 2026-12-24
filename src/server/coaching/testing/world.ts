@@ -151,17 +151,29 @@ export function createWorld(db: Database, block: string) {
   const targetId = (name: RelationshipName, n: 0 | 1) =>
     id(names.indexOf(name) + 301 + 100 * n);
   const steps = (name: RelationshipName, n: 0 | 1) => 70_000 + 100 * n + names.indexOf(name);
-  /** 0 is the week of the start, 1 the one before it, from an earlier period. */
-  const weeklyId = (name: RelationshipName, n: 0 | 1) => id(names.indexOf(name) + 501 + 100 * n);
-  const weeklyText = (name: RelationshipName, n: 0 | 1) => text(name, `weekly${n}`);
-  const weeklyStart = (name: RelationshipName, n: 0 | 1) => {
+  /** The Active relationship of the same client, or else this one. */
+  const activeBeside = (name: RelationshipName) => {
+    const { client }: Relationship = RELATIONSHIPS[name];
+    const isActive = (other: RelationshipName) =>
+      RELATIONSHIPS[other].client === client && RELATIONSHIPS[other].status === "Active";
+    return names.find(isActive) ?? name;
+  };
+  /**
+   * 0 is the week of the start, 1 the one before it, from an earlier period. 2 is the
+   * current one, which a request without a date is about. Only the client's other
+   * relationships have it, so a query that forgets the relationship has no right row.
+   */
+  type Nth = 0 | 1 | 2;
+  const weeklies = (name: RelationshipName): Nth[] =>
+    name === activeBeside(name) ? [0, 1] : [0, 1, 2];
+  const weeklyId = (name: RelationshipName, n: Nth) => id(names.indexOf(name) + 501 + 100 * n);
+  const weeklyText = (name: RelationshipName, n: Nth) => text(name, `weekly${n}`);
+  const weeklyStart = (name: RelationshipName, n: Nth) => {
     // A client's other relationships have the same weeks as the Active one, so a query
     // that forgets the relationship finds their rows.
-    const { client }: Relationship = RELATIONSHIPS[name];
-    const active = names.find(
-      (other) => RELATIONSHIPS[other].client === client && RELATIONSHIPS[other].status === "Active"
-    );
-    return addDays(weekStartOf(START_DATE, checkinWeekday(active ?? name)), -7 * n);
+    const active = activeBeside(name);
+    if (n === 2) return currentWeek(active);
+    return addDays(weekStartOf(START_DATE, checkinWeekday(active)), -7 * n);
   };
   const paymentDate = (name: RelationshipName) => `2031-01-${10 + names.indexOf(name)}`;
   const intakeTexts = (name: RelationshipName) => ({
@@ -209,10 +221,10 @@ export function createWorld(db: Database, block: string) {
       return [
         { owner: client!, of, visibility: "shared", values: Object.values(intakeTexts(of)) },
         { owner: client!, of, visibility: "shared", values: targets },
-        ...([0, 1] as const).map((n) => ({
+        ...weeklies(of).map((n) => ({
           owner: client!,
           of,
-          visibility: n === 0 ? ("shared" as const) : ("beforeStart" as const),
+          visibility: n === 1 ? ("beforeStart" as const) : ("shared" as const),
           values: [weeklyId(of, n), weeklyText(of, n)],
         })),
         // The client never reads these.
@@ -353,7 +365,7 @@ export function createWorld(db: Database, block: string) {
     );
     await db.insert(weeklyCheckins).values(
       withClient.flatMap((name) =>
-        ([0, 1] as const).map((n) => ({
+        weeklies(name).map((n) => ({
           id: weeklyId(name, n),
           relationshipId: relationship[name],
           weekStart: weeklyStart(name, n),
