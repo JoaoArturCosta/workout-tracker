@@ -9,11 +9,11 @@ import { refuse, renderWithApi, type Handlers } from "@/test/api";
 import { English, speak, Switching } from "@/test/locale";
 import { useDeviceControl } from "./use-device-control";
 
-function Control() {
+function Control({ register = false }: { register?: boolean }) {
   const { handOff, takeOver } = useDeviceControl({
     sessionId: SESSION_ID,
     deviceId: DEVICE_A,
-    register: false,
+    register,
     refresh: async () => {},
   });
   return (
@@ -56,6 +56,15 @@ describe("useDeviceControl", () => {
     act(() => speak("pt-PT"));
     answer({});
     expect(await screen.findByText(sentence)).toBeVisible();
+  });
+
+  it("says that this device could not be registered", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderWithApi(<Control register />, {
+      "device.register": () => refuse(500, "INTERNAL_SERVER_ERROR"),
+    });
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeVisible();
+    logged.mockRestore();
   });
 
   it("says that another device took control meanwhile", async () => {

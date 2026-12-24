@@ -1,34 +1,32 @@
-import { useCallback } from "react";
-import { useTranslations } from "use-intl";
-
+import { message } from "@/components/message";
 import { toast } from "@/components/ui/toast";
-import { useLatest } from "@/hooks/use-latest";
 import {
   failureKey,
   type FailureKey,
   type FailureOptions,
 } from "@/lib/i18n/failure-key";
 
-/**
- * Shows a failure as a toast, in the current language. The function never
- * changes, so an effect that uses it does not run again with the language.
- */
-export function useShowFailure() {
-  const t = useLatest(useTranslations("failure"));
-  return useCallback(
-    (key: FailureKey, options?: { id: string }) => {
-      toast.error(t.current(key), options);
-    },
-    [t]
-  );
+interface ToastOptions {
+  /** Failures with the same ID share one toast. */
+  id?: string;
 }
 
-/** The same, for an error. */
-export function useReportFailure() {
-  const show = useShowFailure();
-  return useCallback(
-    (error: unknown, options?: FailureOptions) =>
-      show(failureKey(error, options)),
-    [show]
-  );
+function showFailure(key: FailureKey, options?: ToastOptions) {
+  toast.error(message(`failure.${key}`), options);
 }
+
+function reportFailure(
+  error: unknown,
+  { id, ...options }: FailureOptions & ToastOptions = {}
+) {
+  showFailure(failureKey(error, options), { id });
+}
+
+/**
+ * Shows a failure as a toast. The function never changes, so an effect that
+ * uses it does not run again with the language.
+ */
+export const useShowFailure = () => showFailure;
+
+/** The same, for an error. */
+export const useReportFailure = () => reportFailure;

@@ -10,6 +10,7 @@ import { isEnded } from "@/lib/workouts/state-machine";
 import { useActiveWorkout } from "@/hooks/use-active-workout";
 import { useDeviceControl } from "@/hooks/use-device-control";
 import { useDeviceId } from "@/hooks/use-device-id";
+import { message } from "@/components/message";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SignInRequired } from "@/components/sign-in-required";
 import { useConfirm } from "@/components/ui/confirm";
@@ -24,7 +25,6 @@ import { ControllerControls } from "@/components/sessions/controller-controls";
 import { exportLocalCopy } from "@/components/sessions/export-local-copy";
 import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
 import { useOnline } from "@/hooks/use-online";
-import { useLatest } from "@/hooks/use-latest";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import { ArrowLeft, Download, LogIn } from "lucide-react";
 import { toast } from "@/components/ui/toast";
@@ -42,7 +42,6 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const report = useReportFailure();
   const t = useTranslations("workout");
   const tSync = useTranslations("sync");
-  const latestSync = useLatest(tSync);
   const tControl = useTranslations("deviceControl");
   const tFailure = useTranslations("failure");
   const deviceId = useDeviceId();
@@ -107,7 +106,7 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   };
   const useServer = async () => {
     if (await takeServerVersion()) return;
-    toast.info(latestSync.current("serverGone"));
+    toast.info(message("sync.serverGone"));
   };
 
   const ended = view.type === "ended";

@@ -33,7 +33,7 @@ function Workout({ deviceId = DEVICE_A }: { deviceId?: string }) {
   return (
     <>
       <output>{local?.snapshot ? "loaded" : serverError ?? "nothing"}</output>
-      <output data-testid="sync">{sync.type}</output>
+      <output data-testid="sync">{sync.type}{sync.type === "storage-error" && `: ${sync.message}`}</output>
       <button onClick={() => void change(complete(1))}>Complete</button>
       {sync.type === "blocked" && (
         <SyncConflictDialog sessionId={SESSION_ID} block={sync.block} onUseServerVersion={async () => { await takeServerVersion(); }} />
@@ -88,10 +88,12 @@ describe("useActiveWorkout", () => {
     renderWithApi(<Workout />, answers, { wrapper: Switching });
     await screen.findByText("loaded");
     await userEvent.click(screen.getByText("Complete"));
-    const sentence = /^The server rejected an offline change, because this workout was changed/;
-    expect(await screen.findByText(sentence)).toBeVisible();
+    // The card in the page explains it too.
+    const toasts = { selector: "[data-slot=toast-title]" };
+    expect(await screen.findByText(/^The server rejected an offline change/, toasts)).toBeVisible();
     act(() => speak("pt-PT"));
-    expect(await screen.findAllByText(sentence)).toHaveLength(1);
+    expect(await screen.findAllByText(/^O servidor recusou uma alteração/, toasts)).toHaveLength(1);
+    expect(screen.queryByText(/^The server rejected/, toasts)).toBeNull();
   });
 
   it.each([
@@ -137,6 +139,17 @@ describe("useActiveWorkout", () => {
     breakStorage();
     await userEvent.click(screen.getByText("Complete"));
     expect(await screen.findByText("Unable to use offline storage.")).toBeVisible();
+  });
+
+  it("says that storage failed when the changes to send cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderWithApi(<Workout />, answers);
+    await screen.findByText("loaded");
+    breakStorage();
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() =>
+      expect(screen.getByTestId("sync")).toHaveTextContent("storage-error: storage")
+    );
   });
 
   describe("using the server's version", () => {
