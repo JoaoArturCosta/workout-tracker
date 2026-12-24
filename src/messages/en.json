@@ -91,6 +91,11 @@
       "loading": "Loading your coaching…",
       "failed": "Could not load your coaching."
     },
+    "programme": {
+      "offline": "You are offline. A client's programme opens only with a connection.",
+      "loading": "Loading the programme…",
+      "failed": "Could not load the programme."
+    },
     "profile": {
       "offline": "You are offline. Your profile opens only with a connection.",
       "loading": "Loading your profile…",
@@ -571,7 +576,25 @@
     "signIn": "Sign in to see this client.",
     "back": "All clients",
     "unnamed": "Client",
+    "programme": "Programme",
     "profile": "Profile"
+  },
+  "programme": {
+    "intro": "Your client can start and copy the templates from you, but not change them. Only they can change their own.",
+    "empty": "This client has no templates yet. Create the first one.",
+    "create": "Create template",
+    "editTitle": "Edit template",
+    "day": "Day {day}",
+    "fromYou": "From you",
+    "clientsOwn": "Client's own",
+    "isArchived": "Archived",
+    "edit": "Edit {name}",
+    "archive": "Archive {name}",
+    "restore": "Restore {name}",
+    "unnamedExercise": "Exercise",
+    "seconds": "{seconds} sec",
+    "rest": "{seconds} sec rest",
+    "restAndRpe": "{seconds} sec rest · RPE {rpe}"
   },
   "yourCoach": {
     "title": "Your coach",

@@ -44,7 +44,7 @@ const profile = {
 const open = (handlers: Handlers, options?: Parameters<typeof renderWithApi>[2]) =>
   renderWithApi(
     <ClientPage clientId="c-ines" />,
-    { "coach.clients.profile": () => profile, ...handlers },
+    { "coach.programme.list": () => [], "coach.clients.profile": () => profile, ...handlers },
     options
   );
 
@@ -56,7 +56,12 @@ describe("the page of a client", () => {
     expect(screen.getByText("Feb 1, 2027")).toBeVisible();
     expect(screen.getByText("Monday")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.get", { clientId: "c-ines" });
-    expect(screen.getAllByRole("tab").map(({ textContent }) => textContent)).toEqual(["Profile"]);
+    const tabs = screen.getAllByRole("tab").map(({ textContent }) => textContent);
+    expect(tabs).toEqual(["Programme", "Profile"]);
+    expect(await screen.findByText(/^This client has no templates yet/)).toBeVisible();
+    // The other tabs ask when they are opened.
+    expect(request).not.toHaveBeenCalledWith("coach.clients.profile", expect.anything());
+    await userEvent.click(screen.getByRole("tab", { name: "Profile" }));
     expect(await screen.findByText("Your client has not filled this in yet.")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.profile", { clientId: "c-ines" });
   });
@@ -94,6 +99,21 @@ describe("the page of a client", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach");
   });
+});
+
+it("shows nothing of the client once a tab learns that the coaching has ended", async () => {
+  let ended = false;
+  const answer = (value: unknown) => () => (ended ? refuse(404, "CLIENT_NOT_FOUND") : value);
+  const { queryClient } = open({
+    "coach.clients.get": answer(ines),
+    "coach.programme.list": answer([]),
+  });
+  await screen.findByText(/^This client has no templates yet/);
+  ended = true;
+  await queryClient.refetchQueries({ queryKey: [["coach", "programme"]] });
+  await waitFor(() => expect(screen.queryByText("ines@people.invalid")).toBeNull());
+  expect(screen.getByText(/^This person is not your client/)).toBeVisible();
+  expect(screen.queryByRole("tab")).toBeNull();
 });
 
 describe("a person who may not see it", () => {

@@ -91,6 +91,11 @@
       "loading": "A carregar o teu acompanhamento…",
       "failed": "Não foi possível carregar o teu acompanhamento."
     },
+    "programme": {
+      "offline": "Estás offline. Os planos de um cliente só abrem com ligação.",
+      "loading": "A carregar os planos…",
+      "failed": "Não foi possível carregar os planos."
+    },
     "profile": {
       "offline": "Estás offline. O teu perfil só abre com ligação.",
       "loading": "A carregar o teu perfil…",
@@ -571,7 +576,25 @@
     "signIn": "Inicia sessão para veres este cliente.",
     "back": "Todos os clientes",
     "unnamed": "Cliente",
+    "programme": "Planos",
     "profile": "Perfil"
+  },
+  "programme": {
+    "intro": "O teu cliente pode começar e copiar os planos criados por ti, mas não os pode alterar. Os planos do cliente só o cliente pode alterar.",
+    "empty": "Este cliente ainda não tem planos. Cria o primeiro.",
+    "create": "Criar plano",
+    "editTitle": "Editar plano",
+    "day": "Dia {day}",
+    "fromYou": "Criado por ti",
+    "clientsOwn": "Do cliente",
+    "isArchived": "Arquivado",
+    "edit": "Editar {name}",
+    "archive": "Arquivar {name}",
+    "restore": "Restaurar {name}",
+    "unnamedExercise": "Exercício",
+    "seconds": "{seconds} s",
+    "rest": "{seconds} s de descanso",
+    "restAndRpe": "{seconds} s de descanso · RPE {rpe}"
   },
   "yourCoach": {
     "title": "O teu treinador",

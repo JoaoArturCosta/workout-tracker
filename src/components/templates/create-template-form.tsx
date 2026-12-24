@@ -19,6 +19,8 @@ export function CreateTemplateForm({
       toast.success(message("templateEditor.created"));
       onSuccess();
     },
+    // The form says why, instead of a toast.
+    onError: () => {},
   });
   return (
     <TemplateForm
