@@ -10,10 +10,13 @@ A client logs weight, food, sleep, steps and cardio for a day, and answers six s
 - `checkin-missed` fills a day of last week. No older day is offered, and the server refuses a closed day and one two days ahead.
 - `checkin-unsaved` keeps what was typed when the server is down, in the memory of the page only.
 - `checkin-weekly` sends the weekly answers, filed under the week that ended the day before the Check-in day.
+- `checkin-correction` sends only what was changed, so an older page does not undo a newer one.
 - `checkin-coach` shows the coach the same numbers. Another person gets nothing.
 - `checkin-before-start` keeps a day from before the start date between the client and the app.
 - `checkin-sheet` compares a week with a spreadsheet.
+- `checkin-release` keeps what was typed while a new version of the app takes over.
 - `checkin-offline` opens `/check-in` without a connection.
+- `checkin-ended` keeps what was typed when the coaching ends, and can't save it.
 
 ## How to get to it (user POV)
 
@@ -130,6 +133,14 @@ Preconditions:
   $V expect "select week_start || ' ' || concat_ws(' ', adherence, hunger, sleep_quality, energy, stress, drive, summary) from weekly_checkins" "$(on -7) 8 4 6 7 3 9 Dormi pior na quarta"
   ```
 
+- **Correct it from an older page.** Another device changes a score and the note after this page was read. The page sends the one score that is corrected on it, and the other two changes stay.
+
+  ```bash
+  call client checkin.saveWeek "{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ weekStart: '$(on -7)', stress: 5, summary: 'Dormi pior na quarta, melhor no domingo' }) }" | grep -q 'ok.*true'
+  [ "$(client get value 'textarea')" = "Dormi pior na quarta" ]; client find label "Energy" fill "5"; button client "Save weekly check-in"
+  $V expect "select week_start || ' ' || concat_ws(' ', adherence, hunger, sleep_quality, energy, stress, drive, summary) from weekly_checkins" "$(on -7) 8 4 6 5 5 9 Dormi pior na quarta, melhor no domingo"
+  ```
+
 - **Read it as the coach.** Carla sees the numbers that Ines sees, for both weeks, and no field to change. The day before the start is not there. What she typed in the Profile tab waits for her.
 
   ```bash
@@ -186,10 +197,24 @@ Preconditions:
   $V expect "select count(*) from daily_checkins where local_date = '$(on -16)'" 0
   ```
 
-- **Open it without a connection.** The page comes from the service worker and says what it needs. The device keeps no answer. No session had an error.
+- **Release a new version while something is typed.** The new version takes over, and its server no longer has the scripts of the old one. `Templates`, which was not opened yet, still opens in the same document, and the value is there afterwards. Once it is cleared, the next page loads the new version.
 
   ```bash
-  client eval "navigator.serviceWorker.ready.then(() => true)"; client reload; client wait --text "Save $(on 0 en)"
+  client open $BASE/check-in; client wait --text "Save $(on 0 en)"; client eval "navigator.serviceWorker.ready.then(() => true)"; client wait --fn "navigator.serviceWorker.controller !== null"
+  client eval "window.first = navigator.serviceWorker.controller; true"; client find label "Steps" fill "9999"
+  printf 'import { createFileRoute } from "@tanstack/react-router";\n\nexport const Route = createFileRoute("/new-page")({ ssr: false, component: () => <p>Second version</p> });\n' > src/routes/new-page.tsx
+  $V update | tail -1; rm src/routes/new-page.tsx; git checkout src/routeTree.gen.ts
+  client eval "navigator.serviceWorker.getRegistration().then((registration) => registration.update()).then(() => true)"; client wait --fn "navigator.serviceWorker.controller !== window.first"
+  tab() { client click "nav a[href='$1']"; client wait --url "**$1"; client wait 700; } # path
+  tab /templates; client wait --text "Create template"; client eval "window.first !== undefined" | grep -q true
+  client eval "history.go(-1)"; client wait --text "Save $(on 0 en)"; values | grep -q 9999; shoot client checkin-release-en
+  client find label "Steps" fill "9450"; client wait 300; tab /templates; client wait --text "Create template"; client eval "window.first === undefined" | grep -q true
+  ```
+
+- **Open it without a connection.** The page comes from the service worker and says what it needs. The device keeps no answer.
+
+  ```bash
+  client eval "navigator.serviceWorker.ready.then(() => true)"; client open $BASE/check-in; client wait --text "Save $(on 0 en)"
   client set offline on; client wait --fn "!navigator.onLine"; client open $BASE/check-in; client wait --text "Can't reach the server"
   client eval "performance.getEntriesByType('navigation')[0].workerStart > 0" | grep -q true; client screenshot "$EVIDENCE/checkin-offline.png"
   client eval "caches.keys().then(async names => {
@@ -197,7 +222,18 @@ Preconditions:
     const paths = lists.flat().map(request => new URL(request.url).pathname);
     return paths.length > 0 && !paths.some(path => /^\/(api|check-in)/.test(path));
   })" | grep -q true
-  client set offline off; clean client coach visitor
+  client set offline off
+  ```
+
+- **End the coaching while the client types.** The save is refused. The page says that nothing can be saved, and what was typed stays to be copied. Once it is cleared, the page has nothing to fill in. No session had an error.
+
+  ```bash
+  client open $BASE/check-in; client wait --text "Save $(on 0 en)"; client find label "Steps" fill "9999"; client find label "Notes for your coach" fill "Boa semana"
+  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role button click --name "End coaching"; coach wait '[role=alertdialog]'; coach wait 300; coach click 'xpath=//*[@role="alertdialog"]//button[text()="End coaching"]'; $V expect "select count(*) from coaching_relationships where ended_at is null" 0
+  button client "Save $(on 0 en)"; client wait --text "You have no coach right now, so nothing here can be saved."; values | grep -q 9999; [ "$(client get value textarea)" = "Boa semana" ]
+  [ "$(client get count 'button[type=submit]:not([disabled])')" = 0 ]; shoot client checkin-ended-en; $V expect "$(row 0)" "72.40 2080 138 231 68 7.5 9450 35"
+  client find label "Steps" fill "9450"; client find label "Notes for your coach" fill "Dormi pior na quarta, melhor no domingo"; client wait --text "so there is no check-in to fill in"
+  clean client coach visitor
   ```
 
 ## Gotchas
