@@ -1,3 +1,6 @@
+import { inspect } from "node:util";
+
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -425,8 +428,9 @@ describe("executeWorkoutCommand", () => {
     ]);
   });
 
-  it("returns the saved result when post-commit work also fails on replay", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  /** Post-commit work fails with this error, on the first try and on replay. */
+  const replayWithFailure = async (error: Error) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const request = {
       store: new MemoryStore(workout()),
       userId: "user-1",
@@ -434,19 +438,38 @@ describe("executeWorkoutCommand", () => {
       hooks: {
         afterTransition: async () => ({ restId: "rest-1" }),
         afterCommit: async () => {
-          throw new Error("QStash is down");
+          throw error;
         },
       },
     };
-
-    await expect(executeWorkoutCommand(request)).rejects.toThrow(
-      "QStash is down"
-    );
+    await expect(executeWorkoutCommand(request)).rejects.toBe(error);
     const replay = await executeWorkoutCommand(request);
+    const logged = log.mock.calls;
+    log.mockRestore();
+    return { replay, logged };
+  };
 
+  it("returns the saved result when post-commit work also fails on replay", async () => {
+    const { replay, logged } = await replayWithFailure(new Error("QStash is down"));
     expect(replay.replayed).toBe(true);
     expect(replay.result.revision).toBe(1);
-    expect(logged).toHaveBeenCalledOnce();
-    logged.mockRestore();
+    expect(logged).toEqual([
+      [
+        "Post-commit work failed again on replay",
+        { errors: [expect.objectContaining({ message: "QStash is down" })] },
+      ],
+    ]);
+  });
+
+  it("does not log the values of a query that failed after the commit", async () => {
+    const { logged } = await replayWithFailure(
+      new DrizzleQueryError(
+        "update rest_periods set token = $1",
+        ["rest-token"],
+        new Error("refused: rest-token")
+      )
+    );
+    expect(logged).toHaveLength(1);
+    expect(inspect(logged, { depth: 10 })).not.toContain("rest-token");
   });
 });
