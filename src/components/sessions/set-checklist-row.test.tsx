@@ -1,6 +1,8 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+
+import { render } from "@/test/locale";
 
 import { SetChecklistRow, type SetChecklistResult } from "./set-checklist-row";
 
@@ -289,5 +291,74 @@ describe("SetChecklistRow", () => {
     await user.click(within(screen.getByTestId("set-row-1")).getByRole("button", { name: /Set 1 Reps/ }));
 
     expect(screen.getByLabelText("Weight")).toHaveFocus();
+  });
+
+  describe("the load", () => {
+    const completed = { ...baseProps, status: "Completed" as const, current: false, selected: true, actualReps: 8 };
+    const prior = { externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: null };
+    const checkbox = () => screen.getByRole("checkbox", { name: "Complete Squat set 1" });
+
+    it("is sent as typed with a point", async () => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
+
+      await user.clear(screen.getByLabelText("Weight"));
+      await user.type(screen.getByLabelText("Weight"), "78.5");
+      await user.click(checkbox());
+
+      expect(onComplete).toHaveBeenCalledWith({ externalLoadKg: 78.5, actualReps: 8, rpe: null });
+    });
+
+    it("keeps three stored decimals when only the reps change", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => true);
+      render(<SetChecklistRow {...completed} externalLoadKg={61.235} onSave={onSave} />);
+
+      await user.clear(screen.getByLabelText("Reps"));
+      await user.type(screen.getByLabelText("Reps"), "9");
+      await user.tab();
+
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 61.235, actualReps: 9, rpe: null });
+    });
+
+    it("is the prior one when the set is completed without typing", async () => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      render(<SetChecklistRow {...baseProps} selected prior={{ ...prior, externalLoadKg: 61.235 }} onComplete={onComplete} />);
+
+      await user.click(checkbox());
+
+      expect(onComplete).toHaveBeenCalledWith({ externalLoadKg: 61.235, actualReps: 8, rpe: null });
+    });
+
+    it("is never sent when cleared", async () => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      const onSave = vi.fn(async () => true);
+      const { rerender } = render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
+
+      await user.clear(screen.getByLabelText("Weight"));
+      await user.click(checkbox());
+      expect(onComplete).not.toHaveBeenCalled();
+
+      rerender(<SetChecklistRow {...completed} externalLoadKg={60} onSave={onSave} />);
+      await user.click(screen.getByLabelText("Weight"));
+      await user.tab();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it("keeps what is typed when the server answers with another one", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => true);
+      const { rerender } = render(<SetChecklistRow {...completed} externalLoadKg={60} onSave={onSave} />);
+
+      await user.clear(screen.getByLabelText("Weight"));
+      await user.type(screen.getByLabelText("Weight"), "72");
+      rerender(<SetChecklistRow {...completed} externalLoadKg={70} onSave={onSave} />);
+      await user.tab();
+
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 72, actualReps: 8, rpe: null });
+    });
   });
 });
