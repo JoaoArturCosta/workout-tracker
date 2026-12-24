@@ -41,8 +41,10 @@ export function serviceWorkerOptions(
     navigateFallback: shell,
     // API pages such as sign-in, and files.
     navigateFallbackDenylist: [/^\/api(?:\/|$)/, /\/[^/?]+\.[^/?]+(?:\?|$)/],
+    // Nothing for /api: the browser must send those requests itself. A request
+    // that a page gives up on lives on in a worker, and signing out relies on
+    // stopping a slow session check.
     runtimeCaching: [
-      { urlPattern: /\/api(?:\/|$)/i, handler: "NetworkOnly" },
       {
         // For tabs opened before the app moved off Next.js. Its worker's
         // caches still hold their scripts; the server no longer has them.

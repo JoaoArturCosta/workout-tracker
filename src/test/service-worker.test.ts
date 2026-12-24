@@ -55,7 +55,7 @@ describe("generated service worker", () => {
     expect(fingerprint).toBe("70b8cfb03279a115361a1b294c244226");
   });
 
-  it("never answers API requests or API pages from storage", () => {
+  it("stays out of API requests and API pages", () => {
     const { navigateFallbackDenylist, runtimeCaching } =
       serviceWorkerOptions("dir", "build-1");
     const denied = (path: string) =>
@@ -65,9 +65,10 @@ describe("generated service worker", () => {
     expect(denied("/sessions/8c1a?set=1")).toBe(false);
     expect(denied("/")).toBe(false);
 
-    const api = runtimeCaching![0];
-    expect(api.handler).toBe("NetworkOnly");
-    expect(api.urlPattern).toBeInstanceOf(RegExp);
-    expect((api.urlPattern as RegExp).test("https://w.test/api/trpc/a")).toBe(true);
+    // Not even passed through: see the comment at runtimeCaching.
+    for (const { urlPattern } of runtimeCaching!) {
+      expect(urlPattern).toBeInstanceOf(RegExp);
+      expect((urlPattern as RegExp).test("https://w.test/api/auth/session")).toBe(false);
+    }
   });
 });

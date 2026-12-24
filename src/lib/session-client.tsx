@@ -47,7 +47,11 @@ async function askServer(): Promise<Answer> {
 
 async function fetchSession(signal: AbortSignal): Promise<Answer> {
   try {
-    const response = await fetch("/api/auth/session", { signal });
+    const response = await fetch("/api/auth/session", {
+      // Without the cache, a request need not wait for a stuck one before it.
+      cache: "no-store",
+      signal,
+    });
     if (!response.ok) return { reached: false };
     const session = (await response.json()) as Session | null;
     return { reached: true, session: session?.user ? session : null };
@@ -102,7 +106,10 @@ async function endSession(): Promise<boolean> {
   await finishAsking(CHECK_LIMIT_MS);
   try {
     const signal = AbortSignal.timeout(SIGN_OUT_LIMIT_MS);
-    const response = await fetch("/api/auth/csrf", { signal });
+    const response = await fetch("/api/auth/csrf", {
+      cache: "no-store",
+      signal,
+    });
     const { csrfToken } = (await response.json()) as { csrfToken: string };
     await fetch("/api/auth/signout", {
       method: "POST",
