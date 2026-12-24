@@ -7,6 +7,7 @@ import {
   requiredRefusal,
   type Call,
   type Caller,
+  type Matrix,
 } from "./testing/harness";
 import { matrix } from "./testing/matrix";
 import { createWorld, type Person } from "./testing/world";
@@ -46,6 +47,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", () => {
 
   it("has a line for every procedure", () => {
     expect(Object.keys(matrix).sort()).toEqual([...harness.paths].sort());
+  });
+
+  it("lets the harness choose every id and date of a coach's request", () => {
+    const paths = harness.paths.filter(harness.isCoaching);
+    expect(paths.flatMap((path) => harness.hardCoded(path))).toEqual([]);
+  });
+
+  it("finds an id and a date that a line wrote itself", () => {
+    const own = "11111111-1111-4111-8111-111111111111";
+    const get = (clientId: string, more: object) => ({ clientId, ...more });
+    const hardCoded = (line: Matrix["coach.clients.get"]) =>
+      createHarness(db, world, { ...matrix, "coach.clients.get": line }).hardCoded(
+        "coach.clients.get"
+      );
+    expect(
+      hardCoded(({ clientId, date }) => get(clientId, { from: `${date}T00:00:00Z` }))
+    ).toEqual([]);
+    expect(hardCoded(({ clientId }) => get(clientId, { id: own }))).toEqual([own]);
+    expect(hardCoded(({ clientId }) => get(clientId, { from: "2026-01-01" }))).toEqual([
+      "2026-01-01",
+    ]);
   });
 
   it("has a marker in every table that leads to a person", async () => {

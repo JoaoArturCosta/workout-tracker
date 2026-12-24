@@ -40,15 +40,34 @@ type InputOf<P> = At<Routes, P> extends infer T extends AnyProcedure
   ? inferProcedureInput<T>
   : never;
 
+/**
+ * An input with every field, at every depth. If a line of the matrix could leave
+ * one out, nobody would test what it does.
+ */
+export type Full<T> = T extends readonly (infer One)[]
+  ? Full<One>[]
+  : T extends object
+    ? { [K in keyof T]-?: Full<Exclude<T[K], undefined>> }
+    : T;
+type FullInputOf<P> = [InputOf<P>] extends [void | undefined]
+  ? InputOf<P>
+  : Full<Exclude<InputOf<P>, void | undefined>>;
+
 /** The object ids a request can name. The harness chooses their values. */
 export interface Ids extends AthleteIds {
   clientId: string;
   relationshipId: string;
   /** What the person who opens the link sees. */
   invite: { token: string; startDate: string; checkinWeekday: number };
+  /** The last date the coach may not read, then the first one they may. */
+  date: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
-export type Matrix = { [P in ProcedurePath]: (ids: Ids) => InputOf<P> };
+export type Matrix = {
+  [P in ProcedurePath]: (
+    ids: Ids
+  ) => P extends `coach.${string}` ? FullInputOf<P> : InputOf<P>;
+};
 
 export type Caller = Person | "signedOut";
 const relationships = Object.entries(RELATIONSHIPS) as [RelationshipName, Relationship][];
@@ -59,6 +78,7 @@ export interface Target {
   relationship?: RelationshipName | "unknown";
   athlete?: Person | "unknown";
   invite?: RelationshipName | "unknown";
+  date?: string;
 }
 export interface Call {
   path: ProcedurePath;
@@ -155,7 +175,7 @@ function mayReceive(marker: OwnedMarker, { path, caller, target }: Call) {
   return false;
 }
 
-const tables = Object.values(schema).filter((value) => is(value, PgTable));
+export const tables = Object.values(schema).filter((value) => is(value, PgTable));
 
 /** Every table that leads to `users` or `coaching_relationships`. */
 export const personalTables = () => {
@@ -172,6 +192,13 @@ export const personalTables = () => {
   }
   return [...found];
 };
+
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+const DATE = /\d{4}-\d{2}-\d{2}(?!\d|-)/g;
+const PROBE_DATE = "1999-12-31";
+const DAY_BEFORE_START = new Date(Date.parse(START_DATE) - 86_400_000)
+  .toISOString()
+  .slice(0, 10);
 
 export interface StoredRow {
   table: string;
@@ -191,12 +218,14 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     startDate: START_DATE,
     checkinWeekday: invite && invite !== "unknown" ? checkinWeekday(invite) : 1,
   });
-  const idsFor = ({ client, relationship: row, athlete, invite }: Target): Ids => {
+  const idsFor = (target: Target): Ids => {
+    const { client, relationship: row, athlete, invite } = target;
     const names: Partial<Ids> =
       athlete && athlete !== "unknown" ? world.athleteIds[athlete] : {};
     return new Proxy(names as Ids, {
       get: (values, key: keyof Ids) => {
         if (key === "invite") return inviteFor(invite);
+        if (key === "date") return target.date ?? START_DATE;
         if (key === "clientId") {
           return client && client !== "unknown" ? person[client] : unknown;
         }
@@ -208,17 +237,37 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     });
   };
 
-  /** What a builder asks for decides which targets it is called with. */
-  const targetsOf = (path: ProcedurePath): Target[] => {
+  /** Builds an input of values that no row has, and sees which ids it asks for. */
+  const probe = (path: ProcedurePath) => {
     const used = new Set<string>();
-    matrix[path](
+    const input = matrix[path](
       new Proxy({} as Ids, {
         get: (_, key: string) => {
           used.add(key);
-          return key === "invite" ? inviteFor("unknown") : unknown;
+          if (key === "invite") return inviteFor("unknown");
+          return key === "date" ? PROBE_DATE : unknown;
         },
       })
     );
+    return { used, input: JSON.stringify(input) ?? "" };
+  };
+
+  /**
+   * What a line of the matrix wrote itself where the harness must choose: any
+   * id, and any date of a query that names a client.
+   */
+  const hardCoded = (path: ProcedurePath) => {
+    const { used, input } = probe(path);
+    const found = (input.match(UUID) ?? []).filter((id) => id !== unknown);
+    if (used.has("clientId") && !isMutation(path)) {
+      found.push(...(input.match(DATE) ?? []).filter((date) => date !== PROBE_DATE));
+    }
+    return found;
+  };
+
+  /** What a builder asks for decides which targets it is called with. */
+  const targetsOf = (path: ProcedurePath): Target[] => {
+    const { used } = probe(path);
     const people = [...(Object.keys(person) as Person[]), "unknown" as const];
     let targets: Target[] = [{}];
     const vary = (more: Target[]) => {
@@ -236,6 +285,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       const open = relationships.filter(([, { status }]) => status === "Invited");
       vary([...open.map(([name]) => name), "unknown" as const].map((invite) => ({ invite })));
     }
+    if (used.delete("date")) vary([DAY_BEFORE_START, START_DATE].map((date) => ({ date })));
     if (used.size > 0) vary(people.map((athlete) => ({ athlete })));
     return targets;
   };
@@ -330,6 +380,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     isCoaching,
     isMutation,
     targetsOf,
+    hardCoded,
     call,
     storedRows,
     changedRows,

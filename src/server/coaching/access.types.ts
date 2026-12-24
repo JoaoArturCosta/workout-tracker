@@ -19,6 +19,7 @@ import {
   type Subject,
   type UncheckedClientId,
 } from "./access";
+import type { Full } from "./testing/harness";
 
 declare const db: Database;
 declare const coach: Coach;
@@ -126,4 +127,16 @@ export const readsWithoutASubject = [
   (): string => clientId,
   // @ts-expect-error And nobody else can make one.
   (): UncheckedClientId => ({}),
+];
+
+type Example = { from?: string; sets: { reps?: number | null }[] };
+/** A line of the access matrix that leaves something out does not compile. */
+export const matrixInputs: Full<Example>[] = [
+  { from: "2027-01-04", sets: [{ reps: null }] },
+  // @ts-expect-error An optional field.
+  { sets: [{ reps: 5 }] },
+  // @ts-expect-error One inside a list.
+  { from: "2027-01-04", sets: [{}] },
+  // @ts-expect-error Or one that is there and undefined.
+  { from: undefined, sets: [] },
 ];
