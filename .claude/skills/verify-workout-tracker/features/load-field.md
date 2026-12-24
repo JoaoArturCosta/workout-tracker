@@ -6,7 +6,7 @@ An athlete types the load of a set with a comma or a point, in either language o
 
 - `load-comma` stores `78,5` as 78.5 and shows it the way the language writes it.
 - `load-point` stores `78.5` as 78.5, also in Portuguese.
-- `load-press` replaces a load nobody typed, also when its field is pressed again.
+- `load-press` replaces a load nobody typed, also when its field is pressed again. Reps, seconds and RPE do the same.
 - `load-refused` explains `abc` and an empty load, and stores nothing.
 - `load-open` keeps a completed row open while its edit is refused.
 - `load-exact` sends a stored load with three decimals back unchanged when only the reps change.
@@ -56,7 +56,7 @@ Preconditions:
   holds 1 external-load "$SHOWN"; shoot load-comma
   ```
 
-- **Press the focused load.** Set 1 is open and its load has the focus, holding `78.5`. Click it again and type `10`: it holds `10`, not `78.510`. Click once more and type `,5`: it holds `10,5`, because a click after typing places the caret. Leaving saves 10.5. Then click `Reps`, click the load twice and type `78,5`: it replaces the 10.5.
+- **Press the focused load.** Set 1 is open and its load has the focus, holding `78.5`. Click it again and type `10`: it holds `10`, not `78.510`. Click once more and type `,5`: it holds `10,5`, because a click after typing places the caret. Leaving saves 10.5. Then click `Reps`, click the load twice and type `78,5`: it replaces the 10.5. Reps behave the same: click twice and type `9` over the 8.
 
   ```bash
   over 1 10
@@ -64,6 +64,9 @@ Preconditions:
   ab press Tab; stored 10.5x8 | tee "$EVIDENCE/load-press-$LANGUAGE-db.txt"
   ab click "$(row 1 actual-value)"; ab click "$(row 1 external-load)"
   over 1 "78,5"; ab press Tab; stored 78.5x8
+  ab click "$(row 1 external-load)"; ab click "$(row 1 actual-value)"; ab click "$(row 1 actual-value)"
+  ab keyboard type 9; holds 1 actual-value 9; ab press Tab; stored 78.5x9
+  ab click "$(row 1 actual-value)"; ab keyboard type 8; ab press Tab; stored 78.5x8
   ```
 
 - **Type letters.** On set 2, type `abc` and tick the set. Nothing is said while typing. Then the message shows under `Weight`, the set stays open, and nothing is stored. Clearing the field is refused too, and never stored as 0.

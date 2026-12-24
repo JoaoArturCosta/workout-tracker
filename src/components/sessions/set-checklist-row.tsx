@@ -160,6 +160,8 @@ export function SetChecklistRow({
   }, [focusInput, onFocusHandled, selected]);
 
   const loadInput = useReplacedByTyping(loadInputRef, load, typed.load !== undefined);
+  const actualInput = useReplacedByTyping(actualValueInputRef, actual, typed.actual !== undefined);
+  const effortInput = useReplacedByTyping(effortInputRef, effort, typed.effort !== undefined);
 
   /** The result to save, or null with the fields that hold no valid value. */
   const readResult = (values: Typed): { result: SetChecklistResult | null; refused: FieldName[] } => {
@@ -332,7 +334,7 @@ export function SetChecklistRow({
           </Field>
           <Field disabled={disabled} invalid={explained.includes("actual")}>
             <FieldLabel htmlFor={`set-${setId}-actual-value`}>{mode === "Duration" ? "Seconds" : "Reps"}</FieldLabel>
-            <Input ref={actualValueInputRef} id={`set-${setId}-actual-value`} type="number" inputMode="numeric" enterKeyHint="done" min="1" max={mode === "Duration" ? 3600 : 100} step="1" value={actual} disabled={disabled} onChange={(event) => edit("actual", event.target.value)} onKeyDown={(event) => {
+            <Input ref={actualValueInputRef} id={`set-${setId}-actual-value`} type="number" inputMode="numeric" enterKeyHint="done" min="1" max={mode === "Duration" ? 3600 : 100} step="1" value={actual} disabled={disabled} {...actualInput} onChange={(event) => edit("actual", event.target.value)} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
               // Leaving the field saves a completed set.
@@ -343,7 +345,7 @@ export function SetChecklistRow({
           </Field>
           <Field disabled={disabled} invalid={explained.includes("effort")}>
             <FieldLabel htmlFor={`set-${setId}-rpe`}>RPE</FieldLabel>
-            <Input ref={effortInputRef} id={`set-${setId}-rpe`} type="number" min="6" max="10" step="1" placeholder="Optional" value={effort} disabled={disabled} onChange={(event) => edit("effort", event.target.value)} onBlur={() => leave("effort")} />
+            <Input ref={effortInputRef} id={`set-${setId}-rpe`} type="number" min="6" max="10" step="1" placeholder="Optional" value={effort} disabled={disabled} {...effortInput} onChange={(event) => edit("effort", event.target.value)} onBlur={() => leave("effort")} />
             <FieldError>{t("rpeRefused")}</FieldError>
           </Field>
         </div>
