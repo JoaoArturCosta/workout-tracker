@@ -28,4 +28,5 @@ A coach's private notes, plan name and next payment date live in `coach_notes`. 
 - `writeAsClient` does not hold back a first invite, because its row names no client until it is accepted. That is harmless for the intake, which needs an Active coach.
 - Changing hidden data proves the answers of queries, of `invite.read` and of a client's own saves. Mutations on these tables must answer `{ ok: true }`, and the harness lists them in `WRITES`. Every other coaching mutation is in `NOT_IN_WRITES` with a reason, and nobody looks in its answer for a value derived from hidden data.
 - The harness counts a new router as coaching. Adding it to `ATHLETE_ROUTERS` takes it out of the strict rules.
+- A client who accepts the same coach again in another time zone can reopen a week that had passed, for the hours between the two zones.
 - A test run that crosses midnight where a Coaching week starts can fail. Run it again.
