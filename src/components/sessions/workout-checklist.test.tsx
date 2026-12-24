@@ -272,4 +272,24 @@ describe("WorkoutChecklist", () => {
 
     expect(onUncompleteSet).toHaveBeenCalledWith("squat-set-1");
   });
+
+  it("keeps a completed set open beside the selected one while its edit is refused", async () => {
+    const user = userEvent.setup();
+    const onSaveSet = vi.fn(async () => true);
+    render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Completed", "Pending"])]} onSaveSet={onSaveSet} />);
+    const first = within(screen.getByTestId("set-row-1"));
+
+    await user.click(first.getByRole("button", { name: /Set 1 Reps/ }));
+    await user.clear(first.getByLabelText("Weight"));
+    await user.click(within(screen.getByTestId("set-row-2")).getByRole("button", { name: /Set 2 Reps/ }));
+    expect(screen.getByTestId("set-row-2")).toHaveAttribute("data-selected", "true");
+    expect(first.getByLabelText("Weight")).toHaveValue("");
+    expect(first.getByLabelText("Weight")).toHaveAccessibleDescription(/^Enter a weight/);
+
+    await user.click(first.getByLabelText("Weight"));
+    expect(screen.getByTestId("set-row-1")).toHaveAttribute("data-selected", "true");
+    await user.keyboard("52,5");
+    await user.tab();
+    expect(onSaveSet).toHaveBeenCalledExactlyOnceWith("squat-set-1", { externalLoadKg: 52.5, actualReps: 8, rpe: null });
+  });
 });
