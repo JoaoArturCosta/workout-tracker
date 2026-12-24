@@ -213,7 +213,7 @@ Preconditions:
 - **Back to English.** Sign in again, then choose `English`.
 
   ```bash
-  $V login; ab open $BASE/; ab wait --text "Os teus planos"
+  $V login "$AB_SESSION"; ab open $BASE/; ab wait --text "Os teus planos"
   menu Conta; ab find role menuitemradio click --name "English"; ab wait --text "Your Templates"
   $V expect "select locale from users" en | tee "$EVIDENCE/lang-back-db.txt"
   ab screenshot "$EVIDENCE/lang-back.png"

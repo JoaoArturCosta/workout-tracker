@@ -23,7 +23,7 @@ Then, **in every new shell**:
 
 ```bash
 eval "$(.claude/skills/verify-workout-tracker/scripts/verify.sh env)"   # sets V, BASE, EVIDENCE, APP_LOG, QSTASH_LOG, ab() and answer()
-$V login                                                                # once: signs the browser session in, opens /sessions
+$V login "$AB_SESSION"                                                  # once: signs the browser session in, opens /sessions
 ```
 
 | Resource | Value | Isolation |

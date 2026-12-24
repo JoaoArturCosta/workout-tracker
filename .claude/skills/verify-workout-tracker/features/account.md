@@ -28,7 +28,7 @@ Preconditions:
   ab wait --fn "!document.querySelector('[role=dialog]')"
   ```
 
-- **Sign out.** Choose `Account`, then `Sign out`. Home shows `Get Started`, and the server no longer knows the browser. Run `$V login` to sign in again.
+- **Sign out.** Choose `Account`, then `Sign out`. Home shows `Get Started`, and the server no longer knows the browser. Run `$V login "$AB_SESSION"` to sign in again.
 
   ```bash
   ab find role button click --name "Account"; ab wait '[role=menuitem]'
