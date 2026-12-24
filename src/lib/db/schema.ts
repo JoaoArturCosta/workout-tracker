@@ -5,7 +5,9 @@ import {
   text,
   boolean,
   integer,
+  smallint,
   decimal,
+  date,
   timestamp,
   pgEnum,
   index,
@@ -49,6 +51,11 @@ export const readinessStatusEnum = pgEnum("readiness_status", [
   "Passed",
   "Failed",
   "Expired",
+]);
+export const coachingStatusEnum = pgEnum("coaching_status", [
+  "Invited",
+  "Active",
+  "Ended",
 ]);
 
 // Database access is server-only, so every app table enables RLS without
@@ -525,6 +532,96 @@ export const bodyWeightLogs = pgTable(
 );
 bodyWeightLogs.enableRLS();
 
+/** A user is a Coach if and only if this row exists. */
+export const coachProfiles = pgTable("coach_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "restrict" }),
+  /** Shown to a client on the invite page. */
+  displayName: varchar("display_name", { length: 80 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+coachProfiles.enableRLS();
+
+// One row per coach and client. Inviting a former client reuses their row.
+export const coachingRelationships = pgTable(
+  "coaching_relationships",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachId: uuid("coach_id")
+      .notNull()
+      .references(() => coachProfiles.userId, { onDelete: "restrict" }),
+    /** Null until a first invite is accepted. */
+    clientId: uuid("client_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    status: coachingStatusEnum("status").notNull().default("Invited"),
+    /** The coach's own name for the client. */
+    clientLabel: varchar("client_label", { length: 80 }).notNull(),
+    /** SHA-256 of the token in the link. The token itself is never stored. */
+    inviteTokenHash: varchar("invite_token_hash", { length: 64 }),
+    inviteExpiresAt: timestamp("invite_expires_at"),
+    /** The first local date of client data the coach may read. */
+    startDate: date("start_date").notNull(),
+    /** ISO weekday: 1 is Monday. */
+    checkinWeekday: smallint("checkin_weekday").notNull(),
+    consentVersion: varchar("consent_version", { length: 20 }),
+    consentedAt: timestamp("consented_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    acceptedAt: timestamp("accepted_at"),
+    /** Stays set while a former client is invited again. */
+    endedAt: timestamp("ended_at"),
+    /** Null also when that account is gone. */
+    endedBy: uuid("ended_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => ({
+    inviteTokenUniqueIdx: uniqueIndex(
+      "uq_coaching_relationships_invite_token"
+    ).on(table.inviteTokenHash),
+    activeClientUniqueIdx: uniqueIndex("uq_coaching_relationships_active_client")
+      .on(table.clientId)
+      .where(sql`"status" = 'Active'`),
+    pairUniqueIdx: uniqueIndex("uq_coaching_relationships_pair")
+      .on(table.coachId, table.clientId)
+      .where(sql`"client_id" IS NOT NULL`),
+    coachStatusIdx: index("idx_coaching_relationships_coach_status").on(
+      table.coachId,
+      table.status
+    ),
+    stateCheck: check(
+      "coaching_relationships_state_check",
+      sql`(
+        ("status" = 'Invited' AND "invite_token_hash" IS NOT NULL AND
+          "invite_expires_at" IS NOT NULL AND
+          ("client_id" IS NULL) = ("ended_at" IS NULL) AND
+          "consent_version" IS NULL AND "consented_at" IS NULL AND
+          "accepted_at" IS NULL)
+        OR
+        ("status" = 'Active' AND "client_id" IS NOT NULL AND
+          "consent_version" IS NOT NULL AND "consented_at" IS NOT NULL AND
+          "accepted_at" IS NOT NULL AND "invite_token_hash" IS NULL AND
+          "invite_expires_at" IS NULL AND "ended_at" IS NULL AND
+          "ended_by" IS NULL)
+        OR
+        ("status" = 'Ended' AND "client_id" IS NOT NULL AND
+          "ended_at" IS NOT NULL AND "invite_token_hash" IS NULL AND
+          "invite_expires_at" IS NULL)
+      )`
+    ),
+    notSelfCheck: check(
+      "coaching_relationships_not_self_check",
+      sql`"coach_id" <> "client_id"`
+    ),
+    checkinWeekdayCheck: check(
+      "coaching_relationships_checkin_weekday_check",
+      sql`"checkin_weekday" BETWEEN 1 AND 7`
+    ),
+  })
+);
+coachingRelationships.enableRLS();
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
@@ -760,6 +857,12 @@ export type NewDeliveryEvent = typeof deliveryEvents.$inferInsert;
 
 export type BodyWeightLog = typeof bodyWeightLogs.$inferSelect;
 export type NewBodyWeightLog = typeof bodyWeightLogs.$inferInsert;
+
+export type CoachProfile = typeof coachProfiles.$inferSelect;
+export type NewCoachProfile = typeof coachProfiles.$inferInsert;
+
+export type CoachingRelationship = typeof coachingRelationships.$inferSelect;
+export type NewCoachingRelationship = typeof coachingRelationships.$inferInsert;
 
 // NextAuth types
 export type Account = typeof accounts.$inferSelect;
