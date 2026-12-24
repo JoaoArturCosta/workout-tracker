@@ -207,5 +207,26 @@
     "blockedNotFound": "The server rejected an offline change: Workout not found.",
     "blockedInvalid": "The server rejected an offline change, because it does not fit this workout.",
     "blockedUnsent": "An offline change could not be saved on the server."
+  },
+  "workoutList": {
+    "loading": "Loading…",
+    "signIn": "Sign in to start and review workouts.",
+    "title": "Workouts",
+    "intro": "Start a workout or review your history.",
+    "activeWorkout": "Active workout",
+    "activeBody": "{name}. Starting another workout will end this one.",
+    "resume": "Resume",
+    "startWorkout": "Start workout",
+    "exercises": "{count} exercise occurrences",
+    "day": "Day {day}",
+    "start": "Start",
+    "starting": "Starting…",
+    "noTemplates": "Create a template first.",
+    "history": "Workout history",
+    "noHistory": "No ended workouts yet.",
+    "minutes": "{minutes} min"
+  },
+  "workout": {
+    "unnamed": "Workout"
   }
 }

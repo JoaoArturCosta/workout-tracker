@@ -12,6 +12,7 @@ import {
   adoptServer,
   dropReplacedWorkouts,
   findStoredActiveWorkout,
+  type StoredWorkout,
 } from "@/lib/offline-workouts/store";
 import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
@@ -22,15 +23,14 @@ import { api } from "@/lib/trpc";
  */
 export function StoredWorkouts() {
   const t = useTranslations("storedWorkouts");
+  const tWorkout = useTranslations("workout");
   const { status } = useSession();
   const { userId, known } = useAccount();
   const deviceId = useDeviceId();
   const current = api.session.getCurrent.useQuery(undefined, {
     enabled: status === "authenticated",
   });
-  const [stored, setStored] = useState<{ sessionId: string; name: string } | null>(
-    null
-  );
+  const [stored, setStored] = useState<StoredWorkout | null>(null);
   const serverSilent =
     status === "unauthenticated" ||
     current.isError ||
@@ -65,7 +65,7 @@ export function StoredWorkouts() {
             <div>
               <p className="font-semibold">{t("activeWorkout")}</p>
               <p className="text-sm text-muted-foreground">
-                {t("savedHere", { name: stored.name })}
+                {t("savedHere", { name: stored.name ?? tWorkout("unnamed") })}
               </p>
             </div>
             <Link to="/sessions/$sessionId" params={{ sessionId: stored.sessionId }} className={buttonVariants()}>

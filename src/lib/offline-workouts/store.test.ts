@@ -449,3 +449,12 @@ describe("the stored Active workout", () => {
     expect((await read()).queue).toHaveLength(1);
   });
 });
+
+it("says that a workout has no name, and leaves the words to the screen", async () => {
+  const nameless = { templateName: null } as unknown as { templateName: string };
+  await adoptServer(serverWorkout(nameless));
+  await change(1);
+  const unnamed = { sessionId: SESSION_ID, name: null };
+  expect(await listUnsyncedWorkouts(USER_A)).toEqual([unnamed]);
+  expect(await findStoredActiveWorkout(USER_A, DEVICE_A)).toEqual(unnamed);
+});
