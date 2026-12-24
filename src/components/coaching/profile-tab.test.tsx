@@ -289,6 +289,25 @@ it("does not show again what it showed on an earlier visit", async () => {
   expect(screen.queryByText("Correr 10 km")).toBeNull();
 });
 
+it.each([
+  ["the notes", NOTES, "Private notes", "updateNotes"],
+  ["the targets", TARGETS, "Steps per day", "setTargets"],
+])("leaves nothing in memory of %s it saved, once the page is left", async (_, title, name, save) => {
+  const view = open(() => profile, { [`coach.clients.${save}`]: () => ({ ok: true }) });
+  const form = await card(title);
+  await userEvent.type(form.getByLabelText(name), "1");
+  await userEvent.click(form.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sent(view, `coach.clients.${save}`)).toHaveLength(1));
+  view.show(null);
+  const { queryClient } = view;
+  await waitFor(() =>
+    expect([
+      ...queryClient.getQueryCache().getAll().map(({ state }) => state.data),
+      ...queryClient.getMutationCache().getAll().map(({ state }) => state.variables),
+    ]).toEqual([])
+  );
+});
+
 it("does not look empty when it could not be read", async () => {
   open(() => {
     throw new Error("down");

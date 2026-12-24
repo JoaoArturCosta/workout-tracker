@@ -49,6 +49,8 @@ export function ProfileTab({ clientId }: { clientId: string }) {
   const options = {
     // Offline a change fails at once instead of waiting for a connection.
     networkMode: "always",
+    // What was sent is health data too.
+    gcTime: 0,
     onSuccess: () => toast.success(message("draftForm.saved"), { id: "saved" }),
     onError: (error: unknown) => {
       report(error);

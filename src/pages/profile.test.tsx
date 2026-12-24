@@ -66,6 +66,12 @@ const save = () => screen.getByRole("button", { name: /^(Save|Guardar)$/ });
 const sent = ({ request }: ReturnType<typeof open>) =>
   request.mock.calls.filter(([path]) => path === "coaching.profile.updateIntake").map(([, input]) => input);
 
+/** What the browser still holds of the answers and of what was sent. */
+const inMemory = ({ queryClient }: ReturnType<typeof open>) => [
+  ...queryClient.getQueryCache().getAll().map(({ state }) => state.data),
+  ...queryClient.getMutationCache().getAll().map(({ state }) => state.variables),
+];
+
 describe("the intake", () => {
   it("shows what is stored, in the reader's language", async () => {
     open(() => ({ ...blank, intake }), {}, { wrapper: Portuguese });
@@ -317,6 +323,18 @@ describe("who sees what", () => {
     show(<ProfilePage />);
     expect(await screen.findByText("Loading your profile…")).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it.each([
+    ["was saved", () => ({ ok: true })],
+    ["could not be saved", () => refuse(500, "INTERNAL_SERVER_ERROR")],
+  ])("leaves nothing in memory of what %s, once the page is left", async (_, answer) => {
+    const view = open(() => ({ ...blank, intake }), { "coaching.profile.updateIntake": answer });
+    await userEvent.type(await field("Medication"), "Ibuprofeno");
+    await userEvent.click(save());
+    await waitFor(() => expect(sent(view)).toHaveLength(1));
+    view.show(null);
+    await waitFor(() => expect(inMemory(view)).toEqual([]));
   });
 
   it("asks a visitor to sign in, and reads nothing", () => {
