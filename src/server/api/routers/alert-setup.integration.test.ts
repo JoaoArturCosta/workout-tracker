@@ -46,9 +46,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("alert setup", () => {
   });
 
   const device = () => deviceRouter.createCaller(createTestContext({ db, userId }));
-  const subscribe = async () => {
-    await device().register({ deviceId });
-    return device().replacePushSubscription({
+  const subscribeOnly = () =>
+    device().replacePushSubscription({
       deviceId,
       endpoint: "https://web.push.apple.com/alert-setup-test",
       p256dh: "p".repeat(32),
@@ -56,6 +55,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("alert setup", () => {
       installed: true,
       workerVersion: "test-worker",
     });
+  const subscribe = async () => {
+    await device().register({ deviceId });
+    return subscribeOnly();
   };
 
   it("is ready once the device has shown the test alert", async () => {
@@ -84,5 +86,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("alert setup", () => {
     const test = await device().startReadinessTest({ deviceId, subscriptionId });
     expect(test.status).toBe("Failed");
     expect(await device().pushStatus({ deviceId })).toMatchObject({ backgroundAlertReady: false });
+  });
+
+  it("asks to wait after three test alerts in a minute", async () => {
+    sendNotification.mockResolvedValue({ statusCode: 201 });
+    const { subscriptionId } = await subscribe();
+    const start = () => device().startReadinessTest({ deviceId, subscriptionId });
+    for (let test = 0; test < 3; test++) await start();
+    await expect(start()).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many readiness tests. Wait one minute.",
+    });
+  });
+
+  it("keeps the reason of a failed setup for the log", async () => {
+    await device().register({ deviceId });
+    const broken = new Error("connection lost");
+    const transaction = vi.spyOn(db, "transaction").mockRejectedValueOnce(broken);
+    await expect(subscribeOnly()).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      cause: broken,
+    });
+    transaction.mockRestore();
   });
 });

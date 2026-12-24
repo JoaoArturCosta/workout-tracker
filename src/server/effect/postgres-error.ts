@@ -5,17 +5,15 @@ export interface PostgresError {
   readonly constraint: string | null;
 }
 
-const MAX_CAUSES = 5;
-
 /** The error and the errors it wraps, outermost first. */
 export function errorChain(error: unknown): Error[] {
-  const chain: Error[] = [];
+  const chain = new Set<Error>();
   let current = error;
-  while (current instanceof Error && chain.length < MAX_CAUSES) {
-    chain.push(current);
+  while (current instanceof Error && !chain.has(current)) {
+    chain.add(current);
     current = current.cause;
   }
-  return chain;
+  return [...chain];
 }
 
 /**

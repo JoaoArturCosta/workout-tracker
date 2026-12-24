@@ -62,6 +62,15 @@ const t = initTRPC.context<TRPCContext>().create({
   // Its own default sends stack traces to clients unless the host sets NODE_ENV.
   isDev: env.NODE_ENV === "development",
   errorFormatter({ shape, error }) {
+    // Nobody wrote this message for the browser: it can hold SQL and values.
+    if (error.code === "INTERNAL_SERVER_ERROR") {
+      const { code, httpStatus, path } = shape.data;
+      return {
+        ...shape,
+        message: "Something went wrong. Please try again.",
+        data: { code, httpStatus, path, zodError: null, domainErrorCode: null },
+      };
+    }
     const domainErrorCode =
       typeof error.cause === "object" &&
       error.cause !== null &&
