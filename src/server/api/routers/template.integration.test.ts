@@ -34,7 +34,6 @@ const benchExercise = {
   muscleGroup: "chest",
   equipment: "barbell",
   isCustom: true,
-  userId: athlete,
   createdAt: created,
 };
 const plankExercise = {
@@ -179,8 +178,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       updatedAt: createdAt,
     });
     await outside.db.insert(exercises).values([
-      { ...plankExercise, muscleGroup: "core", createdAt },
-      { ...benchExercise, muscleGroup: "chest", createdAt },
+      { ...plankExercise, muscleGroup: "core", userId: athlete, createdAt },
+      { ...benchExercise, muscleGroup: "chest", userId: athlete, createdAt },
     ]);
     // Not in the order of their days.
     await outside.db.insert(workoutTemplates).values([

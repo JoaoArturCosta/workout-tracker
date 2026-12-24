@@ -6,6 +6,7 @@ import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { writeAsClient } from "@/server/coaching/access";
 import { Db } from "@/server/effect/db";
 import { runProcedure } from "@/server/effect/trpc";
+import { FullTemplateOutput, TemplateOutput } from "@/server/templates/outputs";
 import {
   getTemplate,
   getTemplateForDay,
@@ -31,6 +32,7 @@ export const templateRouter = createTRPCRouter({
         .object({ includeArchived: z.boolean().default(false) })
         .optional()
     )
+    .output(z.array(FullTemplateOutput))
     .query(({ input, ctx }) => {
       const scope = {
         userId: ctx.session.user.id,
@@ -44,6 +46,7 @@ export const templateRouter = createTRPCRouter({
 
   getByDay: protectedProcedure
     .input(z.object({ dayNumber: z.number().int().min(1).max(7) }))
+    .output(FullTemplateOutput.nullable())
     .query(({ input, ctx }) => {
       const scope = { userId: ctx.session.user.id, dayNumber: input.dayNumber };
       return runProcedure(
@@ -54,6 +57,7 @@ export const templateRouter = createTRPCRouter({
 
   getById: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
+    .output(FullTemplateOutput)
     .query(({ input, ctx }) => {
       const scope = { userId: ctx.session.user.id, id: input.id };
       return runProcedure(
@@ -66,6 +70,7 @@ export const templateRouter = createTRPCRouter({
 
   create: protectedProcedure
     .input(TemplateInputSchema)
+    .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = writeAsClient(ctx.self, (me) =>
         createTemplate(me, input)
@@ -83,6 +88,7 @@ export const templateRouter = createTRPCRouter({
         data: TemplateInputSchema.partial(),
       })
     )
+    .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = writeAsClient(ctx.self, (me) =>
         updateTemplate(me, input)
@@ -95,6 +101,7 @@ export const templateRouter = createTRPCRouter({
 
   archive: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
+    .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = writeAsClient(ctx.self, (me) =>
         archiveTemplate(me, input.id)
@@ -107,6 +114,7 @@ export const templateRouter = createTRPCRouter({
 
   restore: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
+    .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = writeAsClient(ctx.self, (me) =>
         restoreTemplate(me, input.id)
@@ -125,6 +133,7 @@ export const templateRouter = createTRPCRouter({
         newName: z.string().trim().min(1).max(TEMPLATE_NAME_MAX),
       })
     )
+    .output(TemplateOutput)
     .mutation(({ input, ctx }) => {
       const template = duplicateTemplate({ ...input, userId: ctx.session.user.id });
       return runProcedure(

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MuscleGroupEnum } from "@/lib/schemas";
 import { TemplateExerciseOutput } from "@/server/templates/outputs";
 
 // What each coaching procedure may answer. A field that is not listed here does not
@@ -130,7 +131,7 @@ export const ProgrammeTemplateOutput = z.object({
 export const ProgrammeExerciseOutput = z.object({
   id: z.string(),
   name: z.string(),
-  muscleGroup: z.string(),
+  muscleGroup: MuscleGroupEnum,
   equipment: z.string().nullable(),
   isCustom: z.boolean().nullable(),
   /** The coach made it, so they may rename it. */

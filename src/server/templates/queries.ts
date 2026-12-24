@@ -44,7 +44,6 @@ const templateExerciseSelection = {
     muscleGroup: exercises.muscleGroup,
     equipment: exercises.equipment,
     isCustom: exercises.isCustom,
-    userId: exercises.userId,
     createdAt: exercises.createdAt,
   },
 };

@@ -41,9 +41,11 @@ const procedures = appRouter._def.procedures as unknown as Record<
   { _def: { type: "query" | "mutation"; output?: z.ZodTypeAny } }
 >;
 const coaching = Object.keys(procedures).filter(isCoaching);
+/** An athlete's own router, but a coach writes what it answers. */
+const templates = Object.keys(procedures).filter((path) => path.startsWith("template."));
 
-describe("what a coaching procedure answers", () => {
-  it.each(coaching)("%s lists every field", (path) => {
+describe("what a coaching or template procedure answers", () => {
+  it.each([...coaching, ...templates])("%s lists every field", (path) => {
     expect(openParts(procedures[path]._def.output, path)).toEqual([]);
   });
 
