@@ -1,7 +1,8 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { toast } from "@/components/ui/toast";
 import { renderWithApi } from "@/test/api";
 import { English, Marked, Portuguese, speak, Switching, untranslatedText } from "@/test/locale";
 import TemplatesPage from "./templates";
@@ -11,7 +12,9 @@ vi.mock("@/lib/session-client", () => ({
   signIn: vi.fn(),
   useSession: () => ({ status: mocks.auth, data: { user: { id: "me" } } }),
 }));
-// The editor waits for a later phase.
+const start = vi.hoisted(() => ({ startWorkout: vi.fn(), canStart: true, startingId: null }));
+vi.mock("@/hooks/use-start-workout", () => ({ useStartWorkout: () => start }));
+// template-forms.test.tsx has the editor.
 vi.mock("@/components/templates/create-template-form", () => ({ CreateTemplateForm: () => null }));
 vi.mock("@/components/templates/edit-template-form", () => ({ EditTemplateForm: () => null }));
 
@@ -35,6 +38,8 @@ const card = async (name: string) =>
   (await screen.findByText(name)).closest('[data-slot="card"]')?.textContent;
 
 beforeEach(() => {
+  toast.dismiss();
+  start.startWorkout.mockClear();
   mocks.auth = "authenticated";
 });
 
@@ -84,6 +89,51 @@ describe("the template list", () => {
     open(English);
     expect(await card("Push")).toBe("PushDay 12 exercises4 sets210 sec restBench8-12 repsExercise45 sec");
     expect(await card("Old")).toBe("OldDay 11 exercisesArchived1 sets30 sec restExercise45 sec");
+  });
+
+  describe("a template from the coach", () => {
+    const coached = { ...push, id: "c", name: "Legs", coached: true };
+    const inCard = async (name: string) =>
+      within((await screen.findByText(name)).closest<HTMLElement>('[data-slot="card"]')!);
+
+    it("shows no Edit or Archive, and can be started and copied", async () => {
+      const { request } = open(English, [coached, push]);
+      const legs = await inCard("Legs");
+      expect(legs.getByText("From your coach")).toBeVisible();
+      expect(legs.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual([
+        "Start Legs",
+        "Duplicate",
+      ]);
+      await userEvent.click(legs.getByRole("button", { name: "Start Legs" }));
+      expect(start.startWorkout).toHaveBeenCalledWith("c");
+      await userEvent.click(legs.getByRole("button", { name: "Duplicate" }));
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledWith("template.duplicate", {
+          id: "c",
+          newDayNumber: 2,
+          newName: "Legs (Copy)",
+        })
+      );
+      // The athlete's own keeps what it had.
+      const own = await inCard("Push");
+      expect(own.queryByText("From your coach")).toBeNull();
+      expect(own.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual([
+        "Edit",
+        "Duplicate",
+        "Archive",
+      ]);
+    });
+
+    it("offers nothing once the coach has archived it", async () => {
+      open(English, [{ ...coached, archivedAt: old.archivedAt }]);
+      expect((await inCard("Legs")).queryByRole("button")).toBeNull();
+    });
+
+    it("has no text outside the messages", async () => {
+      open(Marked, [coached]);
+      expect(await screen.findByText("⟦From your coach⟧")).toBeVisible();
+      expect(untranslatedText(["Legs", "Bench"])).toEqual([]);
+    });
   });
 
   it("confirms in the language of that moment", async () => {

@@ -413,6 +413,8 @@
     "repsTarget": "{min}-{max} reps",
     "durationTarget": "{seconds} s",
     "isArchived": "Arquivado",
+    "fromCoach": "Do teu treinador",
+    "start": "Começar {name}",
     "edit": "Editar",
     "duplicate": "Duplicar",
     "archive": "Arquivar",
