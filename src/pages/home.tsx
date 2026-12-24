@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
+import { useLocaleChoice } from "@/components/locale-provider";
+import { formatDate, formatDecimal } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,6 +32,10 @@ import {
 } from "lucide-react";
 
 export default function HomePage() {
+  const t = useTranslations("home");
+  const muscleGroup = useTranslations("muscleGroup");
+  const workoutStatus = useTranslations("workoutStatus");
+  const { locale } = useLocaleChoice();
   const auth = useSession();
   const { data: session, status } = auth;
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -68,9 +75,9 @@ export default function HomePage() {
 
   const getGreeting = () => {
     const hour = currentTime.getHours();
-    if (hour < 12) return "Good morning";
-    if (hour < 17) return "Good afternoon";
-    return "Good evening";
+    if (hour < 12) return "goodMorning";
+    if (hour < 17) return "goodAfternoon";
+    return "goodEvening";
   };
 
   const getMuscleGroupColor = (muscleGroup: string) => {
@@ -114,7 +121,7 @@ export default function HomePage() {
     return (
       <>
         <div className="container mx-auto space-y-6 px-4 pt-4 empty:hidden sm:px-6 sm:pt-6"><StoredWorkouts /></div>
-        <SignInRequired>Sign in to start tracking your workouts.</SignInRequired>
+        <SignInRequired>{t("signInPrompt")}</SignInRequired>
       </>
     );
   }
@@ -132,39 +139,38 @@ export default function HomePage() {
               </div>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight">
-              Track Your Fitness Journey
+              {t("heroTitle")}
             </h1>
             <p className="text-lg sm:text-xl text-muted-foreground max-w-md mx-auto">
-              Plan workouts, track progress, and achieve your goals with our
-              comprehensive workout tracker.
+              {t("heroBody")}
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto text-sm">
             <div className="text-center p-4 border rounded-lg">
               <Target className="h-8 w-8 text-primary mx-auto mb-2" />
-              <h3 className="font-medium">Plan Workouts</h3>
-              <p className="text-muted-foreground">Create custom templates</p>
+              <h3 className="font-medium">{t("planWorkouts")}</h3>
+              <p className="text-muted-foreground">{t("planWorkoutsBody")}</p>
             </div>
             <div className="text-center p-4 border rounded-lg">
               <Activity className="h-8 w-8 text-primary mx-auto mb-2" />
-              <h3 className="font-medium">Track Sessions</h3>
-              <p className="text-muted-foreground">Log your workouts</p>
+              <h3 className="font-medium">{t("trackSessions")}</h3>
+              <p className="text-muted-foreground">{t("trackSessionsBody")}</p>
             </div>
             <div className="text-center p-4 border rounded-lg">
               <BarChart3 className="h-8 w-8 text-primary mx-auto mb-2" />
-              <h3 className="font-medium">View Progress</h3>
-              <p className="text-muted-foreground">Analyze your gains</p>
+              <h3 className="font-medium">{t("seeProgress")}</h3>
+              <p className="text-muted-foreground">{t("seeProgressBody")}</p>
             </div>
           </div>
 
           <div className="space-y-4">
             <a href="/api/auth/signin" className={buttonVariants({ size: "lg", className: "text-lg px-8 py-6" })}>
-                Get Started
+                {t("getStarted")}
                 <ArrowRight className="ml-2 h-5 w-5" />
               </a>
             <p className="text-sm text-muted-foreground">
-              Sign in with Google to start tracking your workouts
+              {t("signInWithGoogle")}
             </p>
           </div>
         </div>
@@ -195,11 +201,12 @@ export default function HomePage() {
       {/* Welcome Header */}
       <div className="space-y-2">
         <h1 className="text-2xl sm:text-3xl font-bold">
-          {getGreeting()}, {session.user?.name?.split(" ")[0] || "Athlete"}! 💪
+          {t(getGreeting(), {
+            name: session.user?.name?.split(" ")[0] || t("athlete"),
+          })}
         </h1>
         <p className="text-muted-foreground">
-          Ready to crush your workout today? Let&apos;s see what you&apos;ve got
-          planned.
+          {t("intro")}
         </p>
       </div>
 
@@ -221,7 +228,7 @@ export default function HomePage() {
           <>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">This Week</CardTitle>
+                <CardTitle className="text-sm font-medium">{t("thisWeek")}</CardTitle>
                 <Calendar className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
@@ -229,7 +236,7 @@ export default function HomePage() {
                   {weeklyStats.length}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Sessions completed
+                  {t("sessionsCompleted")}
                 </p>
               </CardContent>
             </Card>
@@ -237,7 +244,7 @@ export default function HomePage() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
-                  Weekly Volume
+                  {t("weeklyVolume")}
                 </CardTitle>
                 <Activity className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
@@ -245,14 +252,14 @@ export default function HomePage() {
                 <div className="text-xl sm:text-2xl font-bold">
                   {Math.round(totalWeeklyVolume)}
                 </div>
-                <p className="text-xs text-muted-foreground">kg total lifted</p>
+                <p className="text-xs text-muted-foreground">{t("totalLifted")}</p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
-                  Avg Duration
+                  {t("averageDuration")}
                 </CardTitle>
                 <Clock className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
@@ -261,7 +268,7 @@ export default function HomePage() {
                   {averageSessionDuration}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  minutes per session
+                  {t("minutesPerSession")}
                 </p>
               </CardContent>
             </Card>
@@ -269,19 +276,19 @@ export default function HomePage() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
-                  Current Weight
+                  {t("currentWeight")}
                 </CardTitle>
                 <TrendingUp className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
                 <div className="text-lg sm:text-xl font-bold">
                   {currentWeight
-                    ? `${currentWeight.weight} ${currentWeight.unit}`
+                    ? `${formatDecimal(locale, currentWeight.weight)} ${currentWeight.unit}`
                     : weightQuery.data
-                      ? "No data"
+                      ? t("noData")
                       : "—"}
                 </div>
-                <p className="text-xs text-muted-foreground">Body weight</p>
+                <p className="text-xs text-muted-foreground">{t("bodyWeight")}</p>
               </CardContent>
             </Card>
           </>
@@ -295,21 +302,21 @@ export default function HomePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5" />
-              Quick Actions
+              {t("quickActions")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <Link to="/sessions" className={buttonVariants({ className: "w-full justify-start h-12" })}>
                 <Play className="h-4 w-4 mr-2" />
-                Start New Workout
+                {t("startNewWorkout")}
               </Link>
             <Link to="/templates" className={buttonVariants({ variant: "outline", className: "w-full justify-start h-12" })}>
                 <Plus className="h-4 w-4 mr-2" />
-                Create Template
+                {t("createTemplate")}
               </Link>
             <Link to="/progress" className={buttonVariants({ variant: "outline", className: "w-full justify-start h-12" })}>
                 <BarChart3 className="h-4 w-4 mr-2" />
-                View Progress
+                {t("viewProgress")}
               </Link>
           </CardContent>
         </Card>
@@ -319,9 +326,9 @@ export default function HomePage() {
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <Target className="h-5 w-5" />
-              Your Templates
+              {t("yourTemplates")}
             </CardTitle>
-            <Link to="/templates" className={buttonVariants({ variant: "ghost", size: "sm" })}>View All</Link>
+            <Link to="/templates" className={buttonVariants({ variant: "ghost", size: "sm" })}>{t("viewAll")}</Link>
           </CardHeader>
           <CardContent>
             {templatesQuery.isLoading ? (
@@ -338,10 +345,10 @@ export default function HomePage() {
             ) : templates.length === 0 ? (
               <div className="text-center py-8">
                 <Target className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-muted-foreground mb-4">No templates yet</p>
+                <p className="text-muted-foreground mb-4">{t("noTemplates")}</p>
                 <Link to="/templates" className={buttonVariants()}>
                     <Plus className="h-4 w-4 mr-2" />
-                    Create Your First Template
+                    {t("createFirstTemplate")}
                   </Link>
               </div>
             ) : (
@@ -368,7 +375,7 @@ export default function HomePage() {
                                   te.exercise?.muscleGroup as string
                                 )}`}
                               >
-                                {te.exercise?.muscleGroup}
+                                {te.exercise && muscleGroup(te.exercise.muscleGroup)}
                               </Badge>
                             ))}
                           {template.template_exercises?.length > 2 && (
@@ -382,7 +389,7 @@ export default function HomePage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label={`Start ${template.name}`}
+                      aria-label={t("startTemplate", { name: template.name })}
                       disabled={!canStart}
                       onClick={() => void startWorkout(template.id)}
                     >
@@ -405,7 +412,7 @@ export default function HomePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Activity className="h-5 w-5" />
-              Recent Activity
+              {t("recentActivity")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -418,19 +425,19 @@ export default function HomePage() {
                   <div>
                     <div className="font-medium">
                     {session.templateName ||
-                      `Day ${session.templateDayNumber ?? "—"}`}
+                      t("day", { day: session.templateDayNumber ?? "—" })}
                     </div>
                     <div className="text-sm text-muted-foreground">
                       {session.startTime &&
-                        new Date(session.startTime).toLocaleDateString()}
+                        formatDate(locale, new Date(session.startTime))}
                     </div>
                   </div>
                   <div className="text-right">
                     <div className="font-bold">
-                      {session.durationMinutes || 0}min
+                      {t("minutes", { minutes: session.durationMinutes || 0 })}
                     </div>
                     <div className="text-sm text-muted-foreground">
-                      {session.status}
+                      {workoutStatus(session.status)}
                     </div>
                   </div>
                 </div>

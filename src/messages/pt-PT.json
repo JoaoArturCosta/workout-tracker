@@ -66,5 +66,73 @@
       "failed": "Não foi possível carregar as tuas definições de alertas."
     },
     "tryAgain": "Tentar novamente"
+  },
+  "home": {
+    "heroTitle": "Acompanha a tua evolução",
+    "heroBody": "Planeia os treinos, acompanha o teu progresso e atinge os teus objetivos, tudo na mesma app.",
+    "planWorkouts": "Planeia os treinos",
+    "planWorkoutsBody": "Cria planos à tua medida",
+    "trackSessions": "Regista os treinos",
+    "trackSessionsBody": "Aponta tudo o que fazes",
+    "seeProgress": "Vê o teu progresso",
+    "seeProgressBody": "Analisa os teus ganhos",
+    "getStarted": "Começar",
+    "signInWithGoogle": "Inicia sessão com o Google para começares a registar os teus treinos",
+    "signInPrompt": "Inicia sessão para começares a registar os teus treinos.",
+    "goodMorning": "Bom dia, {name}! 💪",
+    "goodAfternoon": "Boa tarde, {name}! 💪",
+    "goodEvening": "Boa noite, {name}! 💪",
+    "athlete": "Atleta",
+    "intro": "Vamos a isso? Vê o que tens planeado para hoje.",
+    "thisWeek": "Esta semana",
+    "sessionsCompleted": "Treinos feitos",
+    "weeklyVolume": "Volume semanal",
+    "totalLifted": "kg levantados no total",
+    "averageDuration": "Duração média",
+    "minutesPerSession": "minutos por treino",
+    "currentWeight": "Peso atual",
+    "bodyWeight": "Peso corporal",
+    "noData": "Sem dados",
+    "quickActions": "Ações rápidas",
+    "startNewWorkout": "Começar novo treino",
+    "createTemplate": "Criar plano",
+    "viewProgress": "Ver progresso",
+    "yourTemplates": "Os teus planos",
+    "viewAll": "Ver todos",
+    "noTemplates": "Ainda não tens planos",
+    "createFirstTemplate": "Criar o teu primeiro plano",
+    "startTemplate": "Começar {name}",
+    "recentActivity": "Atividade recente",
+    "day": "Dia {day}",
+    "minutes": "{minutes} min"
+  },
+  "muscleGroup": {
+    "chest": "peito",
+    "back": "costas",
+    "shoulders": "ombros",
+    "arms": "braços",
+    "legs": "pernas",
+    "core": "core"
+  },
+  "workoutStatus": {
+    "Active": "Ativo",
+    "Completed": "Concluído",
+    "Partial": "Parcial",
+    "Discarded": "Descartado"
+  },
+  "storedWorkouts": {
+    "activeWorkout": "Treino ativo",
+    "savedHere": "{name}. Guardado neste dispositivo.",
+    "resume": "Retomar",
+    "notSynced": "Alterações por sincronizar",
+    "open": "Abrir"
+  },
+  "startWorkout": {
+    "notSynced": "O treino {name} tem alterações por sincronizar. Abre-o antes de começares outro.",
+    "replaceTitle": "O treino {name} ainda está ativo",
+    "replaceBody": "Queres terminá-lo e começar este?",
+    "replaceConfirm": "Terminar e começar",
+    "started": "Treino iniciado",
+    "failed": "Não foi possível começar o treino"
   }
 }

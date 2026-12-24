@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
 import { useConfirm } from "@/components/ui/confirm";
 import { toast } from "@/components/ui/toast";
 
@@ -22,6 +23,7 @@ type State =
 
 /** Start a workout from a template on this device, then open it. */
 export function useStartWorkout() {
+  const t = useTranslations("startWorkout");
   const navigate = useNavigate();
   const confirm = useConfirm();
   const utils = api.useUtils();
@@ -45,22 +47,21 @@ export function useStartWorkout() {
         staleTime: 0,
       });
       if (current) {
+        const name = current.templateName;
         // The server says this one is ours, so whatever is queued for it is too.
         const hasUnsynced = async () => {
           const unsynced = await listUnsyncedWorkouts(ANY_ACCOUNT);
           if (!unsynced.some(({ sessionId }) => sessionId === current.id)) {
             return false;
           }
-          toast.error(
-            `${current.templateName} has changes that did not sync. Open it before starting another workout.`
-          );
+          toast.error(t("notSynced", { name }));
           return true;
         };
         if (await hasUnsynced()) return;
         const replace = await confirm({
-          title: `${current.templateName} is still active`,
-          description: "End it and start this workout?",
-          confirmLabel: "End and start",
+          title: t("replaceTitle", { name }),
+          description: t("replaceBody"),
+          confirmLabel: t("replaceConfirm"),
         });
         if (!replace) return;
         // Another tab may have changed it while the question was open.
@@ -77,16 +78,14 @@ export function useStartWorkout() {
       await adoptServer(session)
         .then(() => dropReplacedWorkouts(session.userId, session.id, Date.now()))
         .catch(() => undefined);
-      toast.success("Workout started");
+      toast.success(t("started"));
       refreshWorkoutReads(utils);
       void navigate({
         to: "/sessions/$sessionId",
         params: { sessionId: session.id },
       });
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Unable to start the workout"
-      );
+    } catch {
+      toast.error(t("failed"));
     } finally {
       setState({ type: "idle" });
     }

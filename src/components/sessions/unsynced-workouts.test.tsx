@@ -1,8 +1,10 @@
-import { waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
+import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { api } from "@/lib/trpc";
 import { renderWithApi } from "@/test/api";
+import { Marked, untranslatedText } from "@/test/locale";
 import { UnsyncedWorkouts } from "./unsynced-workouts";
 
 vi.mock("@/hooks/use-account", () => ({
@@ -11,6 +13,12 @@ vi.mock("@/hooks/use-account", () => ({
 vi.mock("@/hooks/use-command-sender", () => ({ useCommandSender: () => vi.fn() }));
 vi.mock("@/lib/offline-workouts/sync", () => ({
   drainAll: () => new Promise((resolve) => setTimeout(() => resolve(1), 50)),
+}));
+vi.mock("@/lib/offline-workouts/store", () => ({
+  listUnsyncedWorkouts: vi.fn(async () => []),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
 }));
 
 const templateId = "10000000-0000-4000-8000-000000000001";
@@ -43,4 +51,11 @@ it("reads history, Progress and the last set values again after sending an ended
       expect(request.mock.calls.filter(([called]) => called === path)).toHaveLength(2);
     }
   });
+});
+
+it("has no text outside the messages", async () => {
+  vi.mocked(listUnsyncedWorkouts).mockResolvedValue([{ sessionId: "s", name: "Xpto" }]);
+  renderWithApi(<UnsyncedWorkouts />, {}, { wrapper: Marked });
+  expect(await screen.findByText("Xpto")).toBeVisible();
+  expect(untranslatedText(["Xpto"])).toEqual([]);
 });

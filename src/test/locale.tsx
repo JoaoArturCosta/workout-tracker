@@ -6,20 +6,25 @@ import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 
 import { LocaleScope } from "@/components/locale-provider";
+import type { Locale } from "@/lib/i18n/locale";
 import en from "@/messages/en.json";
 
 const fail = (error: Error) => {
   throw error;
 };
 
+const inLocale = (locale: Locale) =>
+  function InLocale({ children }: { children: ReactNode }) {
+    return (
+      <LocaleScope locale={locale} adopt={() => {}} onError={fail}>
+        {children}
+      </LocaleScope>
+    );
+  };
+
 /** The app in English, whatever the language of this machine. */
-export function English({ children }: { children: ReactNode }) {
-  return (
-    <LocaleScope locale="en" adopt={() => {}} onError={fail}>
-      {children}
-    </LocaleScope>
-  );
-}
+export const English = inLocale("en");
+export const Portuguese = inLocale("pt-PT");
 
 /** Testing Library's `render`, in English. */
 export const render = (ui: ReactNode, options?: RenderOptions) =>

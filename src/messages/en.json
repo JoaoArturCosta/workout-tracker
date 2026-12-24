@@ -66,5 +66,73 @@
       "failed": "Could not load your alert settings."
     },
     "tryAgain": "Try again"
+  },
+  "home": {
+    "heroTitle": "Track Your Fitness Journey",
+    "heroBody": "Plan workouts, track progress, and achieve your goals with our comprehensive workout tracker.",
+    "planWorkouts": "Plan Workouts",
+    "planWorkoutsBody": "Create custom templates",
+    "trackSessions": "Track Sessions",
+    "trackSessionsBody": "Log your workouts",
+    "seeProgress": "View Progress",
+    "seeProgressBody": "Analyze your gains",
+    "getStarted": "Get Started",
+    "signInWithGoogle": "Sign in with Google to start tracking your workouts",
+    "signInPrompt": "Sign in to start tracking your workouts.",
+    "goodMorning": "Good morning, {name}! 💪",
+    "goodAfternoon": "Good afternoon, {name}! 💪",
+    "goodEvening": "Good evening, {name}! 💪",
+    "athlete": "Athlete",
+    "intro": "Ready to crush your workout today? Let's see what you've got planned.",
+    "thisWeek": "This Week",
+    "sessionsCompleted": "Sessions completed",
+    "weeklyVolume": "Weekly Volume",
+    "totalLifted": "kg total lifted",
+    "averageDuration": "Avg Duration",
+    "minutesPerSession": "minutes per session",
+    "currentWeight": "Current Weight",
+    "bodyWeight": "Body weight",
+    "noData": "No data",
+    "quickActions": "Quick Actions",
+    "startNewWorkout": "Start New Workout",
+    "createTemplate": "Create Template",
+    "viewProgress": "View Progress",
+    "yourTemplates": "Your Templates",
+    "viewAll": "View All",
+    "noTemplates": "No templates yet",
+    "createFirstTemplate": "Create Your First Template",
+    "startTemplate": "Start {name}",
+    "recentActivity": "Recent Activity",
+    "day": "Day {day}",
+    "minutes": "{minutes}min"
+  },
+  "muscleGroup": {
+    "chest": "chest",
+    "back": "back",
+    "shoulders": "shoulders",
+    "arms": "arms",
+    "legs": "legs",
+    "core": "core"
+  },
+  "workoutStatus": {
+    "Active": "Active",
+    "Completed": "Completed",
+    "Partial": "Partial",
+    "Discarded": "Discarded"
+  },
+  "storedWorkouts": {
+    "activeWorkout": "Active workout",
+    "savedHere": "{name}. Saved on this device.",
+    "resume": "Resume",
+    "notSynced": "Changes not synced",
+    "open": "Open"
+  },
+  "startWorkout": {
+    "notSynced": "{name} has changes that did not sync. Open it before starting another workout.",
+    "replaceTitle": "{name} is still active",
+    "replaceBody": "End it and start this workout?",
+    "replaceConfirm": "End and start",
+    "started": "Workout started",
+    "failed": "Unable to start the workout"
   }
 }
