@@ -1,4 +1,7 @@
--- Gives up after 3 seconds instead of making a workout in progress wait behind it.
+-- Apply this while nobody trains. It gives up after 3 seconds of waiting for a lock, for
+-- each lock, and then changes nothing. Until it gives up or ends, others cannot even read
+-- the tables it has locked or waits for. It can also deadlock with a workout start, and
+-- then either of them fails.
 SET LOCAL lock_timeout = '3s';--> statement-breakpoint
 ALTER TABLE "exercises" DROP CONSTRAINT "exercises_user_id_users_id_fk";
 --> statement-breakpoint
