@@ -199,6 +199,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the training log", () => {
       ]);
     });
 
+    // Kiritimati is 14 hours ahead of UTC, so on Monday at 00:30 it is still Sunday for
+    // a server in Lisbon or in UTC. Between those two alone, most mistakes do not show.
+    it("begins the week when the client's day begins, not the server's", async () => {
+      await db
+        .update(coachingRelationships)
+        .set({ timeZone: "Pacific/Kiritimati" })
+        .where(eq(coachingRelationships.id, relationship.active));
+      const sunday = "2026-11-01T09:50:00.000Z";
+      const monday = "2026-11-01T10:10:00.000Z";
+      await train(sunday);
+      await train(monday);
+      const { weeks, workouts } = await log(null, new Date("2026-11-01T10:30:00Z"));
+      expect(weeks[0]).toEqual({ weekStart: "2026-11-02", index: 22 });
+      expect(
+        workouts.map(({ templateName, localDate, weekStart }) => [
+          templateName,
+          localDate,
+          weekStart,
+        ])
+      ).toEqual([
+        [monday, "2026-11-02", "2026-11-02"],
+        [sunday, "2026-11-01", "2026-10-26"],
+      ]);
+    });
+
     it("shows every week once, eight at a time, back to the start date", async () => {
       const start = sinceInstant({ since: START, timeZone: "Europe/Lisbon" }).getTime();
       const at = (time: number) => new Date(time).toISOString();
