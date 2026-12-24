@@ -180,6 +180,33 @@ describe("SetChecklistRow", () => {
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ["Reps", { mode: "Reps", prior: { externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: 7 } }, "9", 9, "0", 90],
+    ["Seconds", { mode: "Duration", prior: { externalLoadKg: 0, actualReps: null, actualSeconds: 30, rpe: 7 } }, "4", 4, "5", 45],
+    ["RPE", { mode: "Reps", prior: { externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: 7 } }, "1", 1, "0", 10],
+  ])("replaces prefilled %s by typing, until something is typed", async (label, props, first, replaced, second, extended) => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SetChecklistRow {...baseProps} mode={props.mode} selected />);
+    const input = screen.getByLabelText(label);
+
+    // Focus, prior values that arrive late, and another press.
+    await user.click(input);
+    rerender(<SetChecklistRow {...baseProps} {...props} selected />);
+    await user.keyboard(first);
+    expect(input).toHaveValue(replaced);
+    await user.clear(input);
+    rerender(<SetChecklistRow key="again" {...baseProps} {...props} selected />);
+    const again = screen.getByLabelText(label);
+    await user.click(again);
+    await user.click(again);
+    await user.keyboard(first);
+    expect(again).toHaveValue(replaced);
+
+    await user.click(again);
+    await user.keyboard(second);
+    expect(again).toHaveValue(extended);
+  });
+
   it("completes once when ticked again while it saves", async () => {
     const user = userEvent.setup();
     const onComplete = vi.fn(() => new Promise<boolean>(() => {}));
