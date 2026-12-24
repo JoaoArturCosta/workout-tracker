@@ -166,6 +166,55 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
       expect(await stored(id)).toEqual(before);
     });
 
+    it("a copy waits for a save that is not committed, and copies what it saved", async () => {
+      const id = own.coachedTemplateId;
+      const holder = await pool.connect();
+      try {
+        const { rows } = await holder.query("select pg_backend_pid() as pid");
+        await holder.query("begin");
+        // What a save does: it locks the template and replaces its exercises.
+        await holder.query("select 1 from workout_templates where id = $1 for no key update", [
+          id,
+        ]);
+        await holder.query("update template_exercises set sets = 7 where template_id = $1", [id]);
+        const copied = template.duplicate({ id, newName: "Copy", newDayNumber: 4 });
+        copied.catch(() => {});
+        await untilBlockedBy(pool, rows[0].pid);
+        await holder.query("commit");
+        expect((await stored((await copied).id)).rows).toMatchObject([{ sets: 7 }]);
+      } finally {
+        holder.release(true);
+      }
+    });
+
+    it("a copy keeps an exercise that a save and a delete remove meanwhile", async () => {
+      const id = own.templateId;
+      const spare = "cd000000-0000-4000-8000-00000000bbbb";
+      await db
+        .insert(exercises)
+        .values({ id: spare, userId: person.client, name: "Spare", muscleGroup: "back", isCustom: true });
+      await template.update({ id, data: { exercises: [item(spare)] } });
+      const holder = await pool.connect();
+      try {
+        const { rows } = await holder.query("select pg_backend_pid() as pid");
+        await holder.query("begin");
+        // The copy has read the exercises by the time it needs this row, for its key.
+        await holder.query("select 1 from users where id = $1 for update", [person.client]);
+        const copied = outcome(template.duplicate({ id, newName: "Copy", newDayNumber: 4 }));
+        await untilBlockedBy(pool, rows[0].pid);
+        const removed = outcome(template.update({ id, data: { exercises: [] } })).then(
+          async (save) => [save, await outcome(as("client").exercise.delete({ id: spare }))]
+        );
+        // Long enough for a save that waits for nothing.
+        await Promise.race([removed, new Promise((resolve) => setTimeout(resolve, 500))]);
+        await holder.query("commit");
+        expect(await copied).toBe("ok");
+        expect(await removed).toEqual(["ok", "CONFLICT EXERCISE_IN_USE"]);
+      } finally {
+        holder.release(true);
+      }
+    });
+
     it("a template is theirs after the end, and Coached again after a new accept", async () => {
       const id = own.coachedTemplateId;
       const relationshipId = relationship.active;

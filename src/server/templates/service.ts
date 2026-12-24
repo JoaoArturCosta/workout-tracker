@@ -204,7 +204,8 @@ export const duplicateTemplate = ({
 }: TemplateScope & { newName: string; newDayNumber: number }) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
-    // Waits for a save, so the copy never has half of one.
+    // The copy waits for a save, and the next save for the copy. Without this an exercise
+    // could leave the template and be deleted between the read and the insert.
     const [found] = yield* tx.run((q) =>
       q
         .select({ id: workoutTemplates.id })
