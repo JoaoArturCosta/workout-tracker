@@ -165,7 +165,7 @@ function Days({ days }: Pick<ClientWeek, "days">) {
                   role="row"
                   className="grid grid-cols-2 gap-x-6 gap-y-1 py-3 md:table-row"
                 >
-                  <th role="rowheader" className="col-span-2 text-left font-medium md:py-2">
+                  <th role="rowheader" className="col-span-2 text-left font-medium md:py-2 md:whitespace-nowrap">
                     {formatDayName(locale, day.localDate)}
                   </th>
                   {DAY_FIELDS.map((field) => (
