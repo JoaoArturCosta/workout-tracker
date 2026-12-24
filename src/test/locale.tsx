@@ -52,11 +52,19 @@ export function Marked({ children }: { children: ReactNode }) {
   );
 }
 
+/** Without its marked messages, also where one holds another. */
+const unmarked = (text: string): string => {
+  const rest = text.replace(/⟦[^⟦⟧]*⟧/g, "");
+  return rest === text ? text : unmarked(rest);
+};
+
 const READ_ALOUD = ["aria-label", "alt", "placeholder", "title"];
 
 /**
  * The words on the page that did not come from a message, except those in
- * `allowed`: the brand, language names and data of the test.
+ * `allowed`: the brand, language names and data of the test. A value given to
+ * a message counts as part of it, so check labels such as a status in a
+ * Portuguese render.
  */
 export function untranslatedText(allowed: string[] = []): string[] {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -68,7 +76,7 @@ export function untranslatedText(allowed: string[] = []): string[] {
   return texts
     .map((text) =>
       allowed
-        .reduce((rest, word) => rest.replaceAll(word, ""), text.replace(/⟦[^⟧]*⟧/g, ""))
+        .reduce((rest, word) => rest.replaceAll(word, ""), unmarked(text))
         .trim()
     )
     .filter((text) => /\p{L}/u.test(text));
