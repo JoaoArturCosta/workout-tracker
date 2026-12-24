@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { UnsyncedWorkouts } from "@/components/sessions/unsynced-workouts";
 import { useAccount } from "@/hooks/use-account";
 import { useDeviceId } from "@/hooks/use-device-id";
+import { useWorkoutName } from "@/hooks/use-workout-name";
 import {
   adoptServer,
   dropReplacedWorkouts,
@@ -23,7 +24,7 @@ import { api } from "@/lib/trpc";
  */
 export function StoredWorkouts() {
   const t = useTranslations("storedWorkouts");
-  const tWorkout = useTranslations("workout");
+  const workoutName = useWorkoutName();
   const { status } = useSession();
   const { userId, known } = useAccount();
   const deviceId = useDeviceId();
@@ -65,7 +66,7 @@ export function StoredWorkouts() {
             <div>
               <p className="font-semibold">{t("activeWorkout")}</p>
               <p className="text-sm text-muted-foreground">
-                {t("savedHere", { name: stored.name ?? tWorkout("unnamed") })}
+                {t("savedHere", { name: workoutName(stored.name) })}
               </p>
             </div>
             <Link to="/sessions/$sessionId" params={{ sessionId: stored.sessionId }} className={buttonVariants()}>
