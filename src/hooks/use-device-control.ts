@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { useTranslations } from "use-intl";
+import { message } from "@/components/message";
 import { toast } from "@/components/ui/toast";
 
-import { useLatest } from "@/hooks/use-latest";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import { describeDevice } from "@/lib/device-label";
 import { LocalWorkoutError } from "@/lib/offline-workouts/local-error";
@@ -28,7 +27,6 @@ export function useDeviceControl({
   refresh: () => Promise<void>;
 }) {
   const { client } = api.useUtils();
-  const t = useLatest(useTranslations("deviceControl"));
   const report = useReportFailure();
   const [state, setState] = useState<ControlChange>("idle");
 
@@ -49,7 +47,7 @@ export function useDeviceControl({
     setState(next);
     try {
       await action();
-      toast.success(t.current(success));
+      toast.success(message(`deviceControl.${success}`));
     } catch (error) {
       report(error, {
         fallback: "controlFailed",

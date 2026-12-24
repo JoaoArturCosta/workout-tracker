@@ -11,7 +11,7 @@ export function useDeviceId(): string | null {
     let cancelled = false;
     getDeviceId()
       .then((id) => { if (!cancelled) setDeviceId(id); })
-      .catch((error: unknown) => report(error, { fallback: "storage" }));
+      .catch((error: unknown) => report(error, { fallback: "storage", id: "device-storage" }));
     return () => { cancelled = true; };
   }, [report]);
   return deviceId;

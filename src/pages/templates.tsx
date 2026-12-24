@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateTemplateForm } from "@/components/templates/create-template-form";
 import { EditTemplateForm } from "@/components/templates/edit-template-form";
 import { Clock, Copy, Edit, Plus, Archive, RotateCcw, Dumbbell } from "lucide-react";
+import { message } from "@/components/message";
 import { toast } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import { TEMPLATE_NAME_MAX } from "@/lib/schemas";
@@ -42,9 +43,9 @@ export default function TemplatesPage() {
   const templates = ((query.data ?? []) as AnyRecord[]);
   const report = useReportFailure();
   const onError = (error: unknown) => report(error, { overrides: { NOT_FOUND: "templateUnavailable" } });
-  const duplicate = templateApi.duplicate.useMutation({ onSuccess: () => { toast.success(t("duplicated")); refreshTemplates(); }, onError });
-  const archive = templateApi.archive.useMutation({ onSuccess: () => { toast.success(t("archived")); refreshTemplates(); }, onError });
-  const restore = templateApi.restore.useMutation({ onSuccess: () => { toast.success(t("restored")); refreshTemplates(); }, onError });
+  const duplicate = templateApi.duplicate.useMutation({ onSuccess: () => { toast.success(message("templateList.duplicated")); refreshTemplates(); }, onError });
+  const archive = templateApi.archive.useMutation({ onSuccess: () => { toast.success(message("templateList.archived")); refreshTemplates(); }, onError });
+  const restore = templateApi.restore.useMutation({ onSuccess: () => { toast.success(message("templateList.restored")); refreshTemplates(); }, onError });
 
   if (status === "loading") return <div className="container mx-auto p-6">{t("loading")}</div>;
   if (status === "unauthenticated") return <SignInRequired>{t("signIn")}</SignInRequired>;
