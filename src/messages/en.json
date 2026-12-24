@@ -2,7 +2,8 @@
   "nav": {
     "templates": "Templates",
     "sessions": "Sessions",
-    "progress": "Progress"
+    "progress": "Progress",
+    "clients": "Clients"
   },
   "dialog": {
     "close": "Close"
@@ -74,6 +75,16 @@
       "offline": "You are offline. An invite opens only with a connection.",
       "loading": "Loading the invite…",
       "failed": "Could not load the invite."
+    },
+    "clients": {
+      "offline": "You are offline. Your clients open only with a connection.",
+      "loading": "Loading your clients…",
+      "failed": "Could not load your clients."
+    },
+    "client": {
+      "offline": "You are offline. A client opens only with a connection.",
+      "loading": "Loading the client…",
+      "failed": "Could not load this client."
     },
     "tryAgain": "Try again"
   },
@@ -427,5 +438,50 @@
     "ending": "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
     "returning": "You worked with {coach} before. Your earlier profile, check-ins and reviews become visible to them again.",
     "agree": "I agree to share this, including health information, with {coach}."
+  },
+  "clients": {
+    "signIn": "Sign in to see your clients.",
+    "title": "Clients",
+    "invite": "Invite client",
+    "empty": "Invite your first client",
+    "emptyBody": "You get a link to send them. It shows what they will share with you, and they accept there.",
+    "active": "Active",
+    "invited": "Invited",
+    "ended": "Ended",
+    "linkUntil": "Link works until {date}",
+    "linkExpired": "Link expired on {date}",
+    "newLink": "New link",
+    "edit": "Edit",
+    "cancel": "Cancel invite",
+    "cancelTitle": "Cancel the invite for {client}?",
+    "cancelBody": "The link stops working.",
+    "end": "End coaching",
+    "endTitle": "End coaching {client}?",
+    "endBody": "You lose access to their data at once. You can invite them again later.",
+    "reinvite": "Invite again",
+    "linkFor": "Invite link for {client}",
+    "linkOnce": "Send it to your client now. You can't see this link again, but you can make a new one. It works once, until {date}.",
+    "linkDone": "Done",
+    "linkReplaced": "The link you sent before no longer works."
+  },
+  "inviteForm": {
+    "createTitle": "Invite a client",
+    "editTitle": "Edit invite",
+    "reinviteTitle": "Invite {client} again",
+    "label": "Name",
+    "labelHelp": "Only you see this name.",
+    "labelRefused": "Enter a name of up to 80 characters.",
+    "dateHelp": "You see their workouts and logs from this day on.",
+    "dateRefused": "Choose a date within a year of today.",
+    "dayPlaceholder": "Choose a day",
+    "dayHelp": "It can't change after your client accepts.",
+    "dayRefused": "Choose a day.",
+    "create": "Create link",
+    "save": "Save"
+  },
+  "client": {
+    "signIn": "Sign in to see this client.",
+    "back": "All clients",
+    "unnamed": "Client"
   }
 }

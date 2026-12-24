@@ -2,7 +2,8 @@
   "nav": {
     "templates": "Planos",
     "sessions": "Treinos",
-    "progress": "Progresso"
+    "progress": "Progresso",
+    "clients": "Clientes"
   },
   "dialog": {
     "close": "Fechar"
@@ -74,6 +75,16 @@
       "offline": "Estás offline. Um convite só abre com ligação.",
       "loading": "A carregar o convite…",
       "failed": "Não foi possível carregar o convite."
+    },
+    "clients": {
+      "offline": "Estás offline. Os teus clientes só abrem com ligação.",
+      "loading": "A carregar os teus clientes…",
+      "failed": "Não foi possível carregar os teus clientes."
+    },
+    "client": {
+      "offline": "Estás offline. Um cliente só abre com ligação.",
+      "loading": "A carregar o cliente…",
+      "failed": "Não foi possível carregar este cliente."
     },
     "tryAgain": "Tentar novamente"
   },
@@ -427,5 +438,50 @@
     "ending": "Podes terminar quando quiseres, e perde logo o acesso. O que partilhaste fica guardado até apagares a tua conta.",
     "returning": "Já trabalhaste com {coach}. O teu perfil, check-ins e avaliações anteriores voltam a ficar visíveis.",
     "agree": "Aceito partilhar estes dados, incluindo informação de saúde, com {coach}."
+  },
+  "clients": {
+    "signIn": "Inicia sessão para veres os teus clientes.",
+    "title": "Clientes",
+    "invite": "Convidar cliente",
+    "empty": "Convida o teu primeiro cliente",
+    "emptyBody": "Recebes um link para enviares. Mostra o que vai ser partilhado contigo, e é aí que se aceita.",
+    "active": "Ativos",
+    "invited": "Convidados",
+    "ended": "Terminados",
+    "linkUntil": "O link funciona até {date}",
+    "linkExpired": "O link expirou em {date}",
+    "newLink": "Novo link",
+    "edit": "Editar",
+    "cancel": "Cancelar convite",
+    "cancelTitle": "Cancelar o convite de {client}?",
+    "cancelBody": "O link deixa de funcionar.",
+    "end": "Terminar acompanhamento",
+    "endTitle": "Terminar o acompanhamento de {client}?",
+    "endBody": "Perdes logo o acesso aos seus dados. Podes voltar a convidar mais tarde.",
+    "reinvite": "Convidar novamente",
+    "linkFor": "Link de convite para {client}",
+    "linkOnce": "Envia-o já ao teu cliente. Não voltas a ver este link, mas podes criar outro. Funciona uma vez, até {date}.",
+    "linkDone": "Concluído",
+    "linkReplaced": "O link que enviaste antes já não funciona."
+  },
+  "inviteForm": {
+    "createTitle": "Convidar um cliente",
+    "editTitle": "Editar convite",
+    "reinviteTitle": "Convidar {client} novamente",
+    "label": "Nome",
+    "labelHelp": "Só tu vês este nome.",
+    "labelRefused": "Escreve um nome com até 80 caracteres.",
+    "dateHelp": "Vês os treinos e os registos a partir deste dia.",
+    "dateRefused": "Escolhe uma data a menos de um ano de hoje.",
+    "dayPlaceholder": "Escolhe um dia",
+    "dayHelp": "Não pode mudar depois de o teu cliente aceitar.",
+    "dayRefused": "Escolhe um dia.",
+    "create": "Criar link",
+    "save": "Guardar"
+  },
+  "client": {
+    "signIn": "Inicia sessão para veres este cliente.",
+    "back": "Todos os clientes",
+    "unnamed": "Cliente"
   }
 }

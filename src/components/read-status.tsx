@@ -11,7 +11,9 @@ interface ReadStatusProps {
     | "weeklyNumbers"
     | "recentActivity"
     | "alertSettings"
-    | "invite";
+    | "invite"
+    | "clients"
+    | "client";
   query: {
     data: unknown;
     isError: boolean;
