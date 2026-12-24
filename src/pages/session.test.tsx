@@ -173,7 +173,7 @@ describe("the workout page in Portuguese", () => {
   it("says that it is read-only", async () => {
     open({ workout: { controllerDeviceId: DEVICE_B } }, { wrapper: Portuguese });
     const dialog = await openControl("Opções do treino", "Controlo do dispositivo");
-    expect(within(dialog).getByText("Só leitura")).toBeVisible();
+    expect(within(dialog).getByText("Só de leitura")).toBeVisible();
   });
 });
 

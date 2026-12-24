@@ -61,7 +61,7 @@ it("neither shows nor logs the server's own words when it fails", async () => {
     "session.getCurrent": () => refuse(500, "INTERNAL_SERVER_ERROR", "Failed query: select …"),
   });
   await waitFor(() =>
-    expect(screen.getByText("⟦Unable to start the workout⟧")).toBeVisible()
+    expect(screen.getByText("⟦Unable to start the workout.⟧")).toBeVisible()
   );
   expect(untranslatedText()).toEqual([]);
   expect(logged.mock.calls).toEqual([

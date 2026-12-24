@@ -68,7 +68,7 @@ describe("useDeviceControl", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     open({ "device.handoff": () => refuse(500, "INTERNAL_SERVER_ERROR") });
     await press("Hand off");
-    expect(await screen.findByText(/^Unable to change control/)).toBeVisible();
+    expect(await screen.findByText("Unable to change control.")).toBeVisible();
     logged.mockRestore();
   });
 });

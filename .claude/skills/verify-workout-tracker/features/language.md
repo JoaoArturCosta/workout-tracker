@@ -165,11 +165,11 @@ Preconditions:
   ab wait --fn "!document.body.innerText.includes('mais tarde')"
   ```
 
-- **Hand off.** The second device shows the workout as `Só leitura`. Choose `Opções do treino`, `Controlo do dispositivo` on the first, then the second device. The first says `O controlo passou para o outro dispositivo`, and the second can edit.
+- **Hand off.** The second device shows the workout as `Só de leitura`. Choose `Opções do treino`, `Controlo do dispositivo` on the first, then the second device. The first says `O controlo passou para o outro dispositivo`, and the second can edit.
 
   ```bash
   b open "$WORKOUT"; b wait '[data-testid=workout-actions]'; b wait 2000
-  options "Controlo do dispositivo" b; b wait --text "Só leitura"; b wait 300; shoot lang-control-read-only b; b press Escape
+  options "Controlo do dispositivo" b; b wait --text "Só de leitura"; b wait 300; shoot lang-control-read-only b; b press Escape
   options "Controlo do dispositivo"; ab wait '[data-testid=controller-controls] li button'; ab wait 300; shoot lang-control
   ab click '[data-testid=controller-controls] li button'; ab wait --text "O controlo passou para o outro dispositivo"; ab press Escape
   b wait '[role=checkbox]:not([disabled])'

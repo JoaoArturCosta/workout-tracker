@@ -70,7 +70,7 @@ describe("useActiveWorkout", () => {
     await screen.findByText("loaded");
     act(() => speak("pt-PT"));
     await userEvent.click(screen.getByText("Complete"));
-    expect(await screen.findByText("Outro dispositivo controla este treino")).toBeVisible();
+    expect(await screen.findByText("Outro dispositivo controla este treino.")).toBeVisible();
   });
 
   it("says once that the server refused a change", async () => {
