@@ -41,6 +41,8 @@ describe("the rule against text outside the messages", () => {
     ["the answer no to a question", 'confirm({ title: t("sure"), cancelLabel: "Keep" })'],
     ["an error's words, taken out", "{ const { message } = error; toast.error(message); }"],
     ["an error's words, renamed", "{ const { message: words } = query.error; return <p>{words}</p>; }"],
+    ["the words of an error by a short name", "toast.error(err.message)"],
+    ["a cause's words", "{ const { message: words } = cause; return <p>{words}</p>; }"],
     ["a caught error's words", "{ try { save(); } catch ({ message }) { toast.error(message); } }"],
     ["the words taken out of an err", "{ const { message } = err; return <p>{message}</p>; }"],
     ["the words taken out of a cause", "{ const { message } = error.cause; return <p>{message}</p>; }"],
@@ -87,7 +89,7 @@ describe("the rule against text outside the messages", () => {
     "src/pages/planted.test.tsx",
     "src/components/planted.test.ts",
     "src/pages/progress.tsx",
-    "src/components/templates/planted.tsx",
+    "src/components/progress/planted.tsx",
   ])("leaves %s alone", async (filePath) => {
     expect(await refused("export const x = () => <p>Save</p>;", filePath)).toBe(0);
   });

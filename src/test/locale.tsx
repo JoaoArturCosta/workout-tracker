@@ -88,6 +88,8 @@ export function untranslatedText(allowed: string[] = []): string[] {
     // Reads out what the page also shows, and can still hold the words of an
     // earlier test.
     if (parentElement?.closest("[data-ui-sdk-announcer]")) continue;
+    // Out of sight: the value of a Select, for its form.
+    if (parentElement?.closest('[data-slot="select-form-input"]')) continue;
     texts.push(textContent ?? "");
   }
   for (const element of document.body.querySelectorAll("*")) {

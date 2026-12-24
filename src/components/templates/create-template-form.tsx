@@ -1,6 +1,9 @@
+import { useTranslations } from "use-intl";
+
+import { message } from "@/components/message";
 import { TemplateForm } from "@/components/templates/template-form";
+import { useExerciseList } from "@/components/templates/use-exercise-list";
 import { toast } from "@/components/ui/toast";
-import { useReportFailure } from "@/hooks/use-report-failure";
 import { api } from "@/lib/trpc";
 
 export function CreateTemplateForm({
@@ -10,20 +13,19 @@ export function CreateTemplateForm({
   onSuccess: () => void;
   selectedDay?: number;
 }) {
-  const report = useReportFailure();
+  const t = useTranslations("templateEditor");
   const create = api.template.create.useMutation({
     onSuccess: () => {
-      toast.success("Template created");
+      toast.success(message("templateEditor.created"));
       onSuccess();
     },
-    onError: (error) => report(error),
   });
   return (
     <TemplateForm
       initial={{ name: "", dayNumber: selectedDay, exercises: [] }}
-      submitLabel="Create template"
-      saving={create.isPending}
-      onSubmit={(values) => create.mutate(values)}
+      exercises={useExerciseList()}
+      submitLabel={t("create")}
+      onSave={(values) => create.mutateAsync(values)}
     />
   );
 }
