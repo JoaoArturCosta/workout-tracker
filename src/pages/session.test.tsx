@@ -161,6 +161,28 @@ describe("the workout page in Portuguese", () => {
     expect(screen.getByText("Estás offline. 2 alterações vão sincronizar mais tarde.")).toBeVisible();
   });
 
+  it("gives the reason why a workout cannot be loaded or stored", () => {
+    const { show } = open({ workout: null, serverError: "noWorkoutHere" }, { wrapper: Portuguese });
+    expect(
+      screen.getByText("Não foi possível carregar este treino. A tua conta não tem nenhum treino neste endereço.")
+    ).toBeVisible();
+    mocks.active = {
+      ...mocks.active,
+      server: serverWorkout(),
+      serverError: null,
+      sync: { type: "storage-error", message: "storage" },
+    };
+    show(<SessionPage sessionId={SESSION_ID} />);
+    expect(
+      screen.getByText("Não é possível guardar alterações neste dispositivo. Não foi possível usar o armazenamento deste dispositivo.")
+    ).toBeVisible();
+  });
+
+  it("names a workout that has no name", () => {
+    open({ workout: { templateName: null } }, { wrapper: Portuguese });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Treino$/);
+  });
+
   it("says who controls the workout and when a device was last seen", async () => {
     open({}, { wrapper: Portuguese });
     const dialog = await openControl("Opções do treino", "Controlo do dispositivo");

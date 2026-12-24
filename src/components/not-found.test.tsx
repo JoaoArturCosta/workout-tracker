@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Portuguese } from "@/test/locale";
@@ -22,7 +23,7 @@ function stubWorker(
     getRegistration: async () => ({ active: controller, ...found, update }),
   });
   vi.stubGlobal("navigator", { serviceWorker: worker, onLine });
-  return { takeOver: () => worker.dispatchEvent(new Event("controllerchange")) };
+  return { worker, takeOver: () => worker.dispatchEvent(new Event("controllerchange")) };
 }
 
 const newVersion = () => Object.assign(new EventTarget(), { state: "installing" });
@@ -117,7 +118,20 @@ describe("NotFound", () => {
     stubWorker({}, {}, false);
     open();
     expect(unknown()).toBeVisible();
+    expect(screen.getByRole("alert")).toBe(unknown());
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("decides before the first paint, so an answer it has does not flicker", () => {
+    const asked = vi.spyOn(stubWorker({}, {}, false).worker, "addEventListener");
+    const askedBeforePaint = vi.fn();
+    // Runs after the layout effects inside it, and before any other effect.
+    function Page({ children }: { children: ReactNode }) {
+      useLayoutEffect(() => askedBeforePaint(asked.mock.calls.length), []);
+      return children;
+    }
+    render(<Page><NotFound /></Page>, { wrapper: Portuguese });
+    expect(askedBeforePaint).toHaveBeenCalledWith(1);
   });
 
   it("reloads at once when a new version took over before", () => {
@@ -142,6 +156,17 @@ describe("NotFound", () => {
     open();
     expect(reload).toHaveBeenCalledOnce();
     expect(unknown()).toBeVisible();
+  });
+
+  it("reloads again in the same tab for a version after the next", () => {
+    stubWorker();
+    markAppReplaced();
+    open();
+    expect(reload).toHaveBeenCalledTimes(1);
+    cleanup();
+    vi.stubGlobal("__BUILD_ID__", "next");
+    open();
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it("does not reload another page after it is gone", () => {
