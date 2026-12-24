@@ -1,9 +1,15 @@
 import { and, asc, count, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
-import type { DayToSave, OwnWeekToRead } from "@/lib/checkins/input";
+import type { DayToSave, OwnWeekToRead, WeekToSave } from "@/lib/checkins/input";
 import { summarizeWeek } from "@/lib/checkins/summary";
-import { isDayOpen, offeredDays, readToday, weeksToReport } from "@/lib/checkins/window";
+import {
+  isDayOpen,
+  isWeekOpen,
+  offeredDays,
+  readToday,
+  weeksToReport,
+} from "@/lib/checkins/window";
 import { targetsInForce } from "@/lib/coaching/targets";
 import { addDays, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
@@ -21,6 +27,10 @@ import { sinceInstant } from "./since";
 type ReadDatabase = Pick<Database, "select">;
 
 const laterOf = (a: string, b: string) => (a > b ? a : b);
+
+/** Whether the coach sees a day of this week, so that it has a weekly check-in. */
+const reachesStart = (weekStart: string, { since }: Pick<Reader, "since">) =>
+  addDays(weekStart, 6) >= since;
 
 /** Both dates are included. It does not look at the start: that is up to the caller. */
 const listDays = (db: ReadDatabase, { athleteId }: Reader, from: string, to: string) =>
@@ -104,8 +114,8 @@ export const readOwnWeek = async (
   const { checkinWeekday, since, timeZone } = own;
   const today = readToday(device, now, timeZone);
   const week = await readWeek(db, own, weekStartOf(date, checkinWeekday));
-  const reportable = weeksToReport(today, checkinWeekday).filter(
-    (weekStart) => addDays(weekStart, 6) >= since
+  const reportable = weeksToReport(today, checkinWeekday).filter((weekStart) =>
+    reachesStart(weekStart, own)
   );
   const sent = await listWeeklies(db, own, reportable);
   const reports = reportable.map((weekStart) => ({
@@ -142,6 +152,35 @@ export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values
         .values({ userId: athleteId, localDate: date, ...changes })
         .onConflictDoUpdate({
           target: [dailyCheckins.userId, dailyCheckins.localDate],
+          set: changes,
+        })
+    );
+    return ok;
+  });
+
+/** Replaces the whole answer about one Coaching week. */
+export const saveWeek = (
+  { membership }: LockedAthlete,
+  { weekStart, ...answers }: WeekToSave
+) =>
+  Effect.gen(function* () {
+    if (!membership) return yield* refuse("RELATIONSHIP_NOT_FOUND");
+    const { relationshipId, checkinWeekday } = membership;
+    const tx = yield* Tx;
+    const updatedAt = yield* DateTime.nowAsDate;
+    if (
+      !isWeekOpen(weekStart, updatedAt, checkinWeekday) ||
+      !reachesStart(weekStart, membership)
+    ) {
+      return yield* refuse("CHECKIN_WEEK_NOT_OPEN");
+    }
+    const changes = { ...answers, updatedAt };
+    yield* tx.run((q) =>
+      q
+        .insert(weeklyCheckins)
+        .values({ relationshipId, weekStart, ...changes })
+        .onConflictDoUpdate({
+          target: [weeklyCheckins.relationshipId, weeklyCheckins.weekStart],
           set: changes,
         })
     );

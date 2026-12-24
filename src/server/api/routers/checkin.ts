@@ -1,9 +1,9 @@
 import { DateTime, Effect } from "effect";
 
-import { OwnWeekSchema, SaveDaySchema } from "@/lib/checkins/input";
+import { OwnWeekSchema, SaveDaySchema, SaveWeekSchema } from "@/lib/checkins/input";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { findMembership, writeAsClient } from "@/server/coaching/access";
-import { readOwnWeek, saveDay } from "@/server/coaching/checkins";
+import { readOwnWeek, saveDay, saveWeek } from "@/server/coaching/checkins";
 import { OkOutput, OwnWeekOutput } from "@/server/coaching/outputs";
 import { refuse } from "@/server/coaching/relationships";
 import { Db } from "@/server/effect/db";
@@ -39,6 +39,21 @@ export const checkinRouter = createTRPCRouter({
         Db.use((db) =>
           db.transaction(
             writeAsClient(ctx.self, (athlete) => saveDay(athlete, input))
+          )
+        )
+      )
+    ),
+
+  /** A week that has ended. `week` names it in `report`. */
+  saveWeek: protectedProcedure
+    .input(SaveWeekSchema)
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsClient(ctx.self, (athlete) => saveWeek(athlete, input))
           )
         )
       )

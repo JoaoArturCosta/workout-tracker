@@ -5,7 +5,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DAY_LIMITS } from "@/lib/coaching/limits";
+import { DAY_LIMITS, SCORE_LIMITS, WEEKLY_NOTE_LIMIT } from "@/lib/coaching/limits";
 import { addDays } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import {
@@ -23,10 +23,16 @@ import { runProcedure } from "@/server/effect/trpc";
 import { createTestDatabase } from "@/test/db";
 import { createTestContext, signedInAs } from "@/test/server-context";
 import { writeAsClient } from "./access";
-import { saveDay } from "./checkins";
+import { saveDay, saveWeek } from "./checkins";
 import { edgesOf } from "./testing/edges";
 import { untilBlockedBy } from "./testing/locks";
-import { createWorld, START_DATE, type Person, type RelationshipName } from "./testing/world";
+import {
+  createWorld,
+  currentWeek,
+  START_DATE,
+  type Person,
+  type RelationshipName,
+} from "./testing/world";
 
 const DAY = {
   weightKg: 81.35,
@@ -40,6 +46,7 @@ const DAY = {
 };
 const NO_DAY = Object.fromEntries(Object.keys(DAY).map((field) => [field, null]));
 const SCORES = { adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9 };
+const WEEK = { ...SCORES, summary: "Invented week" };
 const NO_TARGETS = {
   steps: null,
   caloriesKcal: null,
@@ -280,6 +287,118 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       expect(week.days.map(({ localDate }) => localDate)).toEqual(["2026-08-04", "2026-08-05"]);
       expect(week.sharedFrom).toBe("2026-08-05");
       expect(week.summary.averages.steps).toEqual({ average: 5000, days: 1 });
+    });
+  });
+
+  describe("a week", () => {
+    const weekStart = addDays(currentWeek("active"), -7);
+    const weekOf = async (name: RelationshipName, weekStart: string) =>
+      (await stored()).weeks.filter(
+        (row) => row.relationshipId === relationship[name] && row.weekStart === weekStart
+      );
+
+    it("is saved whole, and again when it is corrected", async () => {
+      const others = async () => {
+        const { days, weeks } = await stored();
+        return { days, weeks: weeks.filter((row) => row.weekStart !== weekStart) };
+      };
+      const before = await others();
+      expect(await mine.saveWeek({ weekStart, ...WEEK, summary: "  Invented week\n" })).toEqual({
+        ok: true,
+      });
+      expect(await weekOf("active", weekStart)).toMatchObject([WEEK]);
+      const corrected = { ...WEEK, hunger: 0, drive: 10, summary: null };
+      await mine.saveWeek({ weekStart, ...corrected, summary: "  " });
+      expect(await weekOf("active", weekStart)).toMatchObject([corrected]);
+      // Their other relationships have the same Coaching weeks in this test.
+      expect((await stored()).weeks.filter((row) => row.weekStart === weekStart)).toHaveLength(1);
+      expect(await others()).toEqual(before);
+      expect((await mine.week({ date: weekStart, today })).checkin).toEqual(corrected);
+    });
+
+    it("saved several times at once leaves one row, from one of the saves", async () => {
+      const scores = [1, 2, 3, 4];
+      await Promise.all(
+        scores.map((n) => mine.saveWeek({ weekStart, ...WEEK, hunger: n, stress: n }))
+      );
+      const rows = await weekOf("active", weekStart);
+      expect(rows).toHaveLength(1);
+      expect(scores).toContain(rows[0].hunger);
+      expect(rows[0].stress).toBe(rows[0].hunger);
+    });
+
+    it("of a client whose relationship ends first is refused and writes nothing", async () => {
+      const before = await stored();
+      const save = () => mine.saveWeek({ weekStart, ...WEEK });
+      expect(await endDuring(save)).toBe("RELATIONSHIP_NOT_FOUND");
+      expect(await stored()).toEqual(before);
+    });
+
+    it.each(["solo", "formerClient", "returningClient", "coachActive"] as const)(
+      "is not taken from someone without an Active coach: %s",
+      async (name) => {
+        const before = await stored();
+        expect(await refusal(as(name).checkin.saveWeek({ weekStart, ...WEEK }))).toBe(
+          "RELATIONSHIP_NOT_FOUND"
+        );
+        expect(await stored()).toEqual(before);
+      }
+    );
+
+    it.each([
+      // The last day of the week of 27 July, on every device.
+      ["2026-08-02T12:00:00Z", ["2026-07-20", "2026-07-27"], ["2026-07-13", "2026-08-03"]],
+      // Monday in Lisbon. In São Paulo it is still Sunday, so the server is as wide.
+      ["2026-08-02T23:30:00Z", ["2026-07-20", "2026-07-27"], ["2026-07-13", "2026-08-03"]],
+      ["2026-08-05T12:00:00Z", ["2026-07-27"], ["2026-07-20", "2026-08-03", "2026-08-10"]],
+      // Not the first day of a week.
+      ["2026-08-05T12:00:00Z", [], ["2026-07-26", "2026-07-28", "2026-08-02"]],
+    ])("can be saved at %s for %s and not for %s", async (now, open, closed) => {
+      await at(now);
+      const save = (weekStart: string) => refusal(mine.saveWeek({ weekStart, ...WEEK }));
+      for (const weekStart of open) {
+        expect({ weekStart, answer: await save(weekStart) }).toEqual({
+          weekStart,
+          answer: "accepted",
+        });
+        expect(await weekOf("active", weekStart)).toMatchObject([WEEK]);
+      }
+      const before = await stored();
+      for (const weekStart of closed) {
+        expect({ weekStart, answer: await save(weekStart) }).toEqual({
+          weekStart,
+          answer: "CHECKIN_WEEK_NOT_OPEN",
+        });
+      }
+      expect(await stored()).toEqual(before);
+    });
+
+    it("that ended before the start is refused, and one that reaches it is not", async () => {
+      const save = () => refusal(mine.saveWeek({ weekStart: "2026-07-27", ...WEEK }));
+      await at("2026-08-05T12:00:00Z", { startDate: "2026-08-03" });
+      expect(await save()).toBe("CHECKIN_WEEK_NOT_OPEN");
+      expect(await weekOf("active", "2026-07-27")).toEqual([]);
+      await at("2026-08-05T12:00:00Z", { startDate: "2026-08-02" });
+      expect(await save()).toBe("accepted");
+    });
+
+    it("that the form names can always be saved", async () => {
+      // Every hour of nine days across the end of daylight saving, on three devices.
+      for (let hour = 0; hour < 216; hour += 5) {
+        const now = new Date(Date.parse("2026-10-20T00:30:00Z") + hour * 3_600_000);
+        await at(now.toISOString());
+        for (const timeZone of ["Pacific/Kiritimati", "Europe/Lisbon", "Pacific/Pago_Pago"]) {
+          const today = new Intl.DateTimeFormat("sv-SE", { timeZone }).format(now);
+          const { report, openDays } = await mine.week({ date: today, today });
+          const { weekStart } = report!;
+          expect({ now, timeZone, answer: await refusal(mine.saveWeek({ weekStart, ...WEEK })) })
+            .toEqual({ now, timeZone, answer: "accepted" });
+          for (const date of [openDays.from, openDays.to]) {
+            expect({ now, date, answer: await refusal(mine.saveDay({ date, values: DAY })) })
+              .toEqual({ now, date, answer: "accepted" });
+          }
+        }
+      }
     });
   });
 
@@ -551,6 +670,52 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       }
     });
 
+    it("in a week is refused before a write is sent", async () => {
+      await at("2026-08-05T12:00:00Z");
+      const statements = spyOnStatements();
+      const written = () => statements().filter(isWrite).length;
+      const week = { weekStart: "2026-07-27", ...WEEK };
+      const save = async (more: object) =>
+        (await post("client", "checkin.saveWeek", { ...week, ...more })).status;
+      for (const [field, limit] of Object.entries({
+        ...SCORE_LIMITS,
+        summary: WEEKLY_NOTE_LIMIT,
+      })) {
+        const { inside, outside } = edgesOf(limit);
+        for (const value of inside) {
+          const before = written();
+          expect({ field, value, status: await save({ [field]: value }) }).toEqual({
+            field,
+            value,
+            status: 200,
+          });
+          const { checkin } = await mine.week({ date: "2026-07-27", today: "2026-08-05" });
+          expect(checkin).toEqual({ ...WEEK, [field]: value });
+          expect(written()).toBe(before + 1);
+        }
+        const before = { rows: await stored(), written: written() };
+        // The table takes a week without a score. The form does not.
+        const more = field === "summary" ? ["a\0b", 1] : [null, 0.5, "1"];
+        for (const value of [...outside, ...more, undefined]) {
+          expect({ field, value, status: await save({ [field]: value }) }).toEqual({
+            field,
+            value,
+            status: 400,
+          });
+        }
+        expect({ rows: await stored(), written: written() }).toEqual(before);
+      }
+      for (const more of [
+        { notes: "x" },
+        { relationshipId: relationship.ended },
+        { weekStart: "1999-12-27" },
+        { weekStart: "2101-01-03" },
+        { weekStart: null },
+      ]) {
+        expect({ more, status: await save(more) }).toEqual({ more, status: 400 });
+      }
+    });
+
     it.each([
       ["a field nobody listed", { date: today, values: { ...DAY, notes: "x" } }],
       ["a field in the wrong place", { date: today, values: DAY, steps: 1 }],
@@ -583,6 +748,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         );
     };
     const HEALTH = /Invented|81\.35|2100|9000/;
+    const weekStart = addDays(currentWeek("active"), -7);
+    const week = { weekStart, ...SCORES, summary: SECRET };
 
     it("holds nothing about a refused request, nor does the answer hold the text", async () => {
       const logged = spyOnLog();
@@ -593,14 +760,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         await post("client", "checkin.saveDay", day({ extra: SECRET })),
         await post("client", "checkin.saveDay", { ...secret, date: "2026-01-01" }),
         await post("formerClient", "checkin.saveDay", secret),
+        await post("client", "checkin.saveWeek", { ...week, stress: 11 }),
+        await post("client", "checkin.saveWeek", { ...week, summary: SECRET.repeat(300) }),
+        await post("client", "checkin.saveWeek", { ...week, summary: `${SECRET}\0` }),
+        await post("client", "checkin.saveWeek", { ...week, weekStart: today }),
+        await post("formerClient", "checkin.saveWeek", week),
       ];
-      expect(answers.map(({ status }) => status)).toEqual([400, 400, 400, 409, 404]);
+      expect(answers.map(({ status }) => status)).toEqual([
+        400, 400, 400, 409, 404, 400, 400, 400, 409, 404,
+      ]);
       expect(answers.map(({ body }) => body).join()).not.toMatch(HEALTH);
       expect(logged()).toEqual([]);
     });
 
     it("holds the statement of a failed query without its values", async () => {
       await mine.saveDay({ date: today, values: { steps: 1 } });
+      await mine.saveWeek({ ...week, summary: null });
       const slow = createTestDatabase({ options: "-c lock_timeout=200" });
       const other = await pool.connect();
       const logged = spyOnLog();
@@ -609,42 +784,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         await other.query("select 1 from daily_checkins where user_id = $1 for update", [
           person.client,
         ]);
-        const { status, body } = await post("client", "checkin.saveDay", secret, slow.db);
-        expect(status).toBe(500);
-        expect(body).not.toMatch(HEALTH);
+        await other.query("select 1 from weekly_checkins where relationship_id = $1 for update", [
+          relationship.active,
+        ]);
+        const answers = [
+          await post("client", "checkin.saveDay", secret, slow.db),
+          await post("client", "checkin.saveWeek", week, slow.db),
+        ];
+        expect(answers.map(({ status }) => status)).toEqual([500, 500]);
+        expect(answers.map(({ body }) => body).join()).not.toMatch(HEALTH);
       } finally {
         other.release(true);
         await slow.pool.end();
       }
       const lines = logged();
-      expect(lines).toHaveLength(1);
+      expect(lines).toHaveLength(2);
       expect(lines[0]).toMatch(/55P03/);
       expect(lines[0]).toContain('insert into "daily_checkins"');
-      expect(lines[0]).not.toMatch(HEALTH);
+      expect(lines[1]).toMatch(/55P03/);
+      expect(lines[1]).toContain('insert into "weekly_checkins"');
+      expect(lines.join()).not.toMatch(HEALTH);
     });
 
     // The input refuses this value first. Only a mistake in the code gets here.
     it("holds the name of a check that refused a row, and nothing of the row", async () => {
       const logged = spyOnLog();
-      const save = runProcedure(
-        makeAppRuntime(db),
+      const saves = [
         Db.use((one) =>
           one.transaction(
             writeAsClient(signedInAs(person.client), (athlete) =>
               saveDay(athlete, { date: today, values: { ...DAY, sleepHours: 25 } })
             )
           )
-        )
-      );
-      const error = await save.then(
-        () => null,
-        (error) => error
-      );
-      logServerError({ path: "x", error });
+        ),
+        Db.use((one) =>
+          one.transaction(
+            writeAsClient(signedInAs(person.client), (athlete) => saveWeek(athlete, { ...week, stress: 11 }))
+          )
+        ),
+      ];
+      for (const save of saves) {
+        const error = await runProcedure(makeAppRuntime(db), save).then(
+          () => null,
+          (error) => error
+        );
+        logServerError({ path: "x", error });
+      }
       const lines = logged();
-      expect(lines).toHaveLength(1);
+      expect(lines).toHaveLength(2);
       expect(lines[0]).toContain("daily_checkins_range_check");
-      expect(lines[0]).not.toMatch(HEALTH);
+      expect(lines[1]).toContain("weekly_checkins_range_check");
+      expect(lines.join()).not.toMatch(HEALTH);
     });
   });
 });

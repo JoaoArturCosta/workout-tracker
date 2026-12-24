@@ -157,6 +157,7 @@ export const WRITES: Partial<Record<ProcedurePath, string>> = {
   "coach.clients.updateNotes": "coach_notes",
   "coach.clients.setTargets": "daily_targets",
   "checkin.saveDay": "daily_checkins",
+  "checkin.saveWeek": "weekly_checkins",
 };
 
 /**

@@ -1,7 +1,12 @@
 import { z } from "zod";
 
-import { CHECKIN_DATE_LIMIT, DAY_LIMITS } from "@/lib/coaching/limits";
-import { date, number } from "@/lib/coaching/profile";
+import {
+  CHECKIN_DATE_LIMIT,
+  DAY_LIMITS,
+  SCORE_LIMITS,
+  WEEKLY_NOTE_LIMIT,
+} from "@/lib/coaching/limits";
+import { date, number, text } from "@/lib/coaching/profile";
 
 // What a client may send. As for the profile, everything the tables would refuse is
 // refused here, and every object is strict.
@@ -28,6 +33,24 @@ export const DaySchema = z
   );
 export const SaveDaySchema = z.object({ date: CheckinDateSchema, values: DaySchema }).strict();
 export type DayToSave = z.infer<typeof SaveDaySchema>;
+
+const score = ({ min, max }: (typeof SCORE_LIMITS)[keyof typeof SCORE_LIMITS]) =>
+  z.number().int().min(min).max(max);
+
+/** Saved whole. Every score is needed, and only the text can be empty. */
+export const SaveWeekSchema = z
+  .object({
+    weekStart: CheckinDateSchema,
+    adherence: score(SCORE_LIMITS.adherence),
+    hunger: score(SCORE_LIMITS.hunger),
+    sleepQuality: score(SCORE_LIMITS.sleepQuality),
+    energy: score(SCORE_LIMITS.energy),
+    stress: score(SCORE_LIMITS.stress),
+    drive: score(SCORE_LIMITS.drive),
+    summary: text(WEEKLY_NOTE_LIMIT),
+  })
+  .strict();
+export type WeekToSave = z.infer<typeof SaveWeekSchema>;
 
 /** `date` is any day of the week to show. `today` is the date on the device. */
 export const OwnWeekSchema = z

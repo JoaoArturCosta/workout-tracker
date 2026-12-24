@@ -130,6 +130,16 @@ export const matrix: Matrix = {
       cardioMinutes: 1,
     },
   }),
+  "checkin.saveWeek": ({ lastWeek }) => ({
+    weekStart: lastWeek,
+    adherence: 1,
+    hunger: 1,
+    sleepQuality: 1,
+    energy: 1,
+    stress: 1,
+    drive: 1,
+    summary: "Changed",
+  }),
 
   "exercise.getAll": () => ({}),
   "exercise.getCustom": () => undefined,
