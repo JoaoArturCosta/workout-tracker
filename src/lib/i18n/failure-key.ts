@@ -15,6 +15,7 @@ import {
 import type en from "@/messages/en.json";
 import type { AccessError } from "@/server/coaching/access";
 import type { CoachingError } from "@/server/coaching/relationships";
+import type { ExerciseError } from "@/server/exercises/service";
 import type { TemplateError } from "@/server/templates/service";
 import type { WorkoutCommandErrorCode } from "@/server/workouts/command-service";
 import type { ControllerErrorCode } from "@/server/workouts/controller-service";
@@ -33,6 +34,7 @@ type ServerErrorCode =
   | ControllerErrorCode
   | WorkoutCommandErrorCode
   | TemplateError["code"]
+  | ExerciseError["code"]
   | AccessError["code"]
   | CoachingError["code"];
 
@@ -68,6 +70,12 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   START_FAILED: "startFailed",
   TEMPLATE_NOT_FOUND: "templateUnavailable",
   TEMPLATE_ARCHIVED: "templateArchived",
+  TEMPLATE_COACHED: "templateCoached",
+  TEMPLATE_NOT_COACHED: "templateNotCoached",
+  EXERCISE_REPEATED: "exerciseRepeated",
+  EXERCISE_NOT_AVAILABLE: "exerciseNotAvailable",
+  EXERCISE_NOT_FOUND: "exerciseNotFound",
+  EXERCISE_IN_USE: "exerciseInUse",
   EMPTY_TEMPLATE: "templateEmpty",
   ACTIVE_WORKOUT_EXISTS: "otherWorkoutStarted",
   DEVICE_NOT_FOUND: "deviceNotFound",
