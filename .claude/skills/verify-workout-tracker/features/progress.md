@@ -8,6 +8,7 @@ An athlete reviews ended workouts, totals and per-exercise figures, and logs bod
 - `prog-history` lists ended workouts and opens one read-only.
 - `prog-analytics` shows estimated 1RM and volume for a Reps exercise.
 - `prog-weight` logs body weight and shows it on Home.
+- `prog-failed-save` says that a save failed, without database details.
 
 ## How to get to it (user POV)
 
@@ -53,8 +54,25 @@ Preconditions:
   $V sql "select weight, unit from body_weight_logs" | tee "$EVIDENCE/prog-weight-db.txt"
   ```
 
+- **Failed save.** Hide the table, enter 81.25 and choose `Log`. The toast reads `Something went wrong. Please try again.` and the page shows no SQL. The app log names the failed query and holds no weight. Put the table back: the same weight is saved.
+
+  ```bash
+  ab open $BASE/progress; ab wait '#body-weight'
+  $V sql "alter table body_weight_logs rename to body_weight_logs_hidden"
+  ab fill '#body-weight' 81.25; ab find role button click --name "Log" --exact
+  ab wait --text "Something went wrong. Please try again."; ab screenshot "$EVIDENCE/prog-failed-save.png"
+  ab wait --fn "!/Failed query|insert into|params/.test(document.body.innerText)"
+  $V sql "alter table body_weight_logs_hidden rename to body_weight_logs"
+  grep -A6 "tRPC failed" "$APP_LOG" | tee "$EVIDENCE/prog-failed-save-log.txt" | grep "insert into"
+  ! grep -q "81.25" "$APP_LOG"
+  ab open $BASE/progress; ab wait '#body-weight'; ab fill '#body-weight' 81.25
+  ab find role button click --name "Log" --exact; ab wait --text "Body weight logged"
+  $V expect "select count(*) from body_weight_logs where weight = 81.25" 1
+  ```
+
 ## Gotchas
 
+- `prog-failed-save` is the one recipe that changes the database with `sql`: it causes the failure, not the result. If it stops halfway, rename the table back or run `down`.
 - The `Weight` label exists here and on the workout page. Use `#body-weight` here.
 - Pages cache results for minutes, but ending a workout or logging a weight refreshes them, also through a nav link. Changes made with `sql` need `ab open`.
 - The `Timeframe` picker filters the history list and all four totals. It starts at `Month`; `All time` shows everything. `Ended workouts` reads `50+` when there are more than the 50 it lists.
