@@ -22,8 +22,6 @@ describe("push readiness", () => {
     const service = createReadinessService({
       repository,
       sendTestPush,
-      createNonce: () => "ready-random-nonce-123456",
-      createId: () => "f3d8f90a-cc85-41f2-aaed-b97830f8dbd0",
     });
     const startedAt = new Date("2026-07-27T12:00:00.000Z");
 
@@ -56,21 +54,15 @@ describe("push readiness", () => {
     const service = createReadinessService({
       repository,
       sendTestPush: vi.fn().mockResolvedValue({ status: "rejected" }),
-      createNonce: () => "ready-random-nonce-123456",
-      createId: () => "f3d8f90a-cc85-41f2-aaed-b97830f8dbd0",
     });
 
-    await expect(
-      service.start({
-        userId: "user-1",
-        deviceId: "device-1",
-        subscriptionId: "subscription-1",
-        now: new Date("2026-07-27T12:00:00.000Z"),
-      })
-    ).resolves.toMatchObject({ status: "Failed" });
-    expect(repository.failAttempt).toHaveBeenCalledWith(
-      "f3d8f90a-cc85-41f2-aaed-b97830f8dbd0",
-      "PushRejected"
-    );
+    const attempt = await service.start({
+      userId: "user-1",
+      deviceId: "device-1",
+      subscriptionId: "subscription-1",
+      now: new Date("2026-07-27T12:00:00.000Z"),
+    });
+    expect(attempt.status).toBe("Failed");
+    expect(repository.failAttempt).toHaveBeenCalledWith(attempt.id, "PushRejected");
   });
 });
