@@ -91,6 +91,11 @@
       "loading": "A carregar o teu acompanhamento…",
       "failed": "Não foi possível carregar o teu acompanhamento."
     },
+    "profile": {
+      "offline": "Estás offline. O teu perfil só abre com ligação.",
+      "loading": "A carregar o teu perfil…",
+      "failed": "Não foi possível carregar o teu perfil."
+    },
     "tryAgain": "Tentar novamente"
   },
   "home": {
@@ -495,5 +500,64 @@
     "end": "Terminar acompanhamento",
     "endTitle": "Terminar o acompanhamento com {coach}?",
     "endBody": "{coach} perde logo o acesso aos teus dados. Para recomeçar, precisas de um novo convite."
+  },
+  "profile": {
+    "signIn": "Inicia sessão para veres o teu perfil.",
+    "title": "O teu perfil",
+    "noCoach": "Neste momento não tens treinador, por isso não há perfil para preencheres.",
+    "home": "Voltar ao início",
+    "intakeTitle": "Sobre ti",
+    "intakeHelp": "O teu treinador vê o que escreveres aqui. Todos os campos são opcionais e podes mudá-los mais tarde.",
+    "skip": "Saltar por agora"
+  },
+  "profileField": {
+    "withUnit": "{label} ({unit})",
+    "amount": "{value} {unit}",
+    "birthYear": "Ano de nascimento",
+    "heightCm": "Altura",
+    "goal": "Objetivo",
+    "targetWeightKg": "Peso-alvo",
+    "targetDate": "Data do peso-alvo",
+    "activityLevel": "Nível de atividade",
+    "allergies": "Alergias",
+    "dislikedFoods": "Alimentos evitados",
+    "foodRestrictions": "Restrições alimentares",
+    "medication": "Medicação",
+    "steps": "Passos por dia",
+    "caloriesKcal": "Calorias",
+    "proteinG": "Proteína",
+    "carbsG": "Hidratos de carbono",
+    "fatG": "Gordura",
+    "sleepHours": "Sono",
+    "cardioMinutesWeek": "Cardio por semana",
+    "workoutsWeek": "Treinos por semana",
+    "waterL": "Água",
+    "planLabel": "Nome do plano",
+    "nextPaymentDate": "Data do próximo pagamento",
+    "notes": "Notas privadas"
+  },
+  "unit": {
+    "cm": "cm",
+    "kg": "kg",
+    "g": "g",
+    "kcal": "kcal",
+    "hours": "h",
+    "minutes": "min",
+    "liters": "L"
+  },
+  "targets": {
+    "title": "Metas diárias",
+    "thisWeek": "Esta semana",
+    "nextWeek": "Próxima semana, a partir de {date}",
+    "setOn": "Definidas a {date}",
+    "none": "Sem metas definidas."
+  },
+  "draftForm": {
+    "save": "Guardar",
+    "saved": "Guardado",
+    "wholeRefused": "Escreve um número inteiro de {min} a {max}.",
+    "decimalRefused": "Escreve um número de {min} a {max}, com {decimals, plural, one {# casa decimal} other {# casas decimais}} no máximo.",
+    "dateRefused": "Escreve uma data completa de {min} a {max}.",
+    "textRefused": "Escreve no máximo {max} caracteres."
   }
 }

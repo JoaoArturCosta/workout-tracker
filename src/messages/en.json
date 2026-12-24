@@ -91,6 +91,11 @@
       "loading": "Loading your coaching…",
       "failed": "Could not load your coaching."
     },
+    "profile": {
+      "offline": "You are offline. Your profile opens only with a connection.",
+      "loading": "Loading your profile…",
+      "failed": "Could not load your profile."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -495,5 +500,64 @@
     "end": "End coaching",
     "endTitle": "End coaching with {coach}?",
     "endBody": "{coach} loses access to your data at once. To start again, you need a new invite."
+  },
+  "profile": {
+    "signIn": "Sign in to see your profile.",
+    "title": "Your profile",
+    "noCoach": "You have no coach right now, so there is no profile to fill in.",
+    "home": "Back to home",
+    "intakeTitle": "About you",
+    "intakeHelp": "Your coach sees what you write here. Every field is optional, and you can change it later.",
+    "skip": "Skip for now"
+  },
+  "profileField": {
+    "withUnit": "{label} ({unit})",
+    "amount": "{value} {unit}",
+    "birthYear": "Birth year",
+    "heightCm": "Height",
+    "goal": "Goal",
+    "targetWeightKg": "Target weight",
+    "targetDate": "Target weight date",
+    "activityLevel": "Activity level",
+    "allergies": "Allergies",
+    "dislikedFoods": "Foods avoided",
+    "foodRestrictions": "Food restrictions",
+    "medication": "Medication",
+    "steps": "Steps per day",
+    "caloriesKcal": "Calories",
+    "proteinG": "Protein",
+    "carbsG": "Carbs",
+    "fatG": "Fat",
+    "sleepHours": "Sleep",
+    "cardioMinutesWeek": "Cardio per week",
+    "workoutsWeek": "Workouts per week",
+    "waterL": "Water",
+    "planLabel": "Plan name",
+    "nextPaymentDate": "Next payment date",
+    "notes": "Private notes"
+  },
+  "unit": {
+    "cm": "cm",
+    "kg": "kg",
+    "g": "g",
+    "kcal": "kcal",
+    "hours": "h",
+    "minutes": "min",
+    "liters": "L"
+  },
+  "targets": {
+    "title": "Daily targets",
+    "thisWeek": "This week",
+    "nextWeek": "Next week, from {date}",
+    "setOn": "Set on {date}",
+    "none": "No targets set."
+  },
+  "draftForm": {
+    "save": "Save",
+    "saved": "Saved",
+    "wholeRefused": "Enter a whole number from {min} to {max}.",
+    "decimalRefused": "Enter a number from {min} to {max}, with at most {decimals, plural, one {# decimal place} other {# decimal places}}.",
+    "dateRefused": "Enter a full date from {min} to {max}.",
+    "textRefused": "Write at most {max} characters."
   }
 }
