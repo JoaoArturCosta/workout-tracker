@@ -6,6 +6,7 @@ An athlete types the load of a set with a comma or a point, in either language o
 
 - `load-comma` stores `78,5` as 78.5 and shows it the way the language writes it.
 - `load-point` stores `78.5` as 78.5, also in Portuguese.
+- `load-press` replaces a load nobody typed, also when its field is pressed again.
 - `load-refused` explains `abc` and an empty load, and stores nothing.
 - `load-open` keeps a completed row open while its edit is refused.
 - `load-exact` sends a stored load with three decimals back unchanged when only the reps change.
@@ -33,8 +34,8 @@ Preconditions:
   choose() { "${2:-ab}" click "[data-testid=set-row-$1] [role=button]"; "${2:-ab}" wait 200; "${2:-ab}" eval "document.activeElement === document.querySelector('$(row "$1" external-load)')" | grep -qx true; }
   # Checks what a field of a set holds, and prints it.
   holds() { local value; value=$(ab get value "$(row "$1" "$2")"); echo "set $1 $2: $value"; [ "$value" = "$3" ]; }
-  # Types over whatever the field holds, like a person: click, then keys. Start
-  # from another field: a click in the field that has focus only moves the caret.
+  # Types over whatever the field holds, like a person: click, then keys. After
+  # typing in the field, start from another one: there a click places the caret.
   over() { ab click "$(row "$1" external-load)"; ab keyboard type "$2"; holds "$1" external-load "$2"; }
   empty() { ab click "$(row "$1" actual-value)"; ab click "$(row "$1" external-load)"; ab press Backspace; ab eval "document.activeElement.value === ''" | grep -qx true; }
   # One picture on a phone and one on a wide screen.
@@ -53,6 +54,16 @@ Preconditions:
   stored 78.5x8 | tee "$EVIDENCE/load-comma-$LANGUAGE-db.txt"
   choose 1
   holds 1 external-load "$SHOWN"; shoot load-comma
+  ```
+
+- **Press the focused load.** Set 1 is open and its load has the focus, holding `78.5`. Click it again and type `10`: it holds `10`, not `78.510`. Click once more and type `,5`: it holds `10,5`, because a click after typing places the caret. Leaving saves 10.5. Then click `Reps`, click the load twice and type `78,5`: it replaces the 10.5.
+
+  ```bash
+  over 1 10
+  ab click "$(row 1 external-load)"; ab keyboard type ",5"; holds 1 external-load "10,5"
+  ab press Tab; stored 10.5x8 | tee "$EVIDENCE/load-press-$LANGUAGE-db.txt"
+  ab click "$(row 1 actual-value)"; ab click "$(row 1 external-load)"
+  over 1 "78,5"; ab press Tab; stored 78.5x8
   ```
 
 - **Type letters.** On set 2, type `abc` and tick the set. Nothing is said while typing. Then the message shows under `Weight`, the set stays open, and nothing is stored. Clearing the field is refused too, and never stored as 0.
