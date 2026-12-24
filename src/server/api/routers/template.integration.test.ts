@@ -322,6 +322,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
 
   describe("update", () => {
     it("replaces the exercises", async () => {
+      const before = await stored();
       const answer = await call("update", {
         id: push,
         data: { name: "Push 2", dayNumber: 4, exercises: [{ ...plankInput, orderIndex: 0 }] },
@@ -336,6 +337,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
         })
       );
       expect(saved.body.result.data.template_exercises[0].id).not.toBe(pushPlank.id);
+      // Exercise rows name no athlete, so a delete too wide would reach everyone's.
+      const after = await stored();
+      const others = ({ rows }: typeof before) => rows.filter(({ row }) => row.templateId !== push);
+      expect(others(before).map(({ row }) => row.templateId)).toEqual([archived, foreign]);
+      expect(others(after)).toEqual(others(before));
     });
 
     it("removes every exercise for an empty list", async () => {
