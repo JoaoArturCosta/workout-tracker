@@ -277,7 +277,7 @@
   },
   "restTimer": {
     "title": "Descanso",
-    "remaining": "Faltam {time}",
+    "remaining": "Tempo restante: {time}",
     "finished": "Descanso terminado",
     "started": "Começou às {time}",
     "skip": "Saltar descanso"
