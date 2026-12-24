@@ -341,5 +341,30 @@
     },
     "handedOff": "Controller handed off",
     "tookOver": "This device now controls the workout"
+  },
+  "templateList": {
+    "loading": "Loading…",
+    "signIn": "Sign in to manage workout templates.",
+    "title": "Workout templates",
+    "intro": "Set your Reps and Duration exercise targets.",
+    "create": "Create template",
+    "editTitle": "Edit template",
+    "day": "Day {day}",
+    "exercises": "{count} exercises",
+    "sets": "{count} sets",
+    "rest": "{seconds} sec rest",
+    "unnamedExercise": "Exercise",
+    "repsTarget": "{min}-{max} reps",
+    "durationTarget": "{seconds} sec",
+    "isArchived": "Archived",
+    "edit": "Edit",
+    "duplicate": "Duplicate",
+    "archive": "Archive",
+    "restore": "Restore",
+    "copyOf": "{name} (Copy)",
+    "duplicated": "Template duplicated",
+    "archived": "Template archived",
+    "restored": "Template restored",
+    "noneForDay": "No templates for Day {day}."
   }
 }

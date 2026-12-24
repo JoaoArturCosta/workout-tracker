@@ -2,7 +2,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { TEMPLATE_NAME_MAX } from "@/lib/schemas";
 import { refuse, renderWithApi } from "@/test/api";
+import { English, Portuguese } from "@/test/locale";
 import HomePage from "./home";
 import ProgressPage from "./progress";
 import SessionsPage from "./sessions";
@@ -156,7 +158,10 @@ describe("body weight", () => {
   });
 });
 
-it("duplicates a template whose name is already as long as allowed", async () => {
+it.each([
+  ["English", English, "Duplicate", `${"N".repeat(43)} (Copy)`],
+  ["Portuguese", Portuguese, "Duplicar", `${"N".repeat(42)} (cópia)`],
+])("duplicates a template whose name is already as long as allowed, in %s", async (_language, wrapper, action, newName) => {
   const user = userEvent.setup();
   const template = {
     id: "t",
@@ -165,20 +170,25 @@ it("duplicates a template whose name is already as long as allowed", async () =>
     archivedAt: null,
     template_exercises: [],
   };
-  const { request } = renderWithApi(<TemplatesPage />, {
-    ...empty,
-    "template.getAll": () => [template],
-    "template.duplicate": () => template,
-  });
+  const { request } = renderWithApi(
+    <TemplatesPage />,
+    {
+      ...empty,
+      "template.getAll": () => [template],
+      "template.duplicate": () => template,
+    },
+    { wrapper }
+  );
   const card = (await screen.findByText(template.name)).closest<HTMLElement>('[data-slot="card"]')!;
-  await user.click(within(card).getByRole("button", { name: "Duplicate" }));
+  await user.click(within(card).getByRole("button", { name: action }));
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith("template.duplicate", {
       id: "t",
       newDayNumber: 2,
-      newName: `${"N".repeat(43)} (Copy)`,
+      newName,
     })
   );
+  expect(newName).toHaveLength(TEMPLATE_NAME_MAX);
 });
 
 it("does not show the server's own words when a template action fails", async () => {
