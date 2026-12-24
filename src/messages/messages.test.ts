@@ -160,6 +160,19 @@ describe("messages", () => {
     expect(wrong).toEqual([]);
   });
 
+  it.each([["en", english], ["pt-PT", portuguese]])("has each plural in its own branch in %s", (_locale, messages) => {
+    // In both languages the plural of a sentence here is the longer one.
+    const swapped = Object.keys(messages).filter((key) =>
+      parse(messages[key]).some(
+        (element) =>
+          element.type === TYPE.plural &&
+          wordsOf(element.options.one.value).join("").length >=
+            wordsOf(element.options.other.value).join("").length
+      )
+    );
+    expect(swapped).toEqual([]);
+  });
+
   it("holds no English in the Portuguese file", () => {
     const untranslated = Object.keys(english).filter(
       (key) =>
