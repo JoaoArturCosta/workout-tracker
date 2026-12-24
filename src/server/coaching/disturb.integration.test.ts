@@ -29,6 +29,23 @@ const PROTECTED = [
   "readable coaching_relationships.invite_expires_at",
 ];
 
+/** Every id of the world of this file starts with it, so every hidden row does. */
+const BLOCK = "c6000000";
+
+/**
+ * The library is the same for everyone, and other test files add to it while this one
+ * runs. So a list of exercises is compared by those of this world, and only one of
+ * them can say something about a hidden row.
+ */
+const withoutOtherFiles = (body: string) => {
+  const answer = JSON.parse(body);
+  const rows: unknown = answer.result?.data;
+  if (!Array.isArray(rows)) return answer;
+  const isOfOther = (row: { id: string; isCustom?: boolean | null } | null) =>
+    row?.isCustom !== undefined && !row.id.startsWith(BLOCK);
+  return rows.filter((row) => !isOfOther(row));
+};
+
 /** One test changes every column of every row, one at a time. */
 const SLOW = 60_000;
 
@@ -40,7 +57,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
   const { db, pool } = process.env.TEST_DATABASE_URL
     ? createTestDatabase()
     : ({} as ReturnType<typeof createTestDatabase>);
-  const world = createWorld(db, "c6000000");
+  const world = createWorld(db, BLOCK);
   const harness = createHarness(db, world, matrix);
 
   beforeEach(async () => {
@@ -101,7 +118,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
         .filter((row) => row.table === table && isReadable(row, ["client"]))
         .map(({ row }) => row[column]);
     // Not the one before the start, not the Discarded one, and nobody else's.
-    const text = "c6000000-client-workout-shared";
+    const text = `${BLOCK}-client-workout-shared`;
     expect(read("workout_sessions", "template_name")).toEqual([text]);
     expect(read("session_exercises", "exercise_name")).toEqual([`${text}-exercise`]);
     expect(read("session_sets", "id")).toEqual([world.athleteIds.client.sessionSetId]);
@@ -117,7 +134,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     const everyInvite = side === "coach" && clients.length > 1;
     const answers = async () => {
       const all = await Promise.all(calls.map(harness.call));
-      return calls.map((call, index) => ({ ...call, ...all[index] }));
+      return calls.map((call, index) => ({
+        ...call,
+        ...all[index],
+        body: withoutOtherFiles(all[index].body),
+      }));
     };
     const before = await answers();
     expect(before.length).toBeGreaterThan(0);
@@ -154,19 +175,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     ["are gone", null],
   ];
   const ofThisWorld = inArray(coachNotes.relationshipId, Object.values(world.relationship));
-
-  /**
-   * The library's lists hold everyone's custom exercises, so also those that another
-   * test file adds meanwhile. Everything else of an answer is compared.
-   */
-  const withoutOtherFiles = (body: string) => {
-    const answer = JSON.parse(body);
-    const rows: unknown = answer.result?.data;
-    if (!Array.isArray(rows)) return answer;
-    const isOfOther = (row: { isCustom?: boolean; userId?: string } | null) =>
-      !!row?.isCustom && !row.userId?.startsWith(world.block);
-    return rows.filter((row) => !isOfOther(row));
-  };
 
   /**
    * Here only the notes change, so this can ask everything that is not a coach's
