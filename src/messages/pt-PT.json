@@ -207,5 +207,26 @@
     "blockedNotFound": "O servidor recusou uma alteração feita offline, porque não encontrou o treino.",
     "blockedInvalid": "O servidor recusou uma alteração feita offline, porque não se aplica a este treino.",
     "blockedUnsent": "Não foi possível guardar no servidor uma alteração feita offline."
+  },
+  "workoutList": {
+    "loading": "A carregar…",
+    "signIn": "Inicia sessão para começares treinos e veres o teu histórico.",
+    "title": "Treinos",
+    "intro": "Começa um treino ou vê o teu histórico.",
+    "activeWorkout": "Treino ativo",
+    "activeBody": "{name}. Se começares outro treino, este termina.",
+    "resume": "Retomar",
+    "startWorkout": "Começar treino",
+    "exercises": "{count, plural, one {# exercício} other {# exercícios}}",
+    "day": "Dia {day}",
+    "start": "Começar",
+    "starting": "A começar…",
+    "noTemplates": "Cria primeiro um plano.",
+    "history": "Histórico de treinos",
+    "noHistory": "Ainda não tens treinos terminados.",
+    "minutes": "{minutes} min"
+  },
+  "workout": {
+    "unnamed": "Treino"
   }
 }

@@ -29,6 +29,12 @@ const WORKOUT_STORES: Parameters<typeof transact>[0] = [
   "recovery",
 ];
 
+export interface StoredWorkout {
+  sessionId: string;
+  /** Null in records that have none. */
+  name: string | null;
+}
+
 /** The server keeps failing on the first command without refusing it. */
 export const isFailing = ({ queue }: LocalWorkout): boolean =>
   (queue[0]?.serverFailures ?? 0) >= FAILING_AFTER;
@@ -143,12 +149,12 @@ const listQueued = () =>
 /** This account's workouts with commands the server has not acknowledged. */
 export async function listUnsyncedWorkouts(
   userId: string | null
-): Promise<Array<{ sessionId: string; name: string }>> {
+): Promise<StoredWorkout[]> {
   return (await listQueued())
     .filter(({ snapshot }) => !isForeign(snapshot, userId))
     .map(({ sessionId, snapshot }) => ({
       sessionId,
-      name: snapshot?.data?.templateName ?? "Workout",
+      name: snapshot?.data?.templateName ?? null,
     }));
 }
 
@@ -177,7 +183,7 @@ export async function listUnclaimedWorkouts(): Promise<string[]> {
 export async function findStoredActiveWorkout(
   userId: string | null,
   deviceId: string
-): Promise<{ sessionId: string; name: string } | null> {
+): Promise<StoredWorkout | null> {
   const snapshots = await transact(WORKOUT_STORES, (tx) =>
     tx.objectStore("snapshots").getAll()
   );
@@ -194,7 +200,7 @@ export async function findStoredActiveWorkout(
   if (!newest) return null;
   return {
     sessionId: newest.sessionId,
-    name: newest.data.templateName ?? "Workout",
+    name: newest.data.templateName ?? null,
   };
 }
 

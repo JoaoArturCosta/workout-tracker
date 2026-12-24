@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteOfflineDb, getDeviceId } from "@/lib/offline-workouts/db";
 import { serverWorkout, USER_A } from "@/lib/offline-workouts/fixtures";
 import { adoptServer, findStoredActiveWorkout } from "@/lib/offline-workouts/store";
-import { Marked, untranslatedText } from "@/test/locale";
+import { Marked, Portuguese, untranslatedText } from "@/test/locale";
 import { renderWithRouter } from "@/test/router";
 import { StoredWorkouts } from "./stored-workouts";
 
@@ -48,6 +48,13 @@ describe("StoredWorkouts", () => {
     await renderWithRouter(<StoredWorkouts />, { wrapper: Marked });
     expect(await screen.findByText("⟦Push. Saved on this device.⟧")).toBeVisible();
     expect(untranslatedText()).toEqual([]);
+  });
+
+  it("names a workout that has no name", async () => {
+    const nameless = { templateName: null } as unknown as { templateName: string };
+    await adoptServer(serverWorkout({ revision: 9, controllerDeviceId: deviceId, ...nameless }));
+    await renderWithRouter(<StoredWorkouts />, { wrapper: Portuguese });
+    expect(await screen.findByText("Treino. Guardado neste dispositivo.")).toBeVisible();
   });
 
   it("forgets it when the server says there is none", async () => {
