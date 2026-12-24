@@ -1,0 +1,152 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { createTestDatabase } from "@/test/db";
+import {
+  createHarness,
+  personalTables,
+  requiredRefusal,
+  type Call,
+  type Caller,
+} from "./testing/harness";
+import { matrix } from "./testing/matrix";
+import { createWorld, type Person } from "./testing/world";
+
+/**
+ * Who may reach whose data, for every procedure the server has. A new procedure
+ * needs a line in `testing/matrix.ts`, which says how to build its input. The
+ * harness makes the calls and knows the rules.
+ */
+describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", () => {
+  const { db, pool } = process.env.TEST_DATABASE_URL
+    ? createTestDatabase()
+    : ({} as ReturnType<typeof createTestDatabase>);
+  const world = createWorld(db, "c2000000");
+  const harness = createHarness(db, world, matrix);
+  const { call, storedRows, changedRows, leaksIn, mayChange } = harness;
+  const people = Object.keys(world.person) as Person[];
+  const callers: Caller[] = ["signedOut", ...people];
+
+  beforeAll(async () => {
+    // Several services log a refusal they expect.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await world.seed();
+    await world.seedAthletes();
+  });
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    await world.clean();
+    await pool.end();
+  });
+
+  const callsTo = (path: (typeof harness.paths)[number], from: Caller[]) =>
+    harness
+      .targetsOf(path)
+      .flatMap((target) => from.map((caller): Call => ({ path, caller, target })));
+
+  it("has a line for every procedure", () => {
+    expect(Object.keys(matrix).sort()).toEqual([...harness.paths].sort());
+  });
+
+  it("has a marker in every table that leads to a person", async () => {
+    const rows = await storedRows();
+    const markers = world.markers.filter(({ about }) => about !== "accountId");
+    for (const table of personalTables()) {
+      const text = JSON.stringify(rows.filter((row) => row.table === table));
+      const marked = markers.filter(({ values }) =>
+        values.some((value) => text.includes(value))
+      );
+      const owners = new Set(marked.map(({ owner }) => owner));
+      // The caller's own client, their other client, and another coach's.
+      const needed: Person[] =
+        table === "coach_profiles" || table === "coaching_relationships"
+          ? ["coachActive", "coachEnded", "coachOther"]
+          : ["client", "sibling", "otherClient"];
+      expect({ table, missing: needed.filter((name) => !owners.has(name)) }).toEqual({
+        table,
+        missing: [],
+      });
+    }
+    // A marker that no row holds would prove nothing.
+    const stored = JSON.stringify(rows);
+    const absent = world.markers
+      .flatMap(({ values }) => values)
+      .filter((value) => !stored.includes(value));
+    expect(absent).toEqual([]);
+  });
+
+  describe("coaching", () => {
+    it.each(harness.paths.filter(harness.isCoaching))("%s", async (path) => {
+      const calls = callsTo(path, callers);
+      const problems: unknown[] = [];
+      const seeded = await storedRows();
+
+      const refused = calls.filter((one) => requiredRefusal(one));
+      const answers = await Promise.all(refused.map(call));
+      refused.forEach((one, index) => {
+        const { code, status } = answers[index];
+        const required = requiredRefusal(one);
+        if (code !== required) problems.push({ ...one, required, code, status });
+        problems.push(...leaksIn(one, answers[index]).map((leak) => ({ ...one, leak })));
+      });
+      const changed = changedRows(seeded, await storedRows());
+      if (changed.length > 0) problems.push({ refusedCallsChanged: changed });
+
+      let succeeded = 0;
+      for (const one of calls.filter((one) => !requiredRefusal(one))) {
+        const answer = await call(one);
+        const { status, code } = answer;
+        if (status === 200) succeeded++;
+        // The state of the row may still refuse it, and nothing else.
+        else if (status !== 409 && status !== 412) problems.push({ ...one, status, code });
+        problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
+        if (!harness.isMutation(path)) continue;
+        const rows = changedRows(seeded, await storedRows());
+        const wrong = rows.filter((row) => status !== 200 || !mayChange(one, row));
+        if (wrong.length > 0) problems.push({ ...one, wrong });
+        if (rows.length > 0) await world.resetRelationships();
+      }
+      expect(problems).toEqual([]);
+      expect(succeeded).toBeGreaterThan(0);
+    });
+  });
+
+  // They take their athlete from the session. No relationship opens them.
+  describe("athlete", () => {
+    it.each(harness.paths.filter((path) => !harness.isCoaching(path)))(
+      "%s",
+      async (path) => {
+        const calls = callsTo(path, ["signedOut", "client", "coachActive", "coachOther"]);
+        const others = calls.filter(({ caller, target }) => target.athlete !== caller);
+        const problems: unknown[] = [];
+        const before = await storedRows();
+        for (const one of others) {
+          const answer = await call(one);
+          const { status, code } = answer;
+          const required = requiredRefusal(one);
+          // `template.create` answers 500 for an exercise that does not exist.
+          const crashed = status >= 500 && one.target.athlete !== "unknown";
+          if (required ? code !== required : status === 400 || crashed) {
+            problems.push({ ...one, required, status, code });
+          }
+          problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
+        }
+        const rows = changedRows(before, await storedRows());
+        const wrong = rows.filter(
+          (row) => !others.some((one) => !requiredRefusal(one) && mayChange(one, row))
+        );
+        if (wrong.length > 0) problems.push({ wrong });
+        expect(problems).toEqual([]);
+
+        // The same input works for its owner, so the answers above are refusals.
+        if (!harness.isMutation(path)) {
+          const own = calls.find(
+            ({ caller, target }) =>
+              caller === "client" && (target.athlete ?? caller) === caller
+          );
+          expect(own && (await call(own)).status).toBe(200);
+        }
+      }
+    );
+  });
+});

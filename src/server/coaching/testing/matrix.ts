@@ -1,0 +1,108 @@
+import type { Matrix } from "./harness";
+
+const envelope = { controllerEpoch: 1, expectedRevision: 0 };
+
+/**
+ * How to build a valid input for each procedure. Take every id from `ids`: the
+ * harness then calls the procedure with everyone's.
+ */
+export const matrix: Matrix = {
+  "coach.clients.list": () => undefined,
+  "coach.clients.get": ({ clientId }) => ({ clientId }),
+  "coach.clients.end": ({ clientId }) => ({ clientId }),
+
+  "exercise.getAll": () => ({}),
+  "exercise.getCustom": () => undefined,
+  "exercise.getById": ({ exerciseId }) => ({ id: exerciseId }),
+  "exercise.getByMuscleGroup": () => ({ muscleGroup: "back" }),
+  "exercise.create": () => ({ name: "Row", muscleGroup: "back" }),
+  "exercise.update": ({ exerciseId }) => ({ id: exerciseId, data: { name: "Changed" } }),
+  "exercise.delete": ({ exerciseId }) => ({ id: exerciseId }),
+  "exercise.search": () => ({ query: "exercise" }),
+
+  "template.getAll": () => ({ includeArchived: true }),
+  "template.getByDay": () => ({ dayNumber: 1 }),
+  "template.getById": ({ templateId }) => ({ id: templateId }),
+  "template.create": ({ exerciseId }) => ({
+    name: "Changed",
+    dayNumber: 2,
+    exercises: [{ exerciseId, orderIndex: 0, sets: 1, repsMin: 5, repsMax: 8 }],
+  }),
+  "template.update": ({ templateId }) => ({
+    id: templateId,
+    data: { name: "Changed", dayNumber: 2 },
+  }),
+  "template.archive": ({ templateId }) => ({ id: templateId }),
+  "template.restore": ({ templateId }) => ({ id: templateId }),
+  "template.duplicate": ({ templateId }) => ({
+    id: templateId,
+    newDayNumber: 2,
+    newName: "Changed",
+  }),
+
+  "session.start": ({ templateId, deviceId }) => ({ templateId, deviceId }),
+  "session.getCurrent": () => undefined,
+  "session.getById": ({ sessionId }) => ({ sessionId }),
+  "session.getSessionWithExercises": ({ sessionId }) => ({ sessionId }),
+  "session.getHistory": () => ({ limit: 100 }),
+  "session.getPriorSetValues": ({ templateId, exerciseId }) => ({
+    templateId,
+    exerciseId,
+    mode: "Reps",
+    setNumber: 1,
+  }),
+  "session.command": ({ sessionId, sessionSetId, deviceId }) => ({
+    ...envelope,
+    operationId: "00000000-0000-4000-8000-0000000000ff",
+    sessionId,
+    deviceId,
+    command: { type: "SkipSet", sessionSetId },
+  }),
+
+  "progress.logBodyWeight": () => ({ weight: 80 }),
+  "progress.getBodyWeightHistory": () => ({ limit: 100 }),
+  "progress.getOneRM": ({ exerciseId }) => ({ exerciseId }),
+  "progress.getVolumeProgression": ({ exerciseId }) => ({ exerciseId }),
+  "progress.getStrengthStandards": ({ exerciseId }) => ({ exerciseId }),
+  "progress.getSessionHistory": ({ exerciseId }) => ({ exerciseId, limit: 100 }),
+  "progress.getDurationSummary": () => ({}),
+  "progress.getPersonalRecords": ({ exerciseId }) => ({ exerciseId }),
+
+  "device.register": ({ deviceId }) => ({ deviceId, label: "Changed" }),
+  "device.list": () => undefined,
+  "device.getControllerState": ({ sessionId, deviceId }) => ({ sessionId, deviceId }),
+  "device.handoff": ({ sessionId, deviceId }) => ({
+    sessionId,
+    currentDeviceId: deviceId,
+    nextDeviceId: deviceId,
+    controllerEpoch: 1,
+    acknowledgedRevision: 0,
+    pendingOperationCount: 0,
+  }),
+  "device.replaceLostDevice": ({ sessionId, deviceId }) => ({
+    sessionId,
+    nextDeviceId: deviceId,
+    controllerEpoch: 1,
+    confirmUnsyncedDataLoss: true,
+  }),
+  "device.pushStatus": ({ deviceId }) => ({ deviceId }),
+  "device.replacePushSubscription": ({ deviceId }) => ({
+    deviceId,
+    endpoint: "https://fcm.googleapis.com/fcm/send/invented",
+    p256dh: "invented-p256dh-key",
+    auth: "invented-auth",
+    installed: true,
+    workerVersion: "1",
+  }),
+  "device.unsubscribePush": ({ subscriptionId }) => ({ subscriptionId }),
+  "device.startReadinessTest": ({ deviceId, subscriptionId }) => ({
+    deviceId,
+    subscriptionId,
+  }),
+  "device.readinessTestStatus": ({ attemptId }) => ({ attemptId }),
+  "device.alertDiagnostics": () => undefined,
+
+  "preferences.get": () => undefined,
+  "preferences.setLocale": () => ({ locale: "pt-PT" }),
+  "preferences.setTimeZone": () => ({ timeZone: "Europe/Lisbon" }),
+};

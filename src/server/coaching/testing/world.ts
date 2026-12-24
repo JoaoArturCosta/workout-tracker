@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
-import { coachingRelationships, coachProfiles, users } from "@/lib/db/schema";
+import {
+  coachingRelationships,
+  coachProfiles,
+  deliveryEvents,
+  users,
+} from "@/lib/db/schema";
+import { athleteRows, START_DATE, type AthleteIds, type Marker } from "./athlete-rows";
 
 /** Everyone the access tests need. `client` has a history with three coaches. */
 const PEOPLE = [
@@ -36,21 +42,35 @@ export interface Relationship {
   status: Status;
 }
 
-/** `Invited` with a client is a former client who is invited again. */
+/**
+ * `Invited` with a client is a former client who is invited again. The client's
+ * other coaches come first, so a query that forgets which one it asks for finds
+ * the wrong row.
+ */
 export const RELATIONSHIPS = {
+  ended: { coach: "coachEnded", client: "client", status: "Ended" },
+  invited: { coach: "coachInvited", client: "client", status: "Invited" },
   active: { coach: "coachActive", client: "client", status: "Active" },
   sibling: { coach: "coachActive", client: "sibling", status: "Active" },
   open: { coach: "coachActive", client: null, status: "Invited" },
   returning: { coach: "coachActive", client: "returningClient", status: "Invited" },
   former: { coach: "coachActive", client: "formerClient", status: "Ended" },
   invitedOpen: { coach: "coachInvited", client: null, status: "Invited" },
-  invited: { coach: "coachInvited", client: "client", status: "Invited" },
-  ended: { coach: "coachEnded", client: "client", status: "Ended" },
   other: { coach: "coachOther", client: "otherClient", status: "Active" },
 } as const satisfies Record<string, Relationship>;
 export type RelationshipName = keyof typeof RELATIONSHIPS;
 
-export const START_DATE = "2027-01-04";
+/** Differs between the relationships of one person. */
+export const checkinWeekday = (name: RelationshipName) =>
+  (Object.keys(RELATIONSHIPS).indexOf(name) % 7) + 1;
+
+export { START_DATE };
+
+export type OwnedMarker = Marker & {
+  owner: Person;
+  /** What it names, where the rule for others depends on that. */
+  about?: "accountId" | "coachName" | RelationshipName;
+};
 
 /**
  * Rows for one test file. `block` is eight hex digits that no other file uses:
@@ -66,8 +86,53 @@ export function createWorld(db: Database, block: string) {
     names.map((name, index) => [name, id(index + 101)])
   ) as Record<RelationshipName, string>;
 
+  const athletes = PEOPLE.map((owner, index) => ({
+    owner,
+    ...athleteRows(person[owner], {
+      owner: `${block}-${owner}`,
+      index,
+      id: (n) => id(1000 * (index + 1) + n),
+    }),
+  }));
+  const email = (name: Person) => `${name}@${block}.invalid`;
+  const text = (name: string, what: string) => `${block}-${name}-${what}`;
+
+  const markers: OwnedMarker[] = [
+    ...PEOPLE.flatMap((owner): OwnedMarker[] => [
+      { owner, about: "accountId", visibility: "shared", values: [person[owner]] },
+      { owner, visibility: "shared", values: [text(owner, "name"), email(owner)] },
+    ]),
+    ...athletes.flatMap(({ owner, markers }) =>
+      markers.map((marker) => ({ owner, ...marker }))
+    ),
+    ...COACHES.map((owner) => ({
+      owner,
+      about: "coachName" as const,
+      visibility: "private" as const,
+      values: [text(owner, "display")],
+    })),
+    ...names.flatMap((name): OwnedMarker[] => {
+      const { coach, status } = RELATIONSHIPS[name];
+      return [
+        { owner: coach, about: name, visibility: "private", values: [relationship[name]] },
+        // The coach's own words, which the client never reads.
+        { owner: coach, visibility: "private", values: [text(name, "label")] },
+        ...(status === "Invited"
+          ? [{ owner: coach, visibility: "secret" as const, values: [text(name, "hash")] }]
+          : []),
+      ];
+    }),
+  ];
+
   const clean = async () => {
     const everyone = Object.values(person);
+    // Nothing deletes these with their athlete.
+    await db.delete(deliveryEvents).where(
+      inArray(
+        deliveryEvents.id,
+        athletes.map(({ deliveryEventId }) => deliveryEventId)
+      )
+    );
     await db
       .delete(coachingRelationships)
       .where(inArray(coachingRelationships.coachId, everyone));
@@ -80,14 +145,19 @@ export function createWorld(db: Database, block: string) {
     await db.insert(users).values(
       PEOPLE.map((name) => ({
         id: person[name],
-        name: `${name} name`,
-        email: `${name}@${block}.invalid`,
+        name: text(name, "name"),
+        email: email(name),
       }))
     );
     await db.insert(coachProfiles).values(
-      COACHES.map((name) => ({ userId: person[name], displayName: `${name} display` }))
+      COACHES.map((name) => ({ userId: person[name], displayName: text(name, "display") }))
     );
-    const past = new Date("2026-12-01T10:00:00Z");
+    await insertRelationships();
+  };
+  // The same values every time, so that a reset leaves no difference.
+  const past = new Date("2026-12-01T10:00:00Z");
+  const inviteExpiresAt = new Date(Date.now() + 86_400_000);
+  const insertRelationships = async () => {
     await db.insert(coachingRelationships).values(
       names.map((name) => {
         const { coach, client, status }: Relationship = RELATIONSHIPS[name];
@@ -97,11 +167,12 @@ export function createWorld(db: Database, block: string) {
           coachId: person[coach],
           clientId: client && person[client],
           status,
-          clientLabel: `${name} label`,
+          clientLabel: text(name, "label"),
           startDate: START_DATE,
-          checkinWeekday: 1,
-          inviteTokenHash: invited ? `${block}-${name}` : null,
-          inviteExpiresAt: invited ? new Date(Date.now() + 86_400_000) : null,
+          checkinWeekday: checkinWeekday(name),
+          inviteTokenHash: invited ? text(name, "hash") : null,
+          inviteExpiresAt: invited ? inviteExpiresAt : null,
+          createdAt: past,
           consentVersion: invited ? null : "2027-01",
           consentedAt: invited ? null : past,
           acceptedAt: invited ? null : past,
@@ -110,8 +181,31 @@ export function createWorld(db: Database, block: string) {
       })
     );
   };
+  /** Puts the relationships back, and nothing else. */
+  const resetRelationships = async () => {
+    await db
+      .delete(coachingRelationships)
+      .where(inArray(coachingRelationships.coachId, Object.values(person)));
+    await insertRelationships();
+  };
+  /** Every athlete's templates, workouts and the rest. */
+  const seedAthletes = () =>
+    Promise.all(athletes.map(({ insert }) => insert(db)));
 
-  return { person, relationship, unknown: randomUUID(), clean, seed };
+  return {
+    block,
+    person,
+    relationship,
+    unknown: randomUUID(),
+    athleteIds: Object.fromEntries(
+      athletes.map(({ owner, ids }) => [owner, ids])
+    ) as Record<Person, AthleteIds>,
+    markers,
+    clean,
+    seed,
+    resetRelationships,
+    seedAthletes,
+  };
 }
 
 export type World = ReturnType<typeof createWorld>;

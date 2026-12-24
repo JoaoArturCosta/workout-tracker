@@ -1,0 +1,288 @@
+import type { AnyProcedure, inferProcedureInput } from "@trpc/server";
+import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
+import { is, sql } from "drizzle-orm";
+import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+
+import type { Database } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
+import { appRouter, type AppRouter } from "@/server/api/root";
+import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
+import type { AthleteIds } from "./athlete-rows";
+import {
+  COACHES,
+  RELATIONSHIPS,
+  type OwnedMarker,
+  type Person,
+  type Relationship,
+  type RelationshipName,
+  type World,
+} from "./world";
+
+// Calls every procedure as every caller with every object id, and decides by
+// itself what may happen. A row of the matrix only says how to build the input,
+// so a row cannot leave out a caller, an id or an assertion.
+
+type PathsOf<R> = {
+  [K in keyof R & string]: R[K] extends AnyProcedure ? K : `${K}.${PathsOf<R[K]>}`;
+}[keyof R & string];
+type At<R, P> = P extends `${infer Head}.${infer Rest}`
+  ? Head extends keyof R
+    ? At<R[Head], Rest>
+    : never
+  : P extends keyof R
+    ? R[P]
+    : never;
+type Routes = AppRouter["_def"]["record"];
+export type ProcedurePath = PathsOf<Routes>;
+type InputOf<P> = At<Routes, P> extends infer T extends AnyProcedure
+  ? inferProcedureInput<T>
+  : never;
+
+/** The object ids a request can name. The harness chooses their values. */
+export interface Ids extends AthleteIds {
+  clientId: string;
+  relationshipId: string;
+}
+/** One input builder for each procedure. Leaving one out does not compile. */
+export type Matrix = { [P in ProcedurePath]: (ids: Ids) => InputOf<P> };
+
+export type Caller = Person | "signedOut";
+const relationships = Object.entries(RELATIONSHIPS) as [RelationshipName, Relationship][];
+
+/** Whose ids a call names. `unknown` is an id that no row has. */
+export interface Target {
+  client?: Person | "unknown";
+  relationship?: RelationshipName | "unknown";
+  athlete?: Person | "unknown";
+}
+export interface Call {
+  path: ProcedurePath;
+  caller: Caller;
+  target: Target;
+}
+export interface Answer {
+  status: number;
+  body: string;
+  /** The refusal's own code, or tRPC's if it has none. */
+  code: string | null;
+}
+
+const isCoach = (caller: Caller) => (COACHES as readonly string[]).includes(caller);
+const isActivePair = (coach: Caller, client: Caller | "unknown") =>
+  relationships.some(
+    ([, row]) => row.status === "Active" && row.coach === coach && row.client === client
+  );
+const isCoaching = (path: string) => /^coach(ing)?\./.test(path);
+/** They need no account. */
+export const PUBLIC: readonly ProcedurePath[] = [
+  "exercise.getAll",
+  "exercise.getById",
+  "exercise.getByMuscleGroup",
+  "exercise.search",
+];
+
+/** The one refusal this call must get, or null if the caller has access. */
+export function requiredRefusal({ path, caller, target }: Call): string | null {
+  if (caller === "signedOut") return PUBLIC.includes(path) ? null : "UNAUTHORIZED";
+  const asCoach = path.startsWith("coach.");
+  if (asCoach && !isCoach(caller)) return "NOT_A_COACH";
+  if (target.client && !isActivePair(caller, target.client)) return "CLIENT_NOT_FOUND";
+  if (target.relationship) {
+    const row: Relationship | null =
+      target.relationship === "unknown" ? null : RELATIONSHIPS[target.relationship];
+    const mine = asCoach
+      ? row?.coach === caller
+      : row?.client === caller && row.status === "Active";
+    if (!mine) return "RELATIONSHIP_NOT_FOUND";
+  }
+  return null;
+}
+
+/** Whether this caller may have this value in the answer to this call. */
+function mayReceive(marker: OwnedMarker, { path, caller, target }: Call) {
+  const { owner, visibility, about } = marker;
+  if (visibility === "secret") return false;
+  if (owner === caller) return true;
+  if (!isCoaching(path)) {
+    // The library's public reads answer with everyone's custom exercises and
+    // the account id of their owner. Phase 6 decides who may read them.
+    return (
+      visibility === "library" || (about === "accountId" && PUBLIC.includes(path))
+    );
+  }
+  if (visibility === "shared" || visibility === "library") {
+    return (
+      path.startsWith("coach.") &&
+      isActivePair(caller, owner) &&
+      (target.client ?? owner) === owner
+    );
+  }
+  if (path.startsWith("coaching.")) {
+    if (about === "coachName") return isActivePair(owner, caller);
+    if (about && about !== "accountId") {
+      const row: Relationship = RELATIONSHIPS[about];
+      return row.status === "Active" && row.client === caller;
+    }
+  }
+  return false;
+}
+
+const tables = Object.values(schema).filter((value) => is(value, PgTable));
+
+/** Every table that leads to `users` or `coaching_relationships`. */
+export const personalTables = () => {
+  const found = new Set(["users", "coaching_relationships"]);
+  for (let size = 0; size !== found.size; ) {
+    size = found.size;
+    for (const table of tables) {
+      const { name, foreignKeys } = getTableConfig(table);
+      const parents = foreignKeys.map(
+        (key) => getTableConfig(key.reference().foreignTable).name
+      );
+      if (parents.some((parent) => found.has(parent))) found.add(name);
+    }
+  }
+  return [...found];
+};
+
+export interface StoredRow {
+  table: string;
+  row: Record<string, unknown>;
+}
+
+export function createHarness(db: Database, world: World, matrix: Matrix) {
+  const { person, relationship, unknown, markers } = world;
+  const definitions = appRouter._def.procedures as unknown as Record<
+    string,
+    { _def: { type: "query" | "mutation" } }
+  >;
+  const isMutation = (path: ProcedurePath) => definitions[path]._def.type === "mutation";
+
+  const idsFor = ({ client, relationship: row, athlete }: Target): Ids => {
+    const names: Target & Partial<AthleteIds> =
+      athlete && athlete !== "unknown" ? world.athleteIds[athlete] : {};
+    return new Proxy(names as Ids, {
+      get: (values, key: keyof Ids) =>
+        key === "clientId"
+          ? client && client !== "unknown" ? person[client] : unknown
+          : key === "relationshipId"
+            ? row && row !== "unknown" ? relationship[row] : unknown
+            : (values[key] ?? unknown),
+    });
+  };
+
+  /** What a builder asks for decides which targets it is called with. */
+  const targetsOf = (path: ProcedurePath): Target[] => {
+    const used = new Set<string>();
+    matrix[path](
+      new Proxy({} as Ids, { get: (_, key: string) => (used.add(key), unknown) })
+    );
+    const people = [...(Object.keys(person) as Person[]), "unknown" as const];
+    let targets: Target[] = [{}];
+    const vary = (more: Target[]) => {
+      targets = targets.flatMap((target) => more.map((one) => ({ ...target, ...one })));
+    };
+    if (used.delete("clientId")) vary(people.map((client) => ({ client })));
+    if (used.delete("relationshipId")) {
+      vary(
+        [...relationships.map(([name]) => name), "unknown" as const].map((relationship) => ({
+          relationship,
+        }))
+      );
+    }
+    if (used.size > 0) vary(people.map((athlete) => ({ athlete })));
+    return targets;
+  };
+
+  const call = async ({ path, caller, target }: Call): Promise<Answer> => {
+    const input = JSON.stringify(matrix[path](idsFor(target)));
+    const url = `http://localhost/api/trpc/${path}`;
+    const response = await fetchRequestHandler({
+      endpoint: "/api/trpc",
+      router: appRouter,
+      req: isMutation(path)
+        ? new Request(url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: input,
+          })
+        : new Request(input ? `${url}?input=${encodeURIComponent(input)}` : url),
+      createContext: () =>
+        caller === "signedOut"
+          ? createUnauthenticatedTestContext(db)
+          : createTestContext({ db, userId: person[caller] }),
+    });
+    const body = await response.text();
+    const data = JSON.parse(body).error?.data;
+    return {
+      status: response.status,
+      body,
+      code: data ? (data.domainErrorCode ?? data.code) : null,
+    };
+  };
+
+  /** Every stored row of this test file, from every table. */
+  const storedRows = async () => {
+    const selects = tables.map((table) => {
+      const { name } = getTableConfig(table);
+      return sql`select ${name}::text as "table", to_jsonb(t) as "row"
+        from ${sql.identifier(name)} t where t::text like ${`%${world.block}%`}`;
+    });
+    const { rows } = await db.execute<StoredRow & Record<string, unknown>>(
+      sql.join(selects, sql` union all `)
+    );
+    return rows.map(({ table, row }): StoredRow => ({ table, row }));
+  };
+
+  /** The rows, old and new, that differ between two reads. */
+  const changedRows = (before: StoredRow[], after: StoredRow[]) => {
+    const only = (rows: StoredRow[], others: StoredRow[]) => {
+      const known = new Set(others.map((row) => JSON.stringify(row)));
+      return rows.filter((row) => !known.has(JSON.stringify(row)));
+    };
+    return [...only(before, after), ...only(after, before)];
+  };
+
+  const forbiddenIn = (text: string, allowed: (marker: OwnedMarker) => boolean) =>
+    markers
+      .filter((marker) => !allowed(marker))
+      .flatMap(({ values }) => values.filter((value) => text.includes(value)));
+
+  /** The markers in an answer that this caller may not have. */
+  const leaksIn = (one: Call, { body }: Answer) =>
+    forbiddenIn(body, (marker) => mayReceive(marker, one));
+
+  /** Whether an allowed call may have changed this row. */
+  const mayChange = (one: Call, { table, row }: StoredRow) => {
+    const { caller, target } = one;
+    if (caller === "signedOut") return false;
+    if (table !== "coaching_relationships") {
+      return (
+        forbiddenIn(
+          JSON.stringify(row),
+          (marker) => marker.owner === caller || mayReceive(marker, one)
+        ).length === 0
+      );
+    }
+    const name = relationships.find(([name]) => relationship[name] === row.id)?.[0];
+    if (!name) return row.coach_id === person[caller];
+    if (target.relationship) return target.relationship === name;
+    const { coach, client, status }: Relationship = RELATIONSHIPS[name];
+    return status === "Active" && coach === caller && client === target.client;
+  };
+
+  return {
+    /** Reads first: rows that a write adds could push others out of a short list. */
+    paths: (Object.keys(definitions) as ProcedurePath[]).sort(
+      (a, b) => Number(isMutation(a)) - Number(isMutation(b))
+    ),
+    isCoaching,
+    isMutation,
+    targetsOf,
+    call,
+    storedRows,
+    changedRows,
+    leaksIn,
+    mayChange,
+  };
+}
