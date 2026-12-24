@@ -1,8 +1,10 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { inArray, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { coachNotes } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
 import { createDisturbance } from "./testing/disturb";
-import { createHarness, type Call } from "./testing/harness";
+import { createHarness, isAsClient, WRITES, type Call } from "./testing/harness";
 import { matrix } from "./testing/matrix";
 import { createWorld, type Person } from "./testing/world";
 
@@ -44,6 +46,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     await world.seed();
     await world.seedAthletes();
   });
+  afterEach(() => void vi.useRealTimers());
   afterAll(async () => {
     vi.restoreAllMocks();
     await world.clean();
@@ -76,7 +79,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       side: "client" as const,
       clients: [client],
       calls: harness.paths
-        .filter((path) => path.startsWith("coaching.") && !harness.isMutation(path))
+        .filter((path) => isAsClient(path) && !harness.isMutation(path))
         .map((path): Call => ({ path, caller: client, target: {} })),
     })),
     {
@@ -115,4 +118,78 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     expect((await harness.storedRows()).length).toBeLessThan(rows.length / 2);
     expect(await answers()).toEqual(before);
   });
+
+  /**
+   * What a client must learn nothing about. The dates are close to today, because an
+   * answer can depend on whether a payment is due or a note is new.
+   */
+  const NOTES: [string, Partial<Record<keyof typeof coachNotes.$inferInsert, unknown>> | null][] = [
+    ["were saved just now", { updatedAt: sql`now()` }],
+    ["have a payment due in three days", { nextPaymentDate: sql`current_date + 3` }],
+    ["have a payment that is overdue", { nextPaymentDate: sql`current_date - 1` }],
+    ["have no payment date", { nextPaymentDate: null }],
+    ["have another plan name", { planLabel: "Another, longer plan name" }],
+    ["are longer", { notes: "Another note. ".repeat(20) }],
+    ["are empty", { planLabel: null, notes: null }],
+    ["are gone", null],
+  ];
+  const ofThisWorld = inArray(coachNotes.relationshipId, Object.values(world.relationship));
+
+  /**
+   * The library's lists hold everyone's custom exercises, so also those that another
+   * test file adds meanwhile. Everything else of an answer is compared.
+   */
+  const withoutOtherFiles = (body: string) => {
+    const answer = JSON.parse(body);
+    const rows: unknown = answer.result?.data;
+    if (!Array.isArray(rows)) return answer;
+    const isOfOther = (row: { isCustom?: boolean; userId?: string } | null) =>
+      !!row?.isCustom && !row.userId?.startsWith(world.block);
+    return rows.filter((row) => !isOfOther(row));
+  };
+
+  /**
+   * Here only the notes change, so this can ask everything that is not a coach's
+   * request, from every router. A save repeats the same values, so its answer says
+   * only whether it was let through.
+   */
+  it.each(["client", "sibling", "returningClient", "formerClient"] as const)(
+    "nothing %s gets depends on the coach's notes",
+    async (caller) => {
+      const calls = harness.paths
+        .filter((path) => !path.startsWith("coach."))
+        .filter(
+          (path) =>
+            !harness.isMutation(path) || path === "coaching.invite.read" || path in WRITES
+        )
+        .flatMap((path) => harness.targetsOf(path).map((target): Call => ({ path, caller, target })))
+        .filter(({ target }) => (target.athlete ?? caller) === caller);
+      const answers = async () => {
+        const all = await Promise.all(calls.map(harness.call));
+        return calls.map((call, index) => ({
+          ...call,
+          ...all[index],
+          body: withoutOtherFiles(all[index].body),
+        }));
+      };
+      // One answer holds the time.
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
+      await answers();
+      const before = await answers();
+      const works = (path: string) =>
+        before.some((one) => one.path === path && one.status === 200);
+      expect(calls.map(({ path }) => path).filter((path) => !works(path))).toEqual(
+        // They have no coach, so there is no intake to save.
+        caller === "client" || caller === "sibling" ? [] : ["coaching.profile.updateIntake"]
+      );
+
+      for (const [what, change] of NOTES) {
+        const { rowCount } = await (change
+          ? db.update(coachNotes).set(change as object).where(ofThisWorld)
+          : db.delete(coachNotes).where(ofThisWorld));
+        expect(rowCount).toBeGreaterThan(5);
+        expect({ what, answers: await answers() }).toEqual({ what, answers: before });
+      }
+    }
+  );
 });
