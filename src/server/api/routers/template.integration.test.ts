@@ -563,37 +563,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
 
   // The first statements of each procedure succeed and a later one fails.
   describe("saves nothing when a later statement fails", () => {
-    const failing: Array<[string, object[], object]> = [
+    const failing: Array<[string, object[], Parameters<typeof refusal>[1]]> = [
       [
         "the same exercise and mode twice",
         [benchInput, { ...benchInput, orderIndex: 1 }],
-        { sqlState: "23505", constraint: "uq_template_exercises_template_exercise_mode" },
+        {
+          code: "CONFLICT",
+          httpStatus: 409,
+          rpc: -32009,
+          domainErrorCode: "EXERCISE_REPEATED",
+          message: "A template can have an exercise only once in each mode",
+        },
       ],
       [
         "an unknown exercise",
         [benchInput, { ...benchInput, orderIndex: 1, exerciseId: unknown }],
         {
-          sqlState: "23503",
-          constraint: "template_exercises_exercise_id_exercises_id_fk",
+          code: "NOT_FOUND",
+          httpStatus: 404,
+          rpc: -32004,
+          domainErrorCode: "EXERCISE_NOT_AVAILABLE",
+          message: "An exercise of this template is not available",
         },
       ],
     ];
-    const failsWith = async (path: string, input: unknown, reason: object) => {
-      const log = vi.spyOn(console, "error").mockImplementation(() => {});
-      const before = await stored();
-      expect(await call(path, input)).toEqual(unexpected(path));
-      expect(await stored()).toEqual(before);
-      expect(log.mock.calls).toEqual([
-        ["tRPC failed", expect.objectContaining({ path: `template.${path}`, ...reason })],
-      ]);
-    };
 
     it.each(failing)("create with %s", async (_, rows, reason) => {
-      await failsWith("create", { name: "Half", dayNumber: 1, exercises: rows }, reason);
+      const before = await stored();
+      expect(
+        await call("create", { name: "Half", dayNumber: 1, exercises: rows })
+      ).toEqual(refusal("create", reason));
+      expect(await stored()).toEqual(before);
     });
 
     it.each(failing)("update with %s", async (_, rows, reason) => {
-      await failsWith("update", { id: push, data: { name: "Half", exercises: rows } }, reason);
+      const before = await stored();
+      expect(
+        await call("update", { id: push, data: { name: "Half", exercises: rows } })
+      ).toEqual(refusal("update", reason));
+      expect(await stored()).toEqual(before);
     });
 
     it("duplicate", async () => {
@@ -602,11 +610,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       try {
         await holder.query("begin");
         await holder.query("select 1 from exercises where id = $1 for update", [bench]);
-        await failsWith(
-          "duplicate",
-          { id: push, newDayNumber: 1, newName: "Half" },
-          { sqlState: "55P03", constraint: null }
-        );
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const before = await stored();
+        const input = { id: push, newDayNumber: 1, newName: "Half" };
+        expect(await call("duplicate", input)).toEqual(unexpected("duplicate"));
+        expect(await stored()).toEqual(before);
+        expect(log.mock.calls).toEqual([
+          [
+            "tRPC failed",
+            expect.objectContaining({
+              path: "template.duplicate",
+              sqlState: "55P03",
+              constraint: null,
+            }),
+          ],
+        ]);
       } finally {
         await holder.query("rollback");
         holder.release();

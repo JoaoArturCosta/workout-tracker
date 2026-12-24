@@ -1,7 +1,7 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
-import { templateExercises, workoutTemplates } from "@/lib/db/schema";
+import { exercises, templateExercises, workoutTemplates } from "@/lib/db/schema";
 import type { CreateTemplateExercise, CreateWorkoutTemplate } from "@/lib/schemas";
 import { isCoached } from "@/server/coaching/coached";
 import type { LockedAthlete, LockedSubject } from "@/server/coaching/access";
@@ -17,6 +17,8 @@ export class TemplateError extends DomainError("TemplateError", {
   TEMPLATE_COACHED: "CONFLICT",
   /** The athlete wrote it, or a former coach did. */
   TEMPLATE_NOT_COACHED: "CONFLICT",
+  EXERCISE_REPEATED: "CONFLICT",
+  EXERCISE_NOT_AVAILABLE: "NOT_FOUND",
 }) {}
 
 type TemplateInput = Omit<CreateWorkoutTemplate, "userId">;
@@ -28,15 +30,18 @@ type TemplateScope = { userId: string; id: string };
  */
 export type TemplateEditor = LockedAthlete | LockedSubject;
 
-const refuse = (code: Exclude<TemplateError["code"], "TEMPLATE_NOT_FOUND">) =>
-  Effect.fail(new TemplateError({ code, message: code }));
+const messages = {
+  TEMPLATE_NOT_FOUND: "NOT_FOUND",
+  TEMPLATE_COACHED: "Your coach wrote this template, so only they can change it",
+  TEMPLATE_NOT_COACHED: "You did not write this template for this client",
+  EXERCISE_REPEATED: "A template can have an exercise only once in each mode",
+  EXERCISE_NOT_AVAILABLE: "An exercise of this template is not available",
+};
+const refuse = (code: TemplateError["code"]) =>
+  Effect.fail(new TemplateError({ code, message: messages[code] }));
 
 export const orNotFound = <A>(template: A | null | undefined) =>
-  template
-    ? Effect.succeed(template)
-    : Effect.fail(
-        new TemplateError({ code: "TEMPLATE_NOT_FOUND", message: "NOT_FOUND" })
-      );
+  template ? Effect.succeed(template) : refuse("TEMPLATE_NOT_FOUND");
 
 const isOwn = ({ userId, id }: TemplateScope) =>
   and(eq(workoutTemplates.id, id), eq(workoutTemplates.userId, userId));
@@ -80,10 +85,33 @@ const change = (id: string, values: Partial<typeof workoutTemplates.$inferInsert
     return template;
   });
 
-const addExercises = (templateId: string, items: CreateTemplateExercise[]) =>
+/** Locks what these rows name, so none can be deleted before the commit. */
+const lockExercises = (items: CreateTemplateExercise[]) =>
   Effect.gen(function* () {
-    if (items.length === 0) return;
     const tx = yield* Tx;
+    const ids = new Set(items.map(({ exerciseId }) => exerciseId));
+    const found = yield* tx.run((q) =>
+      q
+        .select({ id: exercises.id })
+        .from(exercises)
+        .where(inArray(exercises.id, [...ids]))
+        .orderBy(asc(exercises.id))
+        .for("key share")
+    );
+    if (found.length < ids.size) return yield* refuse("EXERCISE_NOT_AVAILABLE");
+  });
+
+const setExercises = (templateId: string, items: CreateTemplateExercise[]) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const distinct = new Set(items.map(({ exerciseId, mode }) => `${exerciseId} ${mode}`));
+    if (distinct.size < items.length) return yield* refuse("EXERCISE_REPEATED");
+    // Before the old rows go. A delete of an exercise locks it first, and then those rows.
+    if (items.length > 0) yield* lockExercises(items);
+    yield* tx.run((q) =>
+      q.delete(templateExercises).where(eq(templateExercises.templateId, templateId))
+    );
+    if (items.length === 0) return;
     // The positions say only the order. A workout needs them whole and distinct.
     const inOrder = items.toSorted((a, b) => a.orderIndex - b.orderIndex);
     yield* tx.run((q) =>
@@ -106,7 +134,7 @@ const addExercises = (templateId: string, items: CreateTemplateExercise[]) =>
 
 export const createTemplate = (
   editor: TemplateEditor,
-  { name, dayNumber, exercises = [] }: TemplateInput
+  { name, dayNumber, exercises: items = [] }: TemplateInput
 ) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
@@ -121,7 +149,7 @@ export const createTemplate = (
         })
         .returning(templateSelection)
     );
-    yield* addExercises(template.id, exercises);
+    yield* setExercises(template.id, items);
     return template;
   });
 
@@ -130,18 +158,12 @@ export const updateTemplate = (
   editor: TemplateEditor,
   {
     id,
-    data: { name, dayNumber, exercises },
+    data: { name, dayNumber, exercises: items },
   }: { id: string; data: Partial<TemplateInput> }
 ) =>
   Effect.gen(function* () {
-    const tx = yield* Tx;
     yield* lockEditable(editor, id);
-    if (exercises) {
-      yield* tx.run((q) =>
-        q.delete(templateExercises).where(eq(templateExercises.templateId, id))
-      );
-      yield* addExercises(id, exercises);
-    }
+    if (items) yield* setExercises(id, items);
     return yield* change(id, { name, dayNumber, updatedAt: yield* DateTime.nowAsDate });
   });
 

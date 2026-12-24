@@ -1,4 +1,3 @@
-import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq, and, ilike } from "drizzle-orm";
 import {
@@ -12,6 +11,9 @@ import {
   ExerciseFilterSchema,
   MuscleGroupEnum,
 } from "@/lib/schemas";
+import { Db } from "@/server/effect/db";
+import { runProcedure } from "@/server/effect/trpc";
+import { deleteExercise, updateExercise } from "@/server/exercises/service";
 
 export const exerciseRouter = createTRPCRouter({
   // Get all exercises (public - includes default exercises)
@@ -114,68 +116,22 @@ export const exerciseRouter = createTRPCRouter({
         data: CreateExerciseSchema.partial(),
       })
     )
-    .mutation(async ({ input, ctx }) => {
-      // First verify the exercise belongs to the user
-      const existingExercise = await ctx.db
-        .select()
-        .from(exercises)
-        .where(
-          and(
-            eq(exercises.id, input.id),
-            eq(exercises.userId, ctx.session.user.id),
-            eq(exercises.isCustom, true)
-          )
-        )
-        .limit(1);
-
-      if (!existingExercise[0]) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Exercise not found or not owned by user",
-        });
-      }
-
-      const result = await ctx.db
-        .update(exercises)
-        .set({
-          name: input.data.name,
-          muscleGroup: input.data.muscleGroup,
-          equipment: input.data.equipment,
-        })
-        .where(eq(exercises.id, input.id))
-        .returning();
-
-      return result[0];
-    }),
+    .mutation(({ input, ctx }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) => db.transaction(updateExercise(ctx.session.user.id, input)))
+      )
+    ),
 
   // Delete custom exercise (protected)
   delete: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
-    .mutation(async ({ input, ctx }) => {
-      // First verify the exercise belongs to the user
-      const existingExercise = await ctx.db
-        .select()
-        .from(exercises)
-        .where(
-          and(
-            eq(exercises.id, input.id),
-            eq(exercises.userId, ctx.session.user.id),
-            eq(exercises.isCustom, true)
-          )
-        )
-        .limit(1);
-
-      if (!existingExercise[0]) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Exercise not found or not owned by user",
-        });
-      }
-
-      await ctx.db.delete(exercises).where(eq(exercises.id, input.id));
-
-      return { success: true };
-    }),
+    .mutation(({ input, ctx }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) => db.transaction(deleteExercise(ctx.session.user.id, input.id)))
+      )
+    ),
 
   // Search exercises
   search: publicProcedure

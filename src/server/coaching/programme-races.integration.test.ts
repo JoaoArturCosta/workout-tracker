@@ -17,19 +17,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("programme writes at the same ti
   const { person, athleteIds } = world;
   const own = athleteIds.client;
   const second = "ce000000-0000-4000-8000-00000000eeee";
+  const secondExercise = {
+    id: second,
+    userId: person?.client,
+    name: "Second",
+    muscleGroup: "back" as const,
+    isCustom: true,
+  };
   const deviceId = "ce000000-0000-4000-8000-00000000dddd";
 
   beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await world.seed();
     await world.seedAthletes();
-    await db.insert(exercises).values({
-      id: second,
-      userId: person.client,
-      name: "Second",
-      muscleGroup: "back",
-      isCustom: true,
-    });
+    await db.insert(exercises).values(secondExercise);
   });
   afterAll(async () => {
     vi.restoreAllMocks();
@@ -85,6 +86,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("programme writes at the same ti
       expect(plans).toContainEqual(workout?.occurrences.map(({ exerciseId }) => exerciseId));
     }
     expect(seen).toEqual({ "save: ok": ROUNDS, "start: ok": ROUNDS });
+  }, 60_000);
+
+  it("a delete and a save of the same exercise never deadlock", async () => {
+    const client = as("client");
+    const { seen, note } = tally();
+    for (let round = 0; round < ROUNDS; round++) {
+      await db.insert(exercises).values(secondExercise).onConflictDoNothing();
+      const rows = round % 3 ? [second, own.exerciseId] : [own.exerciseId];
+      const save = () =>
+        client.template.update({
+          id: own.templateId,
+          data: { exercises: rows.map(item) },
+        });
+      await Promise.all([
+        note("save", save()),
+        note("delete", client.exercise.delete({ id: second })),
+        note("save", save()),
+      ]);
+      const { template_exercises } = await client.template.getById({ id: own.templateId });
+      expect(template_exercises.every(({ exercise }) => exercise)).toBe(true);
+    }
+    const {
+      "save: ok": saved = 0,
+      "save: NOT_FOUND EXERCISE_NOT_AVAILABLE": late = 0,
+      "delete: ok": deleted = 0,
+      "delete: CONFLICT EXERCISE_IN_USE": refused = 0,
+      ...rest
+    } = seen;
+    expect(rest).toEqual({});
+    expect([saved + late, deleted + refused]).toEqual([2 * ROUNDS, ROUNDS]);
   }, 60_000);
 
   it("two starts leave one Active workout, and the other is told so", async () => {

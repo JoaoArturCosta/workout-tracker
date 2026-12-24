@@ -127,6 +127,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a Coached programme", () => {
       expect(JSON.stringify(all)).not.toContain(relationship.ended);
     });
 
+    it("a save locks the exercises before it removes the old rows", async () => {
+      const holder = await pool.connect();
+      try {
+        const { rows } = await holder.query("select pg_backend_pid() as pid");
+        await holder.query("begin");
+        await holder.query("select 1 from exercises where id = $1 for update", [
+          own.exerciseId,
+        ]);
+        const save = outcome(
+          template.update({ id: own.templateId, data: { exercises: [item(own.exerciseId)] } })
+        );
+        await untilBlockedBy(pool, rows[0].pid);
+        // What a delete of an exercise does next. It fails if the save holds these rows.
+        await holder.query(
+          "select 1 from template_exercises where template_id = $1 for update nowait",
+          [own.templateId]
+        );
+        await holder.query("commit");
+        expect(await save).toBe("ok");
+      } finally {
+        holder.release(true);
+      }
+    });
+
     it("the client starts and copies a Coached template, and owns the copy", async () => {
       const id = own.coachedTemplateId;
       const before = await stored(id);
