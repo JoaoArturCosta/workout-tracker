@@ -35,6 +35,15 @@ const TOAST = "CallExpression[callee.object.name='toast']";
 const TOAST_TEXT = `${TOAST} > ObjectExpression > Property[key.name=/^(title|description|label|loading|success|error)$/]`;
 // Any function, because each screen may wrap `confirm` in its own.
 const QUESTION = "CallExpression:not([callee.object.name='toast']) > ObjectExpression > Property[key.name=/^(title|description|confirmLabel|cancelLabel)$/]";
+// `const { message } = error`, also where a caught error or a refusal is given.
+const AN_ERROR = "/^(e|err|cause|reason)$|error$/i";
+const TAKEN_APART = `:matches(${[
+  `VariableDeclarator[init.name=${AN_ERROR}]`,
+  `VariableDeclarator[init.property.name=${AN_ERROR}]`,
+  "CatchClause",
+  "CallExpression[callee.property.name='catch'] > ArrowFunctionExpression",
+  "Property[key.name='onError'] > ArrowFunctionExpression",
+].join(", ")}) > ObjectPattern`;
 const TEXT_OUTSIDE_MESSAGES = [
   `${CONTENT} > JSXText[value=${LETTER}]`,
   ...textIn(`${CONTENT} > JSXExpressionContainer`),
@@ -47,6 +56,7 @@ const TEXT_OUTSIDE_MESSAGES = [
   ...textIn(`${TOAST_TEXT} > ArrowFunctionExpression`),
   ...textIn(`${TOAST} > ObjectExpression > Property[key.name=/^(action|cancel)$/] > ObjectExpression > Property[key.name='label']`),
   `${TOAST} MemberExpression[property.name='message']`,
+  `${TAKEN_APART} > Property[key.name='message']`,
   ...textIn(QUESTION),
   // State may hold the key of a message, which has no space and no capital.
   ...textIn("CallExpression[callee.name=/^set\\w*(Error|Message)$/]", "/\\s|^[A-ZÀ-Ý]/"),
