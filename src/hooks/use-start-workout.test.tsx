@@ -55,7 +55,7 @@ it("says that it started", async () => {
   expect(await screen.findByText("⟦Workout started⟧")).toBeVisible();
 });
 
-it("logs the message of the server when it fails, and does not show it", async () => {
+it("neither shows nor logs the server's own words when it fails", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   await start({
     "session.getCurrent": () => refuse(500, "INTERNAL_SERVER_ERROR", "Failed query: select …"),
@@ -65,7 +65,7 @@ it("logs the message of the server when it fails, and does not show it", async (
   );
   expect(untranslatedText()).toEqual([]);
   expect(logged.mock.calls).toEqual([
-    [expect.objectContaining({ message: "Failed query: select …" })],
+    [{ code: "INTERNAL_SERVER_ERROR", httpStatus: 500, domainErrorCode: "INTERNAL_SERVER_ERROR" }],
   ]);
   logged.mockRestore();
 });
