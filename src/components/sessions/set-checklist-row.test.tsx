@@ -2,7 +2,9 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { render } from "@/test/locale";
+import { LocaleScope } from "@/components/locale-provider";
+import type { Locale } from "@/lib/i18n/locale";
+import { Portuguese, render } from "@/test/locale";
 
 import { SetChecklistRow, type SetChecklistResult } from "./set-checklist-row";
 
@@ -16,6 +18,8 @@ const baseProps = {
   repsMin: 7,
   repsMax: 10,
 };
+
+const inPortuguese: typeof render = (ui) => render(ui, { wrapper: Portuguese });
 
 describe("SetChecklistRow", () => {
   it("completes a set from its checkbox", async () => {
@@ -76,7 +80,7 @@ describe("SetChecklistRow", () => {
     render(<SetChecklistRow {...baseProps} selected onComplete={onComplete} />);
 
     expect(screen.getByTestId("set-inline-editor")).toBeInTheDocument();
-    expect(screen.getByLabelText("Weight")).toHaveValue(0);
+    expect(screen.getByLabelText("Weight")).toHaveValue("0");
     expect(screen.getByLabelText("Weight")).toHaveAttribute("id", "set-set-1-external-load");
     expect(screen.getByLabelText("Reps")).toHaveValue(null);
     expect(screen.getByLabelText("RPE")).toHaveValue(null);
@@ -111,7 +115,7 @@ describe("SetChecklistRow", () => {
 
     render(<SetChecklistRow {...baseProps} selected externalLoadKg={0} onSave={onSave} prior={{ externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: 8 }} />);
 
-    expect(screen.getByLabelText("Weight")).toHaveValue(50);
+    expect(screen.getByLabelText("Weight")).toHaveValue("50");
     expect(screen.getByLabelText("Reps")).toHaveValue(8);
     expect(screen.getByLabelText("RPE")).toHaveValue(8);
 
@@ -134,14 +138,14 @@ describe("SetChecklistRow", () => {
     await user.type(screen.getByLabelText("Reps"), "6");
     rerender(<SetChecklistRow {...baseProps} selected onSave={onSave} prior={{ externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: null }} />);
 
-    expect(screen.getByLabelText("Weight")).toHaveValue(40);
+    expect(screen.getByLabelText("Weight")).toHaveValue("40");
     expect(screen.getByLabelText("Reps")).toHaveValue(6);
   });
 
   it("keeps a completed result ahead of prior values", () => {
     render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected externalLoadKg={60} actualReps={9} onSave={vi.fn()} prior={{ externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: 8 }} />);
 
-    expect(screen.getByLabelText("Weight")).toHaveValue(60);
+    expect(screen.getByLabelText("Weight")).toHaveValue("60");
     expect(screen.getByLabelText("Reps")).toHaveValue(9);
   });
 
@@ -401,6 +405,92 @@ describe("SetChecklistRow", () => {
       await user.tab();
 
       expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 72, actualReps: 11, rpe: 9 });
+    });
+
+    it.each([
+      ["78,5", "English", render],
+      ["78,5", "Portuguese", inPortuguese],
+      ["78.5", "Portuguese", inPortuguese],
+    ])("typed as %s in %s is 78.5", async (text, _language, show) => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      show(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
+
+      await user.click(screen.getByLabelText("Weight"));
+      await user.keyboard(text);
+      expect(screen.getByLabelText("Weight")).toHaveValue(text);
+      await user.click(checkbox());
+
+      expect(onComplete).toHaveBeenCalledWith({ externalLoadKg: 78.5, actualReps: 8, rpe: null });
+    });
+
+    it.each([
+      ["English", render, "78.5"],
+      ["Portuguese", inPortuguese, "78,5"],
+    ])("is written the way %s writes it", (_language, show, text) => {
+      show(<SetChecklistRow {...completed} externalLoadKg={78.5} onSave={vi.fn()} />);
+
+      expect(screen.getByLabelText("Weight")).toHaveValue(text);
+      expect(screen.getByText(`${text} kg · 8 reps`)).toBeInTheDocument();
+    });
+
+    it("shows three stored decimals and sends them back unchanged", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => true);
+      inPortuguese(<SetChecklistRow {...completed} externalLoadKg={61.235} onSave={onSave} />);
+
+      expect(screen.getByLabelText("Weight")).toHaveValue("61,235");
+      await user.click(screen.getByLabelText("Weight"));
+      await user.clear(screen.getByLabelText("Reps"));
+      await user.type(screen.getByLabelText("Reps"), "9");
+      await user.tab();
+
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 61.235, actualReps: 9, rpe: null });
+    });
+
+    it.each(["1.000,5", "61,235", "abc", "1000,5", "-5"])("is refused when typed as %s", async (text) => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
+
+      await user.click(screen.getByLabelText("Weight"));
+      await user.keyboard(text);
+      expect(screen.getByLabelText("Weight")).toHaveValue(text);
+      await user.click(checkbox());
+
+      expect(onComplete).not.toHaveBeenCalled();
+    });
+
+    it("keeps what is typed, and rewrites the rest, when the language changes", async () => {
+      const user = userEvent.setup();
+      const inLocale = (locale: Locale) => (
+        <LocaleScope locale={locale} adopt={() => {}}>
+          <SetChecklistRow {...completed} externalLoadKg={60.5} onSave={vi.fn()} />
+        </LocaleScope>
+      );
+      const { rerender } = render(inLocale("en"));
+      expect(screen.getByLabelText("Weight")).toHaveValue("60.5");
+      rerender(inLocale("pt-PT"));
+      expect(screen.getByLabelText("Weight")).toHaveValue("60,5");
+
+      await user.click(screen.getByLabelText("Weight"));
+      await user.keyboard("78,5");
+      rerender(inLocale("en"));
+      expect(screen.getByLabelText("Weight")).toHaveValue("78,5");
+    });
+
+    it("is replaced by typing, also when the prior one arrives in between", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<SetChecklistRow {...baseProps} selected />);
+      const weight = screen.getByLabelText<HTMLInputElement>("Weight");
+
+      await user.click(weight);
+      expect(weight.value.slice(weight.selectionStart!, weight.selectionEnd!)).toBe("0");
+      rerender(<SetChecklistRow {...baseProps} selected prior={prior} />);
+      expect(weight.value.slice(weight.selectionStart!, weight.selectionEnd!)).toBe("50");
+      await user.keyboard("62,5");
+
+      expect(weight).toHaveValue("62,5");
     });
   });
 });
