@@ -17,6 +17,8 @@ const PROTECTED = [
   "hidden template_exercises.target_seconds",
   "hidden session_exercises.mode",
   "hidden session_exercises.target_seconds",
+  "readable session_exercises.target_seconds",
+  "readable session_sets.mode",
   "hidden session_sets.status",
   "hidden session_sets.mode",
   "hidden session_sets.actual_seconds",
@@ -90,6 +92,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       calls: reads.filter(({ target }) => !target.client),
     },
   ];
+
+  it("knows which workouts a coach may read", async () => {
+    const { isReadable } = createDisturbance(db, world, "coachActive", "coach");
+    const rows = await harness.storedRows();
+    const read = (table: string, column: string) =>
+      rows
+        .filter((row) => row.table === table && isReadable(row, ["client"]))
+        .map(({ row }) => row[column]);
+    // Not the one before the start, not the Discarded one, and nobody else's.
+    const text = "c6000000-client-workout-shared";
+    expect(read("workout_sessions", "template_name")).toEqual([text]);
+    expect(read("session_exercises", "exercise_name")).toEqual([`${text}-exercise`]);
+    expect(read("session_sets", "id")).toEqual([world.athleteIds.client.sessionSetId]);
+  });
 
   it.each(scopes)("$name comes from nothing hidden", async ({ reader, side, clients, calls }) => {
     const disturbance = createDisturbance(db, world, reader, side);

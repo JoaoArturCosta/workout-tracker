@@ -61,6 +61,41 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
     "time_zone",
   ],
   users: ["id", "name", "email"],
+  // `created_at` decides the order of two templates on one day.
+  workout_templates: ["id", "user_id", "name", "day_number", "archived_at", "created_at"],
+  template_exercises: [
+    "id",
+    "template_id",
+    "exercise_id",
+    "order_index",
+    "sets",
+    "mode",
+    "reps_min",
+    "reps_max",
+    "target_seconds",
+    "rpe_target",
+    "rest_time_seconds",
+  ],
+  exercises: ["id", "user_id", "name", "muscle_group", "equipment", "is_custom"],
+  workout_sessions: ["id", "user_id", "template_id", "template_name", "status", "start_time"],
+  session_exercises: [
+    "id",
+    "session_id",
+    "exercise_id",
+    "exercise_name",
+    "order_index",
+    "mode",
+  ],
+  session_sets: [
+    "id",
+    "session_exercise_id",
+    "set_number",
+    "status",
+    "external_load_kg",
+    "actual_reps",
+    "actual_seconds",
+    "rpe",
+  ],
   client_profiles: INTAKE,
   coach_notes: ["plan_label", "next_payment_date", "notes"],
   daily_targets: TARGETS,
@@ -151,13 +186,21 @@ export function createDisturbance(
       const mine = row.coach_id === person[reader];
       return mine && (everyInvite || clients.some((one) => row.client_id === person[one]));
     }
+    if (table === "exercises" && row.user_id === person[reader]) return true;
     const text = JSON.stringify(row);
-    return markers.some(
-      ({ owner, visibility, about, values }) =>
+    const held = markers.filter(({ values }) =>
+      values.some((value) => text.includes(value))
+    );
+    // A workout from before the start, or a Discarded one, names a shared template
+    // and exercise too. What they may not read decides.
+    if (held.some(({ visibility }) => ["beforeStart", "private"].includes(visibility))) {
+      return false;
+    }
+    return held.some(
+      ({ owner, visibility, about }) =>
         clients.includes(owner) &&
         (visibility === "shared" || visibility === "library") &&
-        (about !== "accountId" || table === "users") &&
-        values.some((value) => text.includes(value))
+        (about !== "accountId" || table === "users")
     );
   };
 
@@ -233,7 +276,7 @@ export function createDisturbance(
       const parts = split(rows, clients, everyInvite);
       // Deleting an account would take the reader's own rows about it along. A row
       // that nothing refers to takes nothing along, so it always goes.
-      const needed = JSON.stringify(parts.flatMap(({ readableRows }) => readableRows));
+      let needed = JSON.stringify(parts.flatMap(({ readableRows }) => readableRows));
       const left = new Map(parts.map((part) => [part.table, part]));
       while (left.size > 0) {
         const part = [...left.values()].find(({ table }) =>
@@ -253,9 +296,21 @@ export function createDisturbance(
           )
         );
         const ids = part.hidden.filter((id) => !isReferenced || !needed.includes(id));
+        // What stays needs its own parents: a former coach's template keeps the ended
+        // relationship, which keeps that coach.
+        const kept = part.hidden.filter((id) => !ids.includes(id));
+        needed += JSON.stringify(
+          rows.filter(
+            ({ table, row }) => table === part.name && kept.includes(row[part.key.name] as string)
+          )
+        );
         if (ids.length > 0) await tx.delete(part.table).where(inArray(part.key, ids));
       }
     });
 
-  return { change, remove };
+  /** Whether an answer about these clients may use the row at all. */
+  const isReadable = (row: StoredRow, clients: Person[]) =>
+    row.table in MAY_READ[side] && mayRead(row, clients, false);
+
+  return { change, remove, isReadable };
 }

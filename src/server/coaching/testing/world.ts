@@ -122,6 +122,12 @@ export function createWorld(db: Database, block: string) {
   /** The link of an invite. Shaped like a real one, so nothing refuses its form. */
   const token = (name: RelationshipName) => `${block}-${name}-`.padEnd(43, "x");
   const tokenHash = (name: RelationshipName) => hashInviteToken(token(name))!;
+  /** The Active one, or else the last one. */
+  const relationshipOf = (owner: Person) => {
+    const own = names.filter((name) => RELATIONSHIPS[name].client === owner);
+    const name = own.find((name) => RELATIONSHIPS[name].status === "Active") ?? own.at(-1);
+    return name ? relationship[name] : null;
+  };
   const athletes = PEOPLE.map((owner, index) => ({
     owner,
     ...athleteRows(person[owner], {
@@ -129,6 +135,8 @@ export function createWorld(db: Database, block: string) {
       index,
       id: (n) => id(1000 * (index + 1) + n),
       timeZone: timeZoneOf(owner),
+      coachRelationshipId: relationshipOf(owner),
+      formerRelationshipId: owner === "client" ? relationship.ended : null,
     }),
   }));
   const email = (name: Person) => `${name}@${block}.invalid`;

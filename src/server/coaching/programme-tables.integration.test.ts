@@ -113,7 +113,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the tables of a programme", () 
       await addFor(relationship.active);
       await use(athleteIds.coachActive.exerciseId);
       const own = athleteIds.client.exerciseId;
-      expect(await countOf(person.client)).toMatchObject({ workouts: 2, relationships: 3, sets: 2 });
+      expect(await countOf(person.client)).toEqual({
+        templates: 4,
+        workouts: 3,
+        relationships: 3,
+        sets: 2,
+      });
       expect(await refusedBy(db.delete(users).where(eq(users.id, person.client)))).toBe(
         "accepted"
       );
@@ -127,9 +132,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the tables of a programme", () 
       expect(await left([own])).toEqual([{ id: own, userId: null }]);
     });
 
-    it("a coach's exercise stays in the client's templates and workouts", async () => {
+    it("a coach's templates and exercises stay with the client", async () => {
       const { exerciseId } = athleteIds.coachActive;
-      await addFor(null);
+      await addFor(relationship.active);
       await use(exerciseId);
       await db
         .update(sessionExercises)
@@ -137,12 +142,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the tables of a programme", () 
         .where(eq(sessionExercises.exerciseId, athleteIds.client.exerciseId));
       const before = await countOf(person.client);
 
+      // Nothing goes by itself: each step has to be taken, in this order.
       const remove = () => refusedBy(db.delete(users).where(eq(users.id, person.coachActive)));
-      // Neither row goes by itself, so a coach cannot disappear unnoticed.
       expect(await remove()).toBe("coach_profiles_user_id_users_id_fk");
+      const own = eq(coachingRelationships.coachId, person.coachActive);
+      const end = () => refusedBy(db.delete(coachingRelationships).where(own));
+      expect(await end()).toBe("workout_templates_coached_client_fk");
       await db
-        .delete(coachingRelationships)
-        .where(eq(coachingRelationships.coachId, person.coachActive));
+        .update(workoutTemplates)
+        .set({ coachRelationshipId: null })
+        .where(
+          inArray(
+            workoutTemplates.coachRelationshipId,
+            db.select({ id: coachingRelationships.id }).from(coachingRelationships).where(own)
+          )
+        );
+      expect(await end()).toBe("accepted");
       await db.delete(coachProfiles).where(eq(coachProfiles.userId, person.coachActive));
       expect(await remove()).toBe("accepted");
 

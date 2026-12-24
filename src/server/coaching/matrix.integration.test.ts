@@ -172,6 +172,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
           }
           problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
         }
+        // Their own rows may still hold something of a coach, or not be theirs to change.
+        for (const one of calls.filter((one) => !others.includes(one))) {
+          const required = requiredRefusal(one);
+          if (harness.isMutation(path) && !required) continue;
+          const answer = await call(one);
+          if (required && answer.code !== required) {
+            problems.push({ ...one, required, code: answer.code });
+          }
+          problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
+        }
         const rows = changedRows(before, await storedRows());
         const wrong = rows.filter(
           (row) => !others.some((one) => !requiredRefusal(one) && mayChange(one, row))

@@ -82,7 +82,15 @@ export interface Target {
   athlete?: Person | "unknown";
   invite?: RelationshipName | "unknown";
   date?: string;
+  template?: TemplateKind;
 }
+/** Who wrote the template that a call names. */
+const TEMPLATES = {
+  own: "templateId",
+  coached: "coachedTemplateId",
+  former: "formerTemplateId",
+} as const satisfies Record<string, keyof AthleteIds>;
+type TemplateKind = keyof typeof TEMPLATES;
 export interface Call {
   path: ProcedurePath;
   caller: Caller;
@@ -216,8 +224,12 @@ function mayReceive(marker: OwnedMarker, one: Call) {
   if (!isCoaching(path)) {
     // The library's public reads answer with everyone's custom exercises and
     // the account id of their owner. Phase 6 decides who may read them.
+    if (PUBLIC.includes(path)) return visibility === "library" || about === "accountId";
+    // Someone's templates may name an exercise of the coach they have.
     return (
-      visibility === "library" || (about === "accountId" && PUBLIC.includes(path))
+      visibility === "library" &&
+      path.startsWith("template.") &&
+      isActivePair(owner, caller)
     );
   }
   if (visibility === "shared" || visibility === "library") {
@@ -297,6 +309,9 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
           const name = activeOf(client);
           return name ? currentWeek(name) : START_DATE;
         }
+        if (key === "templateId") {
+          return values[TEMPLATES[target.template ?? "own"]] ?? unknown;
+        }
         if (key === "clientId") {
           return client && client !== "unknown" ? person[client] : unknown;
         }
@@ -358,6 +373,9 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       vary([...open.map(([name]) => name), "unknown" as const].map((invite) => ({ invite })));
     }
     if (used.delete("date")) vary([DAY_BEFORE_START, START_DATE].map((date) => ({ date })));
+    if (used.has("templateId")) {
+      vary((Object.keys(TEMPLATES) as TemplateKind[]).map((template) => ({ template })));
+    }
     if (used.size > 0) vary(people.map((athlete) => ({ athlete })));
     return targets;
   };
@@ -435,7 +453,12 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       return (
         forbiddenIn(
           JSON.stringify(row),
-          (marker) => marker.owner === caller || mayReceive(marker, one)
+          (marker) =>
+            marker.owner === caller ||
+            mayReceive(marker, one) ||
+            // An athlete's own save takes any exercise until Phase 6. The answer
+            // still may not show it.
+            (marker.visibility === "library" && /^template\.(create|update)$/.test(one.path))
         ).length === 0
       );
     }
