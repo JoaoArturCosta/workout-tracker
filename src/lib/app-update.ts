@@ -11,36 +11,77 @@ export const markAppReplaced = () => {
   replaced = true;
 };
 
+/** A new version that installs slower than this no longer keeps anyone waiting. */
+const INSTALL_LIMIT_MS = 30_000;
+
+/** Not a constant: the build reads this file too, and has no build ID yet. */
+const reloadKey = () => `reloaded-from-${__BUILD_ID__}`;
+
+/** Whether this tab may still reload. Not if nothing would stop the next one. */
+function canReload(): boolean {
+  try {
+    return !window.sessionStorage.getItem(reloadKey());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Reload as soon as a newer version of the app takes over, for an address that
  * this version does not know. Once in a tab for each version, so an address
- * that no version knows cannot reload forever. Returns how to stop waiting.
+ * that no version knows cannot reload forever.
+ *
+ * Calls `giveUp` when no newer version is on its way, which can be at once. It
+ * still reloads if one takes over after that. Returns how to stop waiting.
  */
-export function reloadIntoNewVersion(): () => void {
+export function reloadIntoNewVersion(giveUp: () => void): () => void {
   const worker = navigator.serviceWorker;
   // Without a worker in charge, the page came from the server just now.
-  if (!worker?.controller) return () => undefined;
+  if (!worker?.controller || !canReload()) {
+    giveUp();
+    return () => undefined;
+  }
+  const limit = window.setTimeout(giveUp, INSTALL_LIMIT_MS);
+  const stop = () => {
+    window.clearTimeout(limit);
+    worker.removeEventListener("controllerchange", reload);
+  };
   const reload = () => {
-    const key = `reloaded-from-${__BUILD_ID__}`;
+    stop();
+    if (!canReload()) return giveUp();
     try {
-      if (window.sessionStorage.getItem(key)) return;
-      window.sessionStorage.setItem(key, "yes");
+      window.sessionStorage.setItem(reloadKey(), "yes");
     } catch {
-      return; // Nothing would stop the next reload.
+      return giveUp();
     }
     window.location.reload();
   };
   if (appWasReplaced()) {
     reload();
-    return () => undefined;
+    return stop;
   }
   // Not sooner: until it takes over, a reload shows the old version again.
   worker.addEventListener("controllerchange", reload);
-  worker
-    .getRegistration()
-    .then((registration) => registration?.update())
-    .catch(() => undefined);
-  return () => worker.removeEventListener("controllerchange", reload);
+  if (navigator.onLine) void followUpdate(worker, giveUp);
+  else giveUp();
+  return stop;
+}
+
+/** Look for a newer version. Calls `giveUp` if there is none or it fails. */
+async function followUpdate(worker: ServiceWorkerContainer, giveUp: () => void) {
+  try {
+    const registration = await worker.getRegistration();
+    // Answers once an install has started, not when it is done.
+    await registration?.update();
+    const next = registration?.installing ?? registration?.waiting;
+    next?.addEventListener("statechange", () => {
+      if (next.state === "redundant") giveUp();
+    });
+    const takingOver = registration?.active !== worker.controller;
+    if (!registration || (!next && !takingOver)) giveUp();
+  } catch {
+    giveUp();
+  }
 }
 
 const LEGACY_SEEN_KEY = "legacy-caches-seen";

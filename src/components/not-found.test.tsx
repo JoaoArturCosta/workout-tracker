@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Portuguese } from "@/test/locale";
@@ -9,15 +9,32 @@ let markAppReplaced: typeof import("@/lib/app-update").markAppReplaced;
 
 const update = vi.fn(async () => undefined);
 const reload = vi.fn();
+const TIME_LIMIT_MS = 30_000;
 
-function stubWorker(controller: object | null = {}) {
+/** `found` is what the browser knows once it has looked for a new version. */
+function stubWorker(
+  controller: object | null = {},
+  found: { installing?: object; waiting?: object; active?: object } = {},
+  onLine = true
+) {
   const worker = Object.assign(new EventTarget(), {
     controller,
-    getRegistration: async () => ({ update }),
+    getRegistration: async () => ({ active: controller, ...found, update }),
   });
-  vi.stubGlobal("navigator", { serviceWorker: worker });
+  vi.stubGlobal("navigator", { serviceWorker: worker, onLine });
   return { takeOver: () => worker.dispatchEvent(new Event("controllerchange")) };
 }
+
+const newVersion = () => Object.assign(new EventTarget(), { state: "installing" });
+const open = () => render(<NotFound />, { wrapper: Portuguese });
+const unknown = () => screen.queryByText("Não foi possível encontrar esta página.");
+const loading = () => screen.queryByText("Workout Tracker");
+/** Long enough for the browser to have looked. */
+const look = () =>
+  act(async () => {
+    await vi.waitFor(() => expect(update).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 
 describe("NotFound", () => {
   beforeEach(async () => {
@@ -35,66 +52,137 @@ describe("NotFound", () => {
   });
 
   it("looks for a new version, and reloads when one takes over", async () => {
-    const { takeOver } = stubWorker();
-    render(<NotFound />, { wrapper: Portuguese });
-    expect(screen.getByText("Não foi possível encontrar esta página.")).toBeVisible();
-    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    const { takeOver } = stubWorker({}, { installing: newVersion() });
+    open();
+    expect(unknown()).toBeNull();
+    await look();
+    expect(update).toHaveBeenCalledOnce();
+    expect(loading()).toBeVisible();
+    expect(unknown()).toBeNull();
     expect(reload).not.toHaveBeenCalled();
     takeOver();
     expect(reload).toHaveBeenCalledOnce();
+    expect(unknown()).toBeNull();
+  });
+
+  it.each([
+    ["installed, but not in charge yet", { waiting: newVersion() }],
+    ["about to take charge of this tab", { active: newVersion() }],
+  ])("waits for a new version that is %s", async (_state, found) => {
+    stubWorker({}, found);
+    open();
+    await look();
+    expect(loading()).toBeVisible();
+  });
+
+  it("says that the page is unknown when there is no new version", async () => {
+    stubWorker();
+    open();
+    expect(loading()).toBeVisible();
+    await look();
+    expect(unknown()).toBeVisible();
+    expect(loading()).toBeNull();
+  });
+
+  it("says so when the new version fails to install", async () => {
+    const installing = newVersion();
+    stubWorker({}, { installing });
+    open();
+    await look();
+    installing.state = "installed";
+    act(() => void installing.dispatchEvent(new Event("statechange")));
+    expect(loading()).toBeVisible();
+    installing.state = "redundant";
+    act(() => void installing.dispatchEvent(new Event("statechange")));
+    expect(unknown()).toBeVisible();
+  });
+
+  it("says so when the new version takes too long, and still reloads into it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { takeOver } = stubWorker({}, { installing: newVersion() });
+      open();
+      await act(() => vi.advanceTimersByTimeAsync(TIME_LIMIT_MS - 1));
+      expect(loading()).toBeVisible();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(unknown()).toBeVisible();
+      takeOver();
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says so at once without a connection", () => {
+    stubWorker({}, {}, false);
+    open();
+    expect(unknown()).toBeVisible();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("reloads at once when a new version took over before", () => {
     stubWorker();
     markAppReplaced();
-    render(<NotFound />, { wrapper: Portuguese });
+    open();
     expect(reload).toHaveBeenCalledOnce();
   });
 
   it("reloads this version once in a tab, however often another takes over", () => {
     const { takeOver } = stubWorker();
-    render(<NotFound />, { wrapper: Portuguese }).unmount();
-    render(<NotFound />, { wrapper: Portuguese });
+    open().unmount();
+    open();
     takeOver();
     takeOver();
-    render(<NotFound />, { wrapper: Portuguese });
+    expect(unknown()).toBeNull();
+    cleanup();
+    open();
     takeOver();
+    cleanup();
     markAppReplaced();
-    render(<NotFound />, { wrapper: Portuguese });
+    open();
     expect(reload).toHaveBeenCalledOnce();
+    expect(unknown()).toBeVisible();
   });
 
   it("does not reload another page after it is gone", () => {
     const { takeOver } = stubWorker();
-    render(<NotFound />, { wrapper: Portuguese }).unmount();
+    open().unmount();
     takeOver();
     expect(reload).not.toHaveBeenCalled();
   });
 
   it("does not take a first install for a new version", () => {
     const { takeOver } = stubWorker(null);
-    render(<NotFound />, { wrapper: Portuguese });
+    open();
+    expect(unknown()).toBeVisible();
     takeOver();
     expect(update).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("stays when it cannot look, or cannot remember the reload", async () => {
-    const { takeOver } = stubWorker();
+  it("says so when it cannot look", async () => {
+    stubWorker();
     update.mockRejectedValue(new TypeError("Failed to fetch"));
+    open();
+    await look();
+    expect(unknown()).toBeVisible();
+  });
+
+  it("stays when it cannot remember the reload", () => {
+    const { takeOver } = stubWorker();
     vi.stubGlobal("sessionStorage", {
       getItem: () => { throw new Error("blocked"); },
       setItem: () => { throw new Error("blocked"); },
     });
-    render(<NotFound />, { wrapper: Portuguese });
-    await waitFor(() => expect(update).toHaveBeenCalled());
+    open();
+    expect(unknown()).toBeVisible();
     takeOver();
     expect(reload).not.toHaveBeenCalled();
   });
 
   it("shows where there are no service workers", () => {
     vi.stubGlobal("navigator", {});
-    render(<NotFound />, { wrapper: Portuguese });
+    open();
     expect(screen.getByRole("heading", { name: "404" })).toBeVisible();
   });
 });
