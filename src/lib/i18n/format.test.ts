@@ -6,6 +6,7 @@ import {
   formatPlainDate,
   formatTime,
   parseDecimal,
+  parseInteger,
   plainDateOf,
   weekdayName,
 } from "./format";
@@ -42,6 +43,35 @@ describe("parseDecimal", () => {
     "78kg",
   ])("refuses %j", (text) => {
     expect(parseDecimal(text)).toBeNull();
+  });
+
+  // Postgres would round what its column cannot keep.
+  it.each([
+    ["7,25", null],
+    ["7,5", 7.5],
+    ["7,", 7],
+    ["7", 7],
+    [",5", 0.5],
+  ])("with one decimal reads %j as %j", (text, value) => {
+    expect(parseDecimal(text, 1)).toBe(value);
+  });
+});
+
+describe("parseInteger", () => {
+  it.each([
+    ["8000", 8000],
+    [" 0 ", 0],
+    // Ten thousand to a Portuguese coach, ten to an English one.
+    ["10.000", null],
+    ["10,000", null],
+    ["10 000", null],
+    ["7,5", null],
+    [".5", null],
+    ["-5", null],
+    ["1e3", null],
+    ["", null],
+  ])("reads %j as %j", (text, value) => {
+    expect(parseInteger(text)).toBe(value);
   });
 });
 
