@@ -175,7 +175,7 @@ function Days({ days }: Pick<ClientWeek, "days">) {
                       className="flex flex-wrap justify-between gap-x-2 tabular-nums md:table-cell md:py-2 md:pl-3 md:text-right md:whitespace-nowrap"
                     >
                       <span aria-hidden className="text-muted-foreground md:hidden">{name(field)}</span>
-                      <span>{text.value(field, DAY_LIMITS[field], day[field]) ?? "—"}</span>
+                      <span className="ml-auto">{text.value(field, DAY_LIMITS[field], day[field]) ?? "—"}</span>
                     </td>
                   ))}
                 </tr>

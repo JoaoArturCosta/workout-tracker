@@ -144,7 +144,7 @@ describe("the values of a day", () => {
     open(server);
     expect(await field("Calories (kcal)")).toHaveAccessibleDescription("Target: 2150 kcal");
     expect(await field("Sleep (h)")).toHaveAccessibleDescription("Target: 7.5 h");
-    expect(await field("Cardio (min)")).toHaveAccessibleDescription("This week: 40 min. Target: 150 min");
+    expect(await field("Cardio (min)")).toHaveAccessibleDescription("Week total: 40 min. Target: 150 min");
     expect(await field("Steps")).not.toHaveAccessibleDescription();
   });
 
