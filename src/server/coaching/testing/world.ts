@@ -12,7 +12,9 @@ import {
   coachProfiles,
   dailyTargets,
   deliveryEvents,
+  exercises,
   users,
+  workoutTemplates,
 } from "@/lib/db/schema";
 import { hashInviteToken } from "@/server/coaching/invite-token";
 import { removeUsers } from "@/test/remove-users";
@@ -204,11 +206,20 @@ export function createWorld(db: Database, block: string) {
         athletes.map(({ deliveryEventId }) => deliveryEventId)
       )
     );
+    // A template keeps the relationship it was written in.
+    await db.delete(workoutTemplates).where(inArray(workoutTemplates.userId, everyone));
     await db
       .delete(coachingRelationships)
       .where(inArray(coachingRelationships.coachId, everyone));
     await db.delete(coachProfiles).where(inArray(coachProfiles.userId, everyone));
     await removeUsers(db, everyone);
+    // Of an account that a test deleted, so they have no owner by now.
+    await db.delete(exercises).where(
+      inArray(
+        exercises.id,
+        athletes.map(({ ids }) => ids.exerciseId)
+      )
+    );
   };
 
   const seed = async () => {

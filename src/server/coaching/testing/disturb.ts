@@ -204,10 +204,13 @@ export function createDisturbance(
       for (const { table, name, key, readable, hidden } of split(rows, clients, everyInvite)) {
         const { columns, foreignKeys } = getTableConfig(table);
         const fixed = new Set([
-          key,
-          ...foreignKeys.flatMap((foreignKey) => foreignKey.reference().columns),
+          key.name,
+          // By name: a key over two columns holds other objects for them.
+          ...foreignKeys.flatMap((foreignKey) =>
+            foreignKey.reference().columns.map(({ name }) => name)
+          ),
         ]);
-        for (const column of columns.filter((column) => !fixed.has(column))) {
+        for (const column of columns.filter((column) => !fixed.has(column.name))) {
           const listed = MAY_READ[side][name]?.includes(column.name);
           const kinds = { hidden, readable: listed ? [] : readable };
           for (const [kind, ids] of Object.entries(kinds)) {
