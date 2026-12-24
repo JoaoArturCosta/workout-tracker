@@ -70,6 +70,11 @@
       "loading": "A carregar as definições de alertas…",
       "failed": "Não foi possível carregar as tuas definições de alertas."
     },
+    "invite": {
+      "offline": "Estás offline. Um convite só abre com ligação.",
+      "loading": "A carregar o convite…",
+      "failed": "Não foi possível carregar o convite."
+    },
     "tryAgain": "Tentar novamente"
   },
   "home": {
@@ -384,5 +389,43 @@
     "archived": "Plano arquivado",
     "restored": "Plano restaurado",
     "noneForDay": "Não tens planos para o dia {day}."
+  },
+  "coaching": {
+    "startDate": "Data de início",
+    "checkinDay": "Dia de check-in"
+  },
+  "copyLink": {
+    "label": "Link do convite",
+    "copy": "Copiar link",
+    "copied": "Link copiado",
+    "failed": "Não foi possível copiar. Seleciona o link e copia-o à mão."
+  },
+  "invite": {
+    "title": "Convite de {coach}",
+    "signIn": "Inicia sessão para aceitares este convite. Nada é partilhado antes de aceitares.",
+    "whatYouShare": "O que partilhas",
+    "signedInAs": "Sessão iniciada como {account}",
+    "otherAccount": "Para usares outra conta, termina a sessão no menu da conta. Depois abre novamente o link do convite.",
+    "accept": "Aceitar convite",
+    "refusedTitle": "Não podes usar este convite",
+    "usedBefore": "Já o aceitaste? Inicia sessão para veres o teu treinador.",
+    "alreadyCoached": "Já és acompanhado por {coach}",
+    "outdated": "Esta página está desatualizada. Recarrega-a para leres o texto atual.",
+    "reload": "Recarregar",
+    "inAppTitle": "Abre esta página no Safari ou no Chrome",
+    "inAppBody": "O Google pode recusar o início de sessão dentro de outra app. Copia o link e abre-o no teu navegador.",
+    "signInHere": "Tentar iniciar sessão aqui"
+  },
+  "consent": {
+    "intro": "Enquanto te acompanhar, {coach} pode ver:",
+    "identity": "o teu nome e email;",
+    "training": "o teu treino: todos os teus planos, incluindo os arquivados, os teus exercícios e os teus treinos a partir de {date};",
+    "profile": "o teu perfil: ano de nascimento, altura, objetivo, peso-alvo e a respetiva data, nível de atividade, alergias, alimentos que evitas, restrições alimentares e medicação;",
+    "logs": "o que registas a partir de {date}: peso, calorias e macronutrientes, sono, passos e cardio;",
+    "checkins": "os teus check-ins semanais: cumprimento do plano, fome, qualidade do sono, energia, stress, motivação e as tuas notas.",
+    "writes": "Pode criar os teus planos, definir as tuas metas diárias e escrever uma avaliação semanal. Guarda também notas privadas sobre ti, o nome do teu plano e uma data de pagamento, que não vês.",
+    "ending": "Podes terminar quando quiseres, e perde logo o acesso. O que partilhaste fica guardado até apagares a tua conta.",
+    "returning": "Já trabalhaste com {coach}. O teu perfil, check-ins e avaliações anteriores voltam a ficar visíveis.",
+    "agree": "Aceito partilhar estes dados, incluindo informação de saúde, com {coach}."
   }
 }

@@ -10,7 +10,8 @@ interface ReadStatusProps {
     | "workoutHistory"
     | "weeklyNumbers"
     | "recentActivity"
-    | "alertSettings";
+    | "alertSettings"
+    | "invite";
   query: {
     data: unknown;
     isError: boolean;

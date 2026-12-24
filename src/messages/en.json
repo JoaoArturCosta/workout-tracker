@@ -70,6 +70,11 @@
       "loading": "Loading alert settings…",
       "failed": "Could not load your alert settings."
     },
+    "invite": {
+      "offline": "You are offline. An invite opens only with a connection.",
+      "loading": "Loading the invite…",
+      "failed": "Could not load the invite."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -384,5 +389,43 @@
     "archived": "Template archived",
     "restored": "Template restored",
     "noneForDay": "No templates for Day {day}."
+  },
+  "coaching": {
+    "startDate": "Start date",
+    "checkinDay": "Check-in day"
+  },
+  "copyLink": {
+    "label": "Invite link",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "failed": "Could not copy it. Select the link and copy it yourself."
+  },
+  "invite": {
+    "title": "Invite from {coach}",
+    "signIn": "Sign in to accept this invite. Nothing is shared until you accept.",
+    "whatYouShare": "What you share",
+    "signedInAs": "Signed in as {account}",
+    "otherAccount": "To use another account, sign out in the account menu. Then open the invite link again.",
+    "accept": "Accept invite",
+    "refusedTitle": "You can't use this invite",
+    "usedBefore": "Did you already accept it? Sign in to see your coach.",
+    "alreadyCoached": "You are already coached by {coach}",
+    "outdated": "This page is out of date. Reload it to read the current text.",
+    "reload": "Reload",
+    "inAppTitle": "Open this page in Safari or Chrome",
+    "inAppBody": "Google may refuse to sign you in inside another app. Copy the link and open it in your browser.",
+    "signInHere": "Try to sign in here anyway"
+  },
+  "consent": {
+    "intro": "While {coach} is your coach, they can see:",
+    "identity": "your name and email;",
+    "training": "your training: all your templates, including archived ones, your own exercises, and your workouts from {date};",
+    "profile": "your profile: birth year, height, goal, target weight and its date, activity level, allergies, foods you avoid, food restrictions and medication;",
+    "logs": "what you log from {date}: body weight, calories and macros, sleep, steps and cardio;",
+    "checkins": "your weekly check-ins: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
+    "writes": "They can write your programme, your daily targets and a weekly review. They also keep private notes about you, a plan name and a payment date, which you do not see.",
+    "ending": "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
+    "returning": "You worked with {coach} before. Your earlier profile, check-ins and reviews become visible to them again.",
+    "agree": "I agree to share this, including health information, with {coach}."
   }
 }

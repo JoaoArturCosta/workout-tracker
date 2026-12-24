@@ -15,6 +15,7 @@ import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as AppShellBuildIdRouteImport } from './routes/app-shell.$buildId'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
 import { Route as SessionsSessionIdRouteImport } from './routes/sessions/$sessionId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -50,6 +51,11 @@ const TemplatesRoute = TemplatesRouteImport.update({
 const AppShellBuildIdRoute = AppShellBuildIdRouteImport.update({
   id: '/app-shell/$buildId',
   path: '/app-shell/$buildId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SessionsIndexRoute = SessionsIndexRouteImport.update({
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/sessions/': typeof SessionsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/sessions': typeof SessionsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/sessions/': typeof SessionsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
+    | '/invite/$token'
     | '/sessions/$sessionId'
     | '/sessions/'
     | '/api/auth/$'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
+    | '/invite/$token'
     | '/sessions/$sessionId'
     | '/sessions'
     | '/api/auth/$'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
+    | '/invite/$token'
     | '/sessions/$sessionId'
     | '/sessions/'
     | '/api/auth/$'
@@ -178,6 +190,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   TemplatesRoute: typeof TemplatesRoute
   AppShellBuildIdRoute: typeof AppShellBuildIdRoute
+  InviteTokenRoute: typeof InviteTokenRoute
   SessionsSessionIdRoute: typeof SessionsSessionIdRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -228,6 +241,13 @@ declare module '@tanstack/react-router' {
       path: '/app-shell/$buildId'
       fullPath: '/app-shell/$buildId'
       preLoaderRoute: typeof AppShellBuildIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sessions/': {
@@ -282,6 +302,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   TemplatesRoute: TemplatesRoute,
   AppShellBuildIdRoute: AppShellBuildIdRoute,
+  InviteTokenRoute: InviteTokenRoute,
   SessionsSessionIdRoute: SessionsSessionIdRoute,
   SessionsIndexRoute: SessionsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
