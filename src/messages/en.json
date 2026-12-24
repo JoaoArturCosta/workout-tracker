@@ -533,7 +533,7 @@
     "checkins": "your weekly check-ins: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
     "writes": "They can write your programme, your daily targets and a weekly review. They also keep private notes about you, a plan name and a payment date, which you do not see.",
     "ending": "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
-    "returning": "You worked with {coach} before. Your earlier profile, check-ins and reviews become visible to them again.",
+    "returning": "You worked with {coach} before. Your earlier profile, check-ins and reviews become visible to them again. The templates they wrote for you become theirs to edit again.",
     "agree": "I agree to share this, including health information, with {coach}."
   },
   "clients": {

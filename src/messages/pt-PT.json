@@ -533,7 +533,7 @@
     "checkins": "os teus check-ins semanais: cumprimento do plano, fome, qualidade do sono, energia, stress, motivação e as tuas notas.",
     "writes": "Pode criar os teus planos, definir as tuas metas diárias e escrever uma avaliação semanal. Guarda também notas privadas sobre ti, o nome do teu plano e uma data de pagamento, que não vês.",
     "ending": "Podes terminar quando quiseres, e perde logo o acesso. O que partilhaste fica guardado até apagares a tua conta.",
-    "returning": "Já trabalhaste com {coach}. O teu perfil, check-ins e avaliações anteriores voltam a ficar visíveis.",
+    "returning": "Já trabalhaste com {coach}. O teu perfil, check-ins e avaliações anteriores voltam a ficar visíveis. Os planos que criou para ti voltam a ser editáveis por {coach}.",
     "agree": "Aceito partilhar estes dados, incluindo informação de saúde, com {coach}."
   },
   "clients": {
