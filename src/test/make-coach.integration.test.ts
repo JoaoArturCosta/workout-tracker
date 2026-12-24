@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
+import { Client } from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { coachProfiles, users, workoutSessions, workoutTemplates } from "@/lib/db/schema";
@@ -56,6 +57,9 @@ describe.skipIf(!url)("make-coach", () => {
     return { code, text: lines.join("\n") };
   };
   const forAna = ["--email", "ana@MAKE-COACH.invalid", "--name", "Coach Ana"];
+  const { username, host, pathname } = new URL(url ?? "postgresql://none@none/none");
+  const target = `${username}@${host}${pathname}`;
+  const applyTo = (id: string) => ["--apply", "--user-id", id, "--confirm", target];
   const profiles = () =>
     db
       .select({ userId: coachProfiles.userId, displayName: coachProfiles.displayName })
@@ -71,14 +75,14 @@ describe.skipIf(!url)("make-coach", () => {
         `Account: ${ana}`,
         "Created: 2026-03-04",
         "Workouts: 2",
-        `Nothing written. To make this account a coach named "Coach Ana", add --apply --user-id ${ana}`,
+        `Nothing written. To make this account a coach named "Coach Ana", add --apply --user-id ${ana} --confirm ${target}`,
       ].join("\n")
     );
     expect(await profiles()).toEqual([]);
   });
 
   it("makes the coach, and a second run changes nothing", async () => {
-    const apply = [...forAna, "--apply", "--user-id", ana];
+    const apply = [...forAna, ...applyTo(ana)];
     const first = await run(...apply);
     expect(first.text).toContain('Done. This account is now a coach named "Coach Ana".');
     expect(first.code).toBe(0);
@@ -91,7 +95,7 @@ describe.skipIf(!url)("make-coach", () => {
   });
 
   it("refuses an account other than the confirmed one", async () => {
-    const { code, text } = await run(...forAna, "--apply", "--user-id", twins[0]);
+    const { code, text } = await run(...forAna, ...applyTo(twins[0]));
     expect(code).toBe(1);
     expect(text).toContain("Refused: --user-id is not the account with this email.");
     expect(await profiles()).toEqual([]);
@@ -101,7 +105,7 @@ describe.skipIf(!url)("make-coach", () => {
     for (const [email, count] of [["nobody", 0], ["twin", 2]] as const) {
       const { code, text } = await run(
         ...["--email", `${email}@make-coach.invalid`, "--name", "X"],
-        ...["--apply", "--user-id", twins[0]]
+        ...applyTo(twins[0])
       );
       expect(code).toBe(1);
       expect(text).toContain(`Refused: ${count} accounts have this email.`);
@@ -113,7 +117,7 @@ describe.skipIf(!url)("make-coach", () => {
 
   it("refuses to rename a coach", async () => {
     await db.insert(coachProfiles).values({ userId: ana, displayName: "Old name" });
-    for (const more of [[], ["--apply", "--user-id", ana]]) {
+    for (const more of [[], applyTo(ana)]) {
       const { code, text } = await run(...forAna, ...more);
       expect(code).toBe(1);
       expect(text).toContain('Refused: this account is already a coach named "Old name".');
@@ -142,9 +146,40 @@ describe.skipIf(!url)("make-coach", () => {
     expect(await profiles()).toEqual([]);
   });
 
+  it("uses the app's own tables, whatever the database looks in first", async () => {
+    const database = "make_coach_search_path";
+    const address = new URL(url!);
+    address.pathname = `/${database}`;
+    const drop = () => db.execute(sql.raw(`drop database if exists ${database}`));
+    await drop();
+    await db.execute(sql.raw(`create database ${database}`));
+    const client = new Client({ connectionString: address.href });
+    try {
+      await client.connect();
+      // By default Postgres looks in the schema with the user's name first.
+      const tables = (schema: string, account: string) => `
+        create table ${schema}.users as select '${account}'::uuid as id,
+          'ana@make-coach.invalid' as email, now() as created_at;
+        create table ${schema}.coach_profiles (user_id uuid, display_name text);
+        create table ${schema}.workout_sessions (user_id uuid);`;
+      await client.query(`create schema authorization current_user;
+        ${tables("public", ana)} ${tables(`"${client.user}"`, twins[0])}`);
+      const lines: string[] = [];
+      const confirm = `${target.slice(0, -pathname.length)}/${database}`;
+      const argv = [...forAna, "--apply", "--user-id", ana, "--confirm", confirm];
+      await makeCoach(argv, address.href, (line) => lines.push(line));
+      expect(lines.at(-1)).toBe('Done. This account is now a coach named "Coach Ana".');
+      const { rows } = await client.query("select user_id from public.coach_profiles");
+      expect(rows).toEqual([{ user_id: ana }]);
+    } finally {
+      await client.end();
+      await drop();
+    }
+  });
+
   it("does not touch another profile", async () => {
     await db.insert(coachProfiles).values({ userId: twins[0], displayName: "Twin" });
-    await run(...forAna, "--apply", "--user-id", ana);
+    await run(...forAna, ...applyTo(ana));
     const [twin] = await db
       .select()
       .from(coachProfiles)

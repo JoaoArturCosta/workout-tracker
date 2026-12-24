@@ -8,7 +8,8 @@ import { Client } from "pg";
 
 const USAGE = `Usage: MAKE_COACH_DATABASE_URL=... tsx scripts/make-coach.ts
   --email <email> --name <name that clients see, up to 80 characters>
-  [--confirm <user>@<host>] [--apply --user-id <account id>]`;
+  [--confirm <user>@<host>:<port>/<database>] [--apply --user-id <account id>]
+It needs --confirm to write, and to read a database that is not on this machine.`;
 
 class Refusal extends Error {}
 
@@ -65,24 +66,30 @@ export async function makeCoach(
   try {
     if (!address) throw new Refusal("set MAKE_COACH_DATABASE_URL.");
     checkAddress(address);
+    // `pg` sends it along, and a search_path in it changes which tables are meant.
+    if (process.env.PGOPTIONS !== undefined) {
+      throw new Refusal("unset PGOPTIONS. It can point at other tables.");
+    }
     const client = new Client({
       connectionString: address,
       connectionTimeoutMillis: 10_000,
     });
     // What `pg` will really use, also when a PGHOST or PGUSER fills a gap.
-    const target = `${client.user}@${client.host}`;
+    const target = `${client.user}@${client.host}:${client.port}/${client.database}`;
     print(`Host: ${client.host}`);
     print(`Port: ${client.port}`);
     print(`User: ${client.user}`);
     print(`Database: ${client.database}`);
-    // Some hosts serve many projects, and only the user tells them apart.
-    if (!isLocal(client.host) && options.confirm !== target) {
-      throw new Refusal(
-        `this is not a local database. If it is the right one, add --confirm ${target}`
-      );
-    }
     if (apply && !userId) {
       throw new Refusal("--apply needs --user-id. Run without --apply to see it.");
+    }
+    // Some hosts serve many projects, and only the user tells them apart. A local
+    // port can be a tunnel to another machine, so a write needs it there too.
+    if ((apply || !isLocal(client.host)) && options.confirm !== target) {
+      const reason = isLocal(client.host)
+        ? "--apply writes to this database"
+        : "this is not a local database";
+      throw new Refusal(`${reason}. If it is the right one, add --confirm ${target}`);
     }
 
     await client.connect();
@@ -96,8 +103,8 @@ export async function makeCoach(
         coach_name: string | null;
       }>(
         `select u.id, u.created_at::date::text as created, c.display_name as coach_name,
-           (select count(*) from workout_sessions s where s.user_id = u.id) as workouts
-         from users u left join coach_profiles c on c.user_id = u.id
+           (select count(*) from public.workout_sessions s where s.user_id = u.id) as workouts
+         from public.users u left join public.coach_profiles c on c.user_id = u.id
          where lower(u.email) = lower($1)`,
         [email]
       );
@@ -120,14 +127,14 @@ export async function makeCoach(
         print("Nothing to do: this account is already that coach.");
       } else if (apply) {
         await client.query(
-          "insert into coach_profiles (user_id, display_name) values ($1, $2)",
+          "insert into public.coach_profiles (user_id, display_name) values ($1, $2)",
           [account.id, name]
         );
         await client.query("commit");
         print(`Done. This account is now a coach named "${name}".`);
       } else {
         print(
-          `Nothing written. To make this account a coach named "${name}", add --apply --user-id ${account.id}`
+          `Nothing written. To make this account a coach named "${name}", add --apply --user-id ${account.id} --confirm ${target}`
         );
       }
       return 0;

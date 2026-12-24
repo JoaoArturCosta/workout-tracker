@@ -34,7 +34,7 @@ describe("make-coach before it connects", () => {
         "Port: 6543",
         "User: postgres.project",
         "Database: postgres",
-        "Refused: this is not a local database. If it is the right one, add --confirm postgres.project@db.invalid",
+        "Refused: this is not a local database. If it is the right one, add --confirm postgres.project@db.invalid:6543/postgres",
       ].join("\n")
     );
   });
@@ -42,8 +42,11 @@ describe("make-coach before it connects", () => {
   it.each([
     "db.invalid",
     "postgres@db.invalid",
-    "postgres.project@other.invalid",
-    "postgres.project@DB.invalid",
+    "postgres.project@db.invalid",
+    "postgres.project@other.invalid:6543/postgres",
+    "postgres.project@DB.invalid:6543/postgres",
+    "postgres.project@db.invalid:5432/postgres",
+    "postgres.project@db.invalid:6543/other",
     "",
   ])("refuses the confirmation %j", async (confirm) => {
     const { code, text } = await run(remote, [...args, "--confirm", confirm]);
@@ -51,11 +54,11 @@ describe("make-coach before it connects", () => {
     expect(text).toContain("Refused: this is not a local database");
   });
 
-  it("goes on when user and host are both confirmed", async () => {
+  it("goes on when user, host, port and database are confirmed", async () => {
     const { code, text } = await run(remote, [
       ...args,
       "--confirm",
-      "postgres.project@db.invalid",
+      "postgres.project@db.invalid:6543/postgres",
     ]);
     expect(code).toBe(1);
     expect(text).toContain("Failed:");
@@ -69,8 +72,33 @@ describe("make-coach before it connects", () => {
     const { code, text } = await run("postgresql:///postgres", args);
     expect(code).toBe(1);
     expect(text).toContain("Host: live.invalid");
-    expect(text).toContain("add --confirm someone@live.invalid");
+    expect(text).toContain("add --confirm someone@live.invalid:5432/postgres");
   });
+
+  it.each([undefined, "", "postgres@127.0.0.1:1/other"])(
+    "refuses to write to a local database with the confirmation %j",
+    async (confirm) => {
+      const { code, text } = await run("postgresql://postgres@127.0.0.1:1/x", [
+        ...args,
+        ...["--apply", "--user-id", "11111111-1111-4111-8111-111111111111"],
+        ...(confirm === undefined ? [] : ["--confirm", confirm]),
+      ]);
+      expect(code).toBe(1);
+      expect(text).toContain(
+        "Refused: --apply writes to this database. If it is the right one, add --confirm postgres@127.0.0.1:1/x"
+      );
+    }
+  );
+
+  it.each(["-c search_path=other,public", ""])(
+    "refuses to run with PGOPTIONS=%j",
+    async (options) => {
+      vi.stubEnv("PGOPTIONS", options);
+      const { code, text } = await run("postgresql://postgres@127.0.0.1:1/x", args);
+      expect(code).toBe(1);
+      expect(text).toBe("Refused: unset PGOPTIONS. It can point at other tables.");
+    }
+  );
 
   it.each([
     "host=live.invalid",
