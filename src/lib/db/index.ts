@@ -11,6 +11,12 @@ const pool = new Pool({
   connectionTimeoutMillis: 2000,
 });
 
+// Without a listener, losing an idle connection ends the server process. The
+// pool has already dropped that connection, and the next query opens another.
+pool.on("error", (error: Error & { code?: string }) => {
+  console.error("Idle database connection lost", { code: error.code ?? null });
+});
+
 // Create the Drizzle database instance
 export const db = drizzle(pool, { schema });
 
