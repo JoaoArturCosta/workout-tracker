@@ -569,6 +569,47 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual([]);
   });
 
+  it("refuses a Tx.run that starts while the mark is being read", async () => {
+    const single = createTestRuntime({ max: 1 });
+    let lateRun: Effect.Effect<void, unknown> = Effect.void;
+    let late: Exit.Exit<void, unknown> | undefined;
+    single.pool.on("connect", (client) => {
+      const query = client.query.bind(client) as (...args: unknown[]) => unknown;
+      // Holds the mark read back until the late run has settled.
+      const held = async (text: unknown, ...rest: unknown[]) => {
+        if (typeof text === "string" && text.startsWith("select current_setting")) {
+          late = await Effect.runPromiseExit(lateRun);
+        }
+        return query(text, ...rest);
+      };
+      client.query = held as typeof client.query;
+    });
+    try {
+      await single.runtime.runPromise(
+        transaction(
+          Effect.gen(function* () {
+            const tx = yield* Tx;
+            lateRun = tx.run((q) => insert(q, "a"));
+            yield* add("b");
+          })
+        )
+      );
+      expect(late).toMatchObject({
+        cause: {
+          reasons: [
+            {
+              _tag: "Die",
+              defect: { message: "Tx.run was used after its transaction ended" },
+            },
+          ],
+        },
+      });
+      expect(await stored()).toEqual(["b"]);
+    } finally {
+      await single.pool.end();
+    }
+  });
+
   it("keeps a detached fiber out of the next transaction on its client", async () => {
     // One client, so the second transaction must take over the first one's.
     const single = createTestRuntime({ max: 1 });
