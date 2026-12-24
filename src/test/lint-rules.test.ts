@@ -25,7 +25,7 @@ const coachRouters = [
 ];
 
 describe("the access types", () => {
-  const types = 'import type { Coach, LockedSubject, Subject, UncheckedClientId } from "@/server/coaching/access";\n';
+  const types = 'import type { Coach, LockedAthlete, LockedMembership, LockedSubject, Membership, Subject, UncheckedClientId } from "@/server/coaching/access";\n';
 
   it.each([
     "{} as Subject",
@@ -33,6 +33,9 @@ describe("the access types", () => {
     "<Subject>{}",
     '"id" as unknown as Coach',
     "{} as UncheckedClientId",
+    "{} as Membership",
+    "{} as unknown as LockedMembership",
+    "{ athleteId: 1, membership: null } as unknown as LockedAthlete",
     "[] as Subject[]",
     "{} as { subject: Subject }",
     '{} as import("@/server/coaching/access").Subject',

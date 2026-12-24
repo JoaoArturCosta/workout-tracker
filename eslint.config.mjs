@@ -68,7 +68,8 @@ const TEXT_OUTSIDE_MESSAGES = [
 // The access rules of coaching. A later block replaces an earlier one that sets the
 // same rule on a file, so each block lists everything that holds for its files.
 // src/test/lint-rules.test.ts tries them all.
-const ACCESS_TYPES = "/^(Coach|Subject|LockedSubject|UncheckedClientId)$/";
+const ACCESS_TYPES =
+  "/^(Coach|Subject|LockedSubject|Membership|LockedMembership|LockedAthlete|UncheckedClientId)$/";
 const noForgedAccess = [
   `TSTypeReference[typeName.name=${ACCESS_TYPES}]`,
   `TSTypeReference[typeName.right.name=${ACCESS_TYPES}]`,

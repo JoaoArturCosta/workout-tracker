@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -7,10 +7,11 @@ import { coachingRelationships, coachProfiles } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { DomainError } from "@/server/effect/errors";
 
-// The only module that decides whether a coach may act on a client. Its classes
-// have a private field and only their types are exported, so nobody else can make
-// one: a function that takes a `Subject` can only be called after the check. They
-// are frozen, so a checked one cannot be pointed at someone else.
+// The only module that decides whether a coach may act on a client, and in which
+// relationship a client acts. Its classes have a private field and only their types
+// are exported, so nobody else can make one: a function that takes a `Subject` can
+// only be called after the check. They are frozen, so a checked one cannot be
+// pointed at someone else.
 
 type ReadDatabase = Pick<Database, "select">;
 
@@ -95,7 +96,52 @@ class LockedSubject extends Subject {
   private declare readonly locked: true;
 }
 
-export type { Coach, LockedSubject, Subject, UncheckedClientId };
+/** The client's own side of their Active relationship. Good for reads. */
+class Membership {
+  private declare readonly membership: true;
+  /** Rows that belong to a relationship are filtered on this. */
+  readonly relationshipId: string;
+  readonly coachId: string;
+  /** The client's first local date that the coach may read. */
+  readonly since: string;
+  readonly timeZone: string;
+  readonly checkinWeekday: number;
+  constructor(readonly athleteId: string, row: ActiveRelationship & { coachId: string }) {
+    this.relationshipId = row.relationshipId;
+    this.coachId = row.coachId;
+    this.since = row.since;
+    this.timeZone = row.timeZone;
+    this.checkinWeekday = row.checkinWeekday;
+    Object.freeze(this);
+  }
+}
+
+/** A `Membership` that stays Active until the transaction ends. */
+class LockedMembership extends Membership {
+  private declare readonly lockedMembership: true;
+}
+
+/** Someone who writes their own data, with a coach or without. */
+class LockedAthlete {
+  private declare readonly lockedAthlete: true;
+  constructor(
+    readonly athleteId: string,
+    /** Null: they had no Active coach when their relationships were locked. */
+    readonly membership: LockedMembership | null
+  ) {
+    Object.freeze(this);
+  }
+}
+
+export type {
+  Coach,
+  LockedAthlete,
+  LockedMembership,
+  LockedSubject,
+  Membership,
+  Subject,
+  UncheckedClientId,
+};
 
 export const findCoach = async (
   db: ReadDatabase,
@@ -108,18 +154,20 @@ export const findCoach = async (
   return profile ? new Coach(profile.id) : null;
 };
 
+const relationshipColumns = {
+  relationshipId: coachingRelationships.id,
+  since: coachingRelationships.startDate,
+  // The state check of the table: an Active row has one.
+  timeZone: sql<string>`${coachingRelationships.timeZone}`,
+  checkinWeekday: coachingRelationships.checkinWeekday,
+};
+
 const selectActive = (db: ReadDatabase, coach: Coach, clientId: UncheckedClientId) => {
   const athleteId = open(clientId);
   return {
     athleteId,
     query: db
-      .select({
-        relationshipId: coachingRelationships.id,
-        since: coachingRelationships.startDate,
-        // The state check of the table: an Active row has one.
-        timeZone: sql<string>`${coachingRelationships.timeZone}`,
-        checkinWeekday: coachingRelationships.checkinWeekday,
-      })
+      .select(relationshipColumns)
       .from(coachingRelationships)
       .where(
         and(
@@ -146,14 +194,17 @@ export const findSubject = async (
 };
 
 /**
- * Refuses a write that returns its `Subject`, also in a list or as a property,
+ * Refuses a write that returns what it was given, also in a list or as a property,
  * because the lock ends with the transaction. The compiler prints the sentence.
  */
 export type NoSubject<A> = [
-  Extract<A | (A extends object ? A[keyof A] : never), Subject>,
+  Extract<
+    A | (A extends object ? A[keyof A] : never),
+    Subject | Membership | LockedAthlete
+  >,
 ] extends [never]
   ? unknown
-  : "Do not return the Subject: its lock ends with the transaction";
+  : "Do not return the Subject or the LockedAthlete: the lock ends with the transaction";
 
 /**
  * Every coach write goes through here. It locks the relationship first, so it
@@ -173,4 +224,54 @@ export const writeAsCoach = <A, E, R>(
     });
     if (!subject) return yield* refuseAccess("CLIENT_NOT_FOUND");
     return yield* write(subject);
+  });
+
+/** Every relationship of theirs. The order keeps two locks from waiting in a circle. */
+const selectOwn = (db: ReadDatabase, userId: string) =>
+  db
+    .select({
+      ...relationshipColumns,
+      coachId: coachingRelationships.coachId,
+      status: coachingRelationships.status,
+    })
+    .from(coachingRelationships)
+    .where(eq(coachingRelationships.clientId, userId))
+    .orderBy(asc(coachingRelationships.id));
+
+/**
+ * The Active relationship of the person who is signed in, or null. `userId` comes
+ * from their session. Check again in every request, as with `findSubject`.
+ */
+export const findMembership = async (
+  db: ReadDatabase,
+  userId: string
+): Promise<Membership | null> => {
+  const own = (await selectOwn(db, userId)).find(({ status }) => status === "Active");
+  return own ? new Membership(userId, own) : null;
+};
+
+/**
+ * Every write of a client whose rule depends on their coach goes through here. It
+ * locks all their relationships first, so an Active one cannot end, and one they
+ * are invited to again cannot become Active, before the write is committed.
+ *
+ * What it does not stop:
+ * - `membership` is null for someone who had no Active relationship when this
+ *   looked. If they never had a coach, nothing is locked at all.
+ * - A first invite names no client yet, so accepting one does not wait for this
+ *   write. Do not take null as "nobody can become their coach meanwhile".
+ * - A `LockedMembership` does not stop the write from using the id of another
+ *   relationship. The access matrix finds that.
+ */
+export const writeAsClient = <A, E, R>(
+  userId: string,
+  write: (athlete: LockedAthlete) => Effect.Effect<A, E, R> & NoSubject<A>
+) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const rows = yield* tx.run((q) => selectOwn(q, userId).for("update"));
+    const own = rows.find(({ status }) => status === "Active");
+    return yield* write(
+      new LockedAthlete(userId, own ? new LockedMembership(userId, own) : null)
+    );
   });
