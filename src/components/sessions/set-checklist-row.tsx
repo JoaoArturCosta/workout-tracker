@@ -167,9 +167,9 @@ export function SetChecklistRow({
   const explained = reported.filter((field) => refused.includes(field));
 
   // Editing follows selection, but a completed row whose edit was refused stays
-  // open: closed, it would look saved. Pending sets complete only through the
-  // checkbox or the second input's keyboard action; completed results save on
-  // blur.
+  // open: closed, it would look saved. Pending sets complete only while open,
+  // through the checkbox or the second input's keyboard action; completed
+  // results save on blur.
   const hasRefusedEdit = completed && refused.some((field) => typed[field] !== undefined);
   const editable = !readOnly && (selected || hasRefusedEdit);
 
@@ -199,8 +199,15 @@ export function SetChecklistRow({
     if (result) void submit(() => onSave(result));
   };
 
+  const selectAndFocus = () => {
+    onSelect?.();
+    window.setTimeout(() => loadInputRef.current?.focus(), 0);
+  };
+
   const complete = () => {
     if (!onComplete || draft.submitting) return;
+    // A closed row shows no numbers and has no prior values to complete with.
+    if (!selected) return selectAndFocus();
     if (!result) {
       const inputs = { load: loadInputRef, actual: actualValueInputRef, effort: effortInputRef };
       setReported(refused);
@@ -211,11 +218,6 @@ export function SetChecklistRow({
 
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     void submit(() => onComplete(result));
-  };
-
-  const selectAndFocus = () => {
-    onSelect?.();
-    window.setTimeout(() => loadInputRef.current?.focus(), 0);
   };
 
   return (
