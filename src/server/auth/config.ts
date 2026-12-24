@@ -5,6 +5,7 @@ import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { db } from "@/lib/db";
 import { users, accounts, sessions, verificationTokens } from "@/lib/db/schema";
 import { env } from "@/env.mjs";
+import { describeForLog } from "@/server/api/log-error";
 import {
   decodeSessionToken,
   encodeSessionToken,
@@ -66,15 +67,31 @@ export function authConfig(origin: string): AuthConfig {
       },
     },
     events: {
-      signIn({ user }) {
-        console.log(`User ${user.email} signed in`);
-      },
       signOut() {
         console.log("User signed out");
       },
     },
+    logger: { error: logAuthError },
     debug: env.NODE_ENV === "development",
   };
+}
+
+/** Auth.js's own logger prints the failed query's values, the email included. */
+function logAuthError(error: Error & { type?: unknown }) {
+  // Auth.js keeps what it wrapped in `cause.err`, sometimes twice.
+  let origin: Error = error;
+  while (
+    typeof origin.cause === "object" &&
+    origin.cause !== null &&
+    "err" in origin.cause &&
+    origin.cause.err instanceof Error
+  ) {
+    origin = origin.cause.err;
+  }
+  console.error("Sign-in failed", {
+    type: error.type ?? error.name,
+    ...describeForLog(origin),
+  });
 }
 
 export function handleAuth(request: Request): Promise<Response> {
