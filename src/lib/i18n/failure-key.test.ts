@@ -51,6 +51,7 @@ describe("failureKey", () => {
     expect(failureKey(new LocalWorkoutError("BLOCKED", "x"))).toBe("readOnly");
     expect(failureKey(new LocalWorkoutError("NOT_CONTROLLING", "x"))).toBe("otherDevice");
     expect(failureKey(new LocalWorkoutError("WRONG_ACCOUNT", "x"))).toBe("wrongAccount");
+    expect(failureKey(new LocalWorkoutError("STORAGE", "x"))).toBe("storage");
     expect(failureKey(new WorkoutTransitionError("WORKOUT_ENDED", "x"))).toBe("workoutEnded");
     expect(failureKey(new WorkoutTransitionError("SET_NOT_CURRENT", "x"))).toBe("changeRefused");
   });

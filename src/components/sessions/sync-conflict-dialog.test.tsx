@@ -56,6 +56,14 @@ describe("SyncConflictDialog", () => {
     expect(screen.getByRole("button", { name: "Use server version" })).toBeEnabled();
   });
 
+  it("says that storage failed when the copy cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(exportLocalWorkout).mockRejectedValue(new DOMException("Disk full", "QuotaExceededError"));
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Export local copy" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to use offline storage.");
+  });
+
   it.each([
     [stale, "The server rejected an offline change, because this workout was changed from another device."],
     [{ kind: "rejected", code: "WORKOUT_NOT_FOUND", message: "x" }, "The server rejected an offline change: Workout not found."],

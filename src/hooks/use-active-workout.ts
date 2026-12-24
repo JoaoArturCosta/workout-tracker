@@ -39,6 +39,12 @@ const READ_ERRORS: FailureOverrides = {
 /** For work on this device's storage, whose own errors have no code. */
 const STORAGE = { fallback: "storage" } as const;
 
+/** The same, where a request can fail too and has the fallback. */
+const onDevice = <T>(work: Promise<T>) =>
+  work.catch((error: unknown) => {
+    throw new LocalWorkoutError("STORAGE", String(error));
+  });
+
 export interface ActiveWorkout {
   /** Latest server read, if any. */
   server: SessionWithExercises | undefined;
@@ -227,7 +233,9 @@ export function useActiveWorkout({
         // For another account's workout this only means "not yours". Ask who
         // is signed in now; another tab may have changed it.
         const session = await getSession();
-        const { snapshot } = await readLocalWorkout(sessionId, ANY_ACCOUNT);
+        const { snapshot } = await onDevice(
+          readLocalWorkout(sessionId, ANY_ACCOUNT)
+        );
         const owner = snapshot?.data.userId;
         if (owner && owner === session?.user.id) return null;
         throw new LocalWorkoutError(
@@ -235,11 +243,11 @@ export function useActiveWorkout({
           "Sign in with the account that started this workout"
         );
       });
-    await resolveWithServer(sessionId, latest);
+    await onDevice(resolveWithServer(sessionId, latest));
     if (latest) utils.session.getById.setData({ sessionId }, latest);
     else void utils.session.getById.reset({ sessionId });
     refreshWorkoutReads(utils);
-    await reload();
+    await onDevice(reload());
     return latest !== null;
   }, [reload, sessionId, utils]);
 

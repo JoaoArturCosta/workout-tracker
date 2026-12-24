@@ -8,6 +8,7 @@ import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import { toSnapshot } from "@/lib/offline-workouts/store";
 import type { SessionWithExercises } from "@/lib/types";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
+import { breakStorage } from "@/test/storage";
 import { English, Marked, Portuguese, speak, Switching, untranslatedText } from "@/test/locale";
 import SessionPage from "./session";
 
@@ -175,6 +176,16 @@ describe("the workout page in Portuguese", () => {
     const dialog = await openControl("Opções do treino", "Controlo do dispositivo");
     expect(within(dialog).getByText("Só de leitura")).toBeVisible();
   });
+});
+
+it("says that storage failed when the recovery copy cannot be read", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const storage = breakStorage();
+  open({ local: { archived: true } }, { wrapper: English });
+  await userEvent.click(screen.getByRole("button", { name: "Export recovery copy" }));
+  expect(await screen.findByText("Unable to use offline storage.")).toBeVisible();
+  storage.mockRestore();
+  logged.mockRestore();
 });
 
 it("says in the language of that moment that the server lost the workout", async () => {

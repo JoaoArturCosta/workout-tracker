@@ -1,7 +1,9 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
 import { deleteOfflineDb } from "@/lib/offline-workouts/db";
 import {
   complete,
@@ -13,13 +15,16 @@ import {
 } from "@/lib/offline-workouts/fixtures";
 import { refuse, renderWithApi } from "@/test/api";
 import { speak, Switching } from "@/test/locale";
+import { breakStorage } from "@/test/storage";
 import { useActiveWorkout } from "./use-active-workout";
 import { useDeviceControl } from "./use-device-control";
 
+const session = vi.hoisted(() => ({ userId: "" }));
+vi.mock("@/lib/session-client", () => ({ getSession: async () => ({ user: { id: session.userId } }) }));
 vi.mock("@/hooks/use-account", () => ({ useAccount: () => ({ userId: USER_A, known: true }) }));
 
 function Workout({ deviceId = DEVICE_A }: { deviceId?: string }) {
-  const { local, serverError, sync, change, refresh } = useActiveWorkout({
+  const { local, serverError, sync, change, refresh, takeServerVersion } = useActiveWorkout({
     sessionId: SESSION_ID,
     deviceId,
     authenticated: true,
@@ -30,12 +35,18 @@ function Workout({ deviceId = DEVICE_A }: { deviceId?: string }) {
       <output>{local?.snapshot ? "loaded" : serverError ?? "nothing"}</output>
       <output data-testid="sync">{sync.type}</output>
       <button onClick={() => void change(complete(1))}>Complete</button>
+      {sync.type === "blocked" && (
+        <SyncConflictDialog sessionId={SESSION_ID} block={sync.block} onUseServerVersion={async () => { await takeServerVersion(); }} />
+      )}
     </>
   );
 }
 
 beforeEach(async () => {
   await deleteOfflineDb();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const answers = {
@@ -88,12 +99,74 @@ describe("useActiveWorkout", () => {
     [404, "NOT_FOUND", "noWorkoutHere"],
     [500, "INTERNAL_SERVER_ERROR", "unexpected"],
   ])("explains a read that fails with %i", async (status, code, key) => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     renderWithApi(<Workout />, {
       ...answers,
       "session.getById": () => refuse(status, code, "select secret"),
     });
     expect(await screen.findByText(key)).toBeVisible();
-    logged.mockRestore();
+  });
+
+  it("shows one toast for a refused change, however often the page opens", async () => {
+    const sentence = "The server rejected an offline change, because this workout was changed from another device.";
+    const { unmount } = renderWithApi(<Workout />, answers);
+    await screen.findByText("loaded");
+    await userEvent.click(screen.getByText("Complete"));
+    await screen.findByText(sentence);
+    unmount();
+    renderWithApi(<Workout />, answers);
+    await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("blocked"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+  });
+
+  it("says that it is offline when a read cannot start", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderWithApi(<Workout />, answers);
+      expect(await screen.findByText("offline")).toBeVisible();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("says that storage failed when a change could not be saved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderWithApi(<Workout />, answers);
+    await screen.findByText("loaded");
+    breakStorage();
+    await userEvent.click(screen.getByText("Complete"));
+    expect(await screen.findByText("Unable to use offline storage.")).toBeVisible();
+  });
+
+  describe("using the server's version", () => {
+    const failure = () =>
+      within(screen.getByTestId("sync-conflict-dialog")).findByRole("alert");
+    /** Open a blocked workout and accept the question. `before` runs last. */
+    async function useServerVersion(found: () => unknown, before: () => unknown = () => {}) {
+      const handlers = { ...answers };
+      renderWithApi(<Workout />, handlers);
+      await screen.findByText("loaded");
+      await userEvent.click(screen.getByText("Complete"));
+      await userEvent.click(await screen.findByRole("button", { name: "Use server version" }));
+      const question = await screen.findByRole("alertdialog");
+      handlers["session.getById"] = found as typeof serverWorkout;
+      before();
+      await userEvent.click(within(question).getByRole("button", { name: "Use server version" }));
+    }
+
+    it("says that storage failed", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await useServerVersion(serverWorkout, breakStorage);
+      expect(await failure()).toHaveTextContent("Unable to use offline storage.");
+    });
+
+    it("asks for the account that owns the workout", async () => {
+      session.userId = "someone else";
+      await useServerVersion(() => refuse(404, "NOT_FOUND"));
+      expect(await failure()).toHaveTextContent(
+        "Sign in with the account that started this workout."
+      );
+    });
   });
 });
