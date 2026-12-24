@@ -1,4 +1,4 @@
-import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -19,10 +19,6 @@ vi.mock("@tanstack/react-router", () => ({
     <a href={to}>{children}</a>
   ),
 }));
-
-// Each refusal is read out too: 100 ms after it shows, a copy of its text stays on
-// the page for seconds. These tests are about the form.
-configure({ defaultIgnore: "script, style, [data-ui-sdk-announcer]" });
 
 const values = {
   steps: 9000,
