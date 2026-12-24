@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { render } from "@/test/locale";
 import { AccountScope } from "./providers";
 
 const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));

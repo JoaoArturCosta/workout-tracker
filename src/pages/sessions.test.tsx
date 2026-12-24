@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { render } from "@/test/locale";
 import SessionsPage from "./sessions";
 
 const { getAll } = vi.hoisted(() => ({ getAll: vi.fn() }));

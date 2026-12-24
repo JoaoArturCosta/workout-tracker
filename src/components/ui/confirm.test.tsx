@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
+import { render } from "@/test/locale";
 import { ConfirmHost, useConfirm } from "./confirm";
 
 function Asker({ onAnswer }: { onAnswer: (yes: boolean) => void }) {

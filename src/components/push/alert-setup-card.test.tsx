@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { render } from "@/test/locale";
 import { AlertSetupCard } from "./alert-setup-card";
 import { ForegroundOnlyWarning } from "./foreground-only-warning";
 
