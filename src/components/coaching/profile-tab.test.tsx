@@ -214,6 +214,17 @@ describe("the coach's notes", () => {
     ]);
   });
 
+  it("say so once when saved again, so the messages do not cover the form", async () => {
+    const view = open(() => profile, { "coach.clients.updateNotes": () => ({ ok: true }) });
+    const own = await card(NOTES);
+    for (const [index, text] of ["a", "b"].entries()) {
+      await userEvent.type(own.getByLabelText("Private notes"), text);
+      await userEvent.click(own.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(sent(view, "coach.clients.updateNotes")).toHaveLength(index + 1));
+      expect(await screen.findAllByText("Saved")).toHaveLength(1);
+    }
+  });
+
   it("keep what was typed when they could not be saved", async () => {
     open(() => fresh, {
       "coach.clients.updateNotes": () => {

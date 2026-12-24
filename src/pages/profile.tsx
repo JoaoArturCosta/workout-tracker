@@ -120,7 +120,7 @@ function Intake({
   const update = api.coaching.profile.updateIntake.useMutation({
     // Offline it fails at once instead of waiting for a connection.
     networkMode: "always",
-    onSuccess: () => toast.success(message("draftForm.saved")),
+    onSuccess: () => toast.success(message("draftForm.saved"), { id: "saved" }),
     onError: (error) => {
       report(error);
       // The coaching may have ended.

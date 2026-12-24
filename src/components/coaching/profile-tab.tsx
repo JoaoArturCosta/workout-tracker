@@ -53,7 +53,7 @@ export function ProfileTab({ clientId }: { clientId: string }) {
   const options = {
     // Offline a change fails at once instead of waiting for a connection.
     networkMode: "always",
-    onSuccess: () => toast.success(message("draftForm.saved")),
+    onSuccess: () => toast.success(message("draftForm.saved"), { id: "saved" }),
     onError: (error: unknown) => {
       report(error);
       // The client may have ended the coaching, or a new week has started.
