@@ -1,0 +1,39 @@
+import type { Locale } from "./locale";
+
+/**
+ * Reads what an athlete typed, with a comma or a point. Null for anything
+ * else, blank included. More than two decimals are refused, because "10,000"
+ * is ten thousand to some and ten to others.
+ */
+export function parseDecimal(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(trimmed)) return null;
+  return Number(trimmed.replace(",", "."));
+}
+
+const MAX_DECIMALS = 3;
+
+/** Keeps the decimals it is given: "80.50" is not shortened to 80,5. */
+export function formatDecimal(locale: Locale, value: number | string): string {
+  const decimals = String(value).split(".")[1]?.length ?? 0;
+  return new Intl.NumberFormat(locale, {
+    useGrouping: false,
+    minimumFractionDigits: decimals > MAX_DECIMALS ? 0 : decimals,
+    maximumFractionDigits: MAX_DECIMALS,
+  }).format(Number(value));
+}
+
+/**
+ * The day of a moment, in the time zone of the device unless one is given.
+ * Takes no text: "2026-12-01" would show the day before in the Azores.
+ */
+export function formatDate(
+  locale: Locale,
+  value: Date,
+  timeZone?: string
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone,
+  }).format(value);
+}
