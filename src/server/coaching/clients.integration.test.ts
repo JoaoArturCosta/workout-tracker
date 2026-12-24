@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { coachingRelationships } from "@/lib/db/schema";
+import { coachingConsents, coachingRelationships } from "@/lib/db/schema";
 import { appRouter } from "@/server/api/root";
 import { createTestDatabase } from "@/test/db";
 import { createTestContext } from "@/test/server-context";
@@ -91,6 +91,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coach.clients", () => {
       consentVersion: "2027-01",
     });
     expect(row.endedAt!.getTime()).toBeGreaterThanOrEqual(before);
+    const consents = await db
+      .select()
+      .from(coachingConsents)
+      .where(eq(coachingConsents.relationshipId, relationship.active));
+    expect(consents).toMatchObject([
+      { endedAt: row.endedAt, endedBy: person.coachActive },
+    ]);
 
     const refused = { code: "NOT_FOUND", message: "CLIENT_NOT_FOUND" };
     await expect(coach.get({ clientId })).rejects.toMatchObject(refused);

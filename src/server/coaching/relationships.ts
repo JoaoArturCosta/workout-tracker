@@ -1,8 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
-import { CONSENT_VERSION } from "@/lib/coaching";
-import { coachingRelationships } from "@/lib/db/schema";
+import { CONSENT_VERSION, type AcceptInvite } from "@/lib/coaching";
+import { coachingConsents, coachingRelationships } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { DomainError, type ConstraintViolation } from "@/server/effect/errors";
 import type { Coach, LockedSubject } from "./access";
@@ -172,7 +172,7 @@ export const reinvite = (
       startDate,
       inviteTokenHash: tokenHash,
       inviteExpiresAt: expiresAt,
-      // They have to agree again.
+      // They have to agree again. `coaching_consents` keeps what they agreed to.
       consentVersion: null,
       consentedAt: null,
       acceptedAt: null,
@@ -197,15 +197,7 @@ const REFUSED_BY: Record<string, CoachingError["code"]> = {
   coaching_relationships_not_self_check: "OWN_INVITE",
 };
 
-export const acceptInvite = (
-  userId: string,
-  seen: {
-    token: string;
-    consentVersion: string;
-    startDate: string;
-    checkinWeekday: number;
-  }
-) =>
+export const acceptInvite = (userId: string, seen: AcceptInvite) =>
   Effect.gen(function* () {
     const tx = yield* Tx;
     const tokenHash = hashInviteToken(seen.token);
@@ -237,11 +229,24 @@ export const acceptInvite = (
       clientId: userId,
       inviteTokenHash: null,
       inviteExpiresAt: null,
+      timeZone: seen.timeZone,
       consentVersion: CONSENT_VERSION,
       consentedAt: now,
       acceptedAt: now,
       endedAt: null,
     });
+    yield* tx.run((q) =>
+      q.insert(coachingConsents).values({
+        relationshipId: invite.id,
+        consentVersion: CONSENT_VERSION,
+        locale: seen.locale,
+        coachName: invite.coachName,
+        startDate: invite.startDate,
+        checkinWeekday: invite.checkinWeekday,
+        timeZone: seen.timeZone,
+        consentedAt: now,
+      })
+    );
     return { coachName: invite.coachName };
   }).pipe(
     Effect.catchTag(
@@ -253,11 +258,23 @@ export const acceptInvite = (
     )
   );
 
-/** Ends an Active row that this transaction has locked. */
+/** Ends an Active row that this transaction has locked, and closes its consent. */
 const end = (relationshipId: string, endedBy: string) =>
   Effect.gen(function* () {
+    const tx = yield* Tx;
     const endedAt = yield* DateTime.nowAsDate;
     yield* change(relationshipId, { status: "Ended", endedAt, endedBy });
+    yield* tx.run((q) =>
+      q
+        .update(coachingConsents)
+        .set({ endedAt, endedBy })
+        .where(
+          and(
+            eq(coachingConsents.relationshipId, relationshipId),
+            isNull(coachingConsents.endedAt)
+          )
+        )
+    );
     return ok;
   });
 

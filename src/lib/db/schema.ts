@@ -565,6 +565,11 @@ export const coachingRelationships = pgTable(
     startDate: date("start_date").notNull(),
     /** ISO weekday: 1 is Monday. */
     checkinWeekday: smallint("checkin_weekday").notNull(),
+    /**
+     * The client's IANA zone when they accepted. It fixes the instant at which
+     * `start_date` begins. `users.time_zone` follows the device, so it cannot.
+     */
+    timeZone: varchar("time_zone", { length: 64 }),
     consentVersion: varchar("consent_version", { length: 20 }),
     consentedAt: timestamp("consented_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -596,18 +601,22 @@ export const coachingRelationships = pgTable(
         ("status" = 'Invited' AND "invite_token_hash" IS NOT NULL AND
           "invite_expires_at" IS NOT NULL AND
           ("client_id" IS NULL) = ("ended_at" IS NULL) AND
+          ("client_id" IS NULL) = ("time_zone" IS NULL) AND
           "consent_version" IS NULL AND "consented_at" IS NULL AND
-          "accepted_at" IS NULL)
+          "accepted_at" IS NULL AND "ended_by" IS NULL)
         OR
         ("status" = 'Active' AND "client_id" IS NOT NULL AND
+          "time_zone" IS NOT NULL AND
           "consent_version" IS NOT NULL AND "consented_at" IS NOT NULL AND
           "accepted_at" IS NOT NULL AND "invite_token_hash" IS NULL AND
           "invite_expires_at" IS NULL AND "ended_at" IS NULL AND
           "ended_by" IS NULL)
         OR
         ("status" = 'Ended' AND "client_id" IS NOT NULL AND
-          "ended_at" IS NOT NULL AND "invite_token_hash" IS NULL AND
-          "invite_expires_at" IS NULL)
+          "time_zone" IS NOT NULL AND "ended_at" IS NOT NULL AND
+          num_nulls("consent_version", "consented_at", "accepted_at") IN (0, 3) AND
+          ("consented_at" IS NULL OR "consented_at" <= "ended_at") AND
+          "invite_token_hash" IS NULL AND "invite_expires_at" IS NULL)
       )`
     ),
     notSelfCheck: check(
@@ -621,6 +630,49 @@ export const coachingRelationships = pgTable(
   })
 );
 coachingRelationships.enableRLS();
+
+/**
+ * What a client agreed to, one row for each accepted period. Accepting adds a row
+ * and ending closes it. Nothing else changes one, so it still proves the consent
+ * after a new invite has cleared the relationship's own columns.
+ */
+export const coachingConsents = pgTable(
+  "coaching_consents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
+    /** The language the text was shown in. */
+    locale: varchar("locale", { length: 10 }).notNull(),
+    /** As the text showed it. */
+    coachName: varchar("coach_name", { length: 80 }).notNull(),
+    startDate: date("start_date").notNull(),
+    checkinWeekday: smallint("checkin_weekday").notNull(),
+    timeZone: varchar("time_zone", { length: 64 }).notNull(),
+    consentedAt: timestamp("consented_at").notNull(),
+    endedAt: timestamp("ended_at"),
+    /** Null also when that account is gone. */
+    endedBy: uuid("ended_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => ({
+    openUniqueIdx: uniqueIndex("uq_coaching_consents_open")
+      .on(table.relationshipId)
+      .where(sql`"ended_at" IS NULL`),
+    relationshipIdx: index("idx_coaching_consents_relationship").on(
+      table.relationshipId
+    ),
+    endCheck: check(
+      "coaching_consents_end_check",
+      sql`CASE WHEN "ended_at" IS NULL THEN "ended_by" IS NULL
+        ELSE "ended_at" >= "consented_at" END`
+    ),
+  })
+);
+coachingConsents.enableRLS();
 
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
@@ -863,6 +915,9 @@ export type NewCoachProfile = typeof coachProfiles.$inferInsert;
 
 export type CoachingRelationship = typeof coachingRelationships.$inferSelect;
 export type NewCoachingRelationship = typeof coachingRelationships.$inferInsert;
+
+export type CoachingConsent = typeof coachingConsents.$inferSelect;
+export type NewCoachingConsent = typeof coachingConsents.$inferInsert;
 
 // NextAuth types
 export type Account = typeof accounts.$inferSelect;

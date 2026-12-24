@@ -68,11 +68,14 @@ describe("the coaching tables", () => {
   const imports = [
     'import { coachingRelationships } from "@/lib/db/schema";\nexport const a = coachingRelationships;',
     'import { coachProfiles as p } from "@/lib/db/schema";\nexport const a = p;',
+    'import { coachingConsents } from "@/lib/db/schema";\nexport const a = coachingConsents;',
     'import { coachProfiles } from "@/lib/db";\nexport const a = coachProfiles;',
     'import * as schema from "@/lib/db/schema";\nexport const a = schema.users;',
   ];
-  const member =
-    'import type { Database } from "@/lib/db";\nexport const a = (db: Database) => db.query.coachingRelationships.findMany();';
+  const members = ["coachProfiles", "coachingRelationships", "coachingConsents"].map(
+    (table) =>
+      `import type { Database } from "@/lib/db";\nexport const a = (db: Database) => db.query.${table}.findMany();`
+  );
 
   it.each(imports)("are not imported outside the coaching module: %s", async (code) => {
     expect(await refusals(router, code)).toEqual([IMPORT]);
@@ -80,7 +83,7 @@ describe("the coaching tables", () => {
     expect(await refusals("src/pages/example.tsx", code)).toEqual([IMPORT]);
   });
 
-  it("are not reached through the client's own tables either", async () => {
+  it.each(members)("are not reached through the client either: %s", async (member) => {
     expect(await refusals(router, member)).toEqual([CAST]);
     expect(await refusals(templates, member)).toEqual([CAST]);
   });

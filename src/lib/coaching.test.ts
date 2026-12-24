@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CheckinWeekdaySchema, ClientLabelSchema, StartDateSchema } from "./coaching";
+import {
+  AcceptInviteSchema,
+  CheckinWeekdaySchema,
+  ClientLabelSchema,
+  StartDateSchema,
+} from "./coaching";
 
 const accepts = (schema: { safeParse: (value: unknown) => { success: boolean } }) =>
   (value: unknown) => schema.safeParse(value).success;
@@ -32,5 +37,27 @@ describe("what a coach enters for an invite", () => {
     expect(ClientLabelSchema.parse("  Ana  ")).toBe("Ana");
     const valid = accepts(ClientLabelSchema);
     expect(["x".repeat(80), "x".repeat(81), "   "].map(valid)).toEqual([true, false, false]);
+  });
+});
+
+describe("what a client sends to accept", () => {
+  const input = {
+    token: "t",
+    consentVersion: "2027-01",
+    startDate: "2027-01-04",
+    checkinWeekday: 1,
+    locale: "pt-PT",
+    timeZone: "Atlantic/Azores",
+  };
+
+  it("needs a zone that the server knows and one of our languages", () => {
+    const valid = accepts(AcceptInviteSchema);
+    expect(valid(input)).toBe(true);
+    for (const timeZone of ["Europe/Atlantis", "+01:00", "", "x".repeat(65), null, undefined]) {
+      expect(valid({ ...input, timeZone }), String(timeZone)).toBe(false);
+    }
+    for (const locale of ["fr", "pt", null, undefined]) {
+      expect(valid({ ...input, locale }), String(locale)).toBe(false);
+    }
   });
 });

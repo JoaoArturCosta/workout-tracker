@@ -4,6 +4,7 @@ import { inArray } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
+  coachingConsents,
   coachingRelationships,
   coachProfiles,
   deliveryEvents,
@@ -66,6 +67,7 @@ export const checkinWeekday = (name: RelationshipName) =>
   (Object.keys(RELATIONSHIPS).indexOf(name) % 7) + 1;
 
 export { START_DATE };
+export const TIME_ZONE = "Atlantic/Azores";
 
 export type OwnedMarker = Marker & {
   owner: Person;
@@ -86,6 +88,13 @@ export function createWorld(db: Database, block: string) {
   const relationship = Object.fromEntries(
     names.map((name, index) => [name, id(index + 101)])
   ) as Record<RelationshipName, string>;
+
+  /** The consent of the period that is open, or of the last one. */
+  const consent = Object.fromEntries(
+    names
+      .filter((name) => RELATIONSHIPS[name].client)
+      .map((name) => [name, id(names.indexOf(name) + 201)])
+  ) as Partial<Record<RelationshipName, string>>;
 
   /** The link of an invite. Shaped like a real one, so nothing refuses its form. */
   const token = (name: RelationshipName) => `${block}-${name}-`.padEnd(43, "x");
@@ -125,6 +134,12 @@ export function createWorld(db: Database, block: string) {
           ? [{ owner: coach, visibility: "secret" as const, values: [tokenHash(name)] }]
           : []),
       ];
+    }),
+    // The coach has no use for this record, so no `coach.*` answer shows it.
+    ...names.flatMap((name): OwnedMarker[] => {
+      const { client }: Relationship = RELATIONSHIPS[name];
+      const values = [consent[name]!, text(name, "consent")];
+      return client ? [{ owner: client, visibility: "private", values }] : [];
     }),
   ];
 
@@ -174,6 +189,7 @@ export function createWorld(db: Database, block: string) {
           clientLabel: text(name, "label"),
           startDate: START_DATE,
           checkinWeekday: checkinWeekday(name),
+          timeZone: client && TIME_ZONE,
           inviteTokenHash: invited ? tokenHash(name) : null,
           inviteExpiresAt: invited ? inviteExpiresAt : null,
           createdAt: past,
@@ -183,6 +199,22 @@ export function createWorld(db: Database, block: string) {
           endedAt: status === "Ended" || (invited && client) ? past : null,
         };
       })
+    );
+    await db.insert(coachingConsents).values(
+      names
+        .filter((name) => consent[name])
+        .map((name) => ({
+          id: consent[name],
+          relationshipId: relationship[name],
+          consentVersion: "2027-01",
+          locale: "pt-PT",
+          coachName: text(name, "consent"),
+          startDate: START_DATE,
+          checkinWeekday: checkinWeekday(name),
+          timeZone: TIME_ZONE,
+          consentedAt: past,
+          endedAt: RELATIONSHIPS[name].status === "Active" ? null : past,
+        }))
     );
   };
   /** Puts the relationships back, and nothing else. */

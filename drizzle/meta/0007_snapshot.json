@@ -1,5 +1,5 @@
 {
-  "id": "25af8eec-291e-4abf-9717-179ca8f656f2",
+  "id": "99bda73e-2b28-4fc4-8d12-87e7bcd4f8e1",
   "prevId": "cc49c68d-2e1c-45c5-8763-4cb6a3a15449",
   "version": "7",
   "dialect": "postgresql",
@@ -227,6 +227,150 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.coaching_consents": {
+      "name": "coaching_consents",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "relationship_id": {
+          "name": "relationship_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consent_version": {
+          "name": "consent_version",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "locale": {
+          "name": "locale",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "coach_name": {
+          "name": "coach_name",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checkin_weekday": {
+          "name": "checkin_weekday",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consented_at": {
+          "name": "consented_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_by": {
+          "name": "ended_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "uq_coaching_consents_open": {
+          "name": "uq_coaching_consents_open",
+          "columns": [
+            {
+              "expression": "relationship_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"ended_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_coaching_consents_relationship": {
+          "name": "idx_coaching_consents_relationship",
+          "columns": [
+            {
+              "expression": "relationship_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "coaching_consents_relationship_id_coaching_relationships_id_fk": {
+          "name": "coaching_consents_relationship_id_coaching_relationships_id_fk",
+          "tableFrom": "coaching_consents",
+          "tableTo": "coaching_relationships",
+          "columnsFrom": [
+            "relationship_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "coaching_consents_ended_by_users_id_fk": {
+          "name": "coaching_consents_ended_by_users_id_fk",
+          "tableFrom": "coaching_consents",
+          "tableTo": "users",
+          "columnsFrom": [
+            "ended_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "coaching_consents_end_check": {
+          "name": "coaching_consents_end_check",
+          "value": "CASE WHEN \"ended_at\" IS NULL THEN \"ended_by\" IS NULL\n        ELSE \"ended_at\" >= \"consented_at\" END"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.coaching_relationships": {
       "name": "coaching_relationships",
       "schema": "",
@@ -287,6 +431,12 @@
           "type": "smallint",
           "primaryKey": false,
           "notNull": true
+        },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
         },
         "consent_version": {
           "name": "consent_version",
@@ -449,7 +599,7 @@
       "checkConstraints": {
         "coaching_relationships_state_check": {
           "name": "coaching_relationships_state_check",
-          "value": "(\n        (\"status\" = 'Invited' AND \"invite_token_hash\" IS NOT NULL AND\n          \"invite_expires_at\" IS NOT NULL AND\n          (\"client_id\" IS NULL) = (\"ended_at\" IS NULL) AND\n          \"consent_version\" IS NULL AND \"consented_at\" IS NULL AND\n          \"accepted_at\" IS NULL)\n        OR\n        (\"status\" = 'Active' AND \"client_id\" IS NOT NULL AND\n          \"consent_version\" IS NOT NULL AND \"consented_at\" IS NOT NULL AND\n          \"accepted_at\" IS NOT NULL AND \"invite_token_hash\" IS NULL AND\n          \"invite_expires_at\" IS NULL AND \"ended_at\" IS NULL AND\n          \"ended_by\" IS NULL)\n        OR\n        (\"status\" = 'Ended' AND \"client_id\" IS NOT NULL AND\n          \"ended_at\" IS NOT NULL AND \"invite_token_hash\" IS NULL AND\n          \"invite_expires_at\" IS NULL)\n      )"
+          "value": "(\n        (\"status\" = 'Invited' AND \"invite_token_hash\" IS NOT NULL AND\n          \"invite_expires_at\" IS NOT NULL AND\n          (\"client_id\" IS NULL) = (\"ended_at\" IS NULL) AND\n          (\"client_id\" IS NULL) = (\"time_zone\" IS NULL) AND\n          \"consent_version\" IS NULL AND \"consented_at\" IS NULL AND\n          \"accepted_at\" IS NULL AND \"ended_by\" IS NULL)\n        OR\n        (\"status\" = 'Active' AND \"client_id\" IS NOT NULL AND\n          \"time_zone\" IS NOT NULL AND\n          \"consent_version\" IS NOT NULL AND \"consented_at\" IS NOT NULL AND\n          \"accepted_at\" IS NOT NULL AND \"invite_token_hash\" IS NULL AND\n          \"invite_expires_at\" IS NULL AND \"ended_at\" IS NULL AND\n          \"ended_by\" IS NULL)\n        OR\n        (\"status\" = 'Ended' AND \"client_id\" IS NOT NULL AND\n          \"time_zone\" IS NOT NULL AND \"ended_at\" IS NOT NULL AND\n          num_nulls(\"consent_version\", \"consented_at\", \"accepted_at\") IN (0, 3) AND\n          (\"consented_at\" IS NULL OR \"consented_at\" <= \"ended_at\") AND\n          \"invite_token_hash\" IS NULL AND \"invite_expires_at\" IS NULL)\n      )"
         },
         "coaching_relationships_not_self_check": {
           "name": "coaching_relationships_not_self_check",

@@ -32,6 +32,8 @@ export const matrix: Matrix = {
   "coaching.invite.accept": ({ invite }) => ({
     ...invite,
     consentVersion: CONSENT_VERSION,
+    locale: "pt-PT",
+    timeZone: "Europe/Lisbon",
   }),
   "coaching.end": ({ relationshipId }) => ({ relationshipId }),
 

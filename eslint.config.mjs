@@ -82,12 +82,12 @@ const noForgedAccess = [
   }))
 );
 const noCoachingTableMember = {
-  selector: "MemberExpression[property.name=/^(coachProfiles|coachingRelationships)$/]",
+  selector: "MemberExpression[property.name=/^(coachProfiles|coachingRelationships|coachingConsents)$/]",
   message: "Only src/server/coaching/ reads the coaching tables.",
 };
 const noCoachingTables = {
   regex: "(^|/)db(/index|/schema)?$",
-  importNames: ["coachProfiles", "coachingRelationships"],
+  importNames: ["coachProfiles", "coachingRelationships", "coachingConsents"],
   message: "Only src/server/coaching/ reads the coaching tables.",
 };
 const noDatabaseClient = {

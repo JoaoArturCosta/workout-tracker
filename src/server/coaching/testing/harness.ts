@@ -302,7 +302,10 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   const mayChange = (one: Call, { table, row }: StoredRow) => {
     const { caller, target } = one;
     if (caller === "signedOut") return false;
-    if (table !== "coaching_relationships") {
+    const isConsent = table === "coaching_consents";
+    // Accepting adds a consent and ending closes it. An invite changes none.
+    if (isConsent && one.path.startsWith("coach.invites.")) return false;
+    if (table !== "coaching_relationships" && !isConsent) {
       return (
         forbiddenIn(
           JSON.stringify(row),
@@ -310,7 +313,8 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         ).length === 0
       );
     }
-    const name = relationships.find(([name]) => relationship[name] === row.id)?.[0];
+    const rowId = isConsent ? row.relationship_id : row.id;
+    const name = relationships.find(([name]) => relationship[name] === rowId)?.[0];
     if (!name) return row.coach_id === person[caller];
     if (target.relationship) return target.relationship === name;
     if (target.invite) return target.invite === name;

@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { z } from "zod";
 
+import { AcceptInviteSchema } from "@/lib/coaching";
 import {
   createTRPCRouter,
   protectedProcedure,
@@ -40,16 +41,8 @@ const inviteRouter = createTRPCRouter({
       )
     ),
 
-  /** Takes what the page showed, so nobody agrees to terms they did not see. */
   accept: protectedProcedure
-    .input(
-      z.object({
-        token: z.string(),
-        consentVersion: z.string(),
-        startDate: z.string(),
-        checkinWeekday: z.number(),
-      })
-    )
+    .input(AcceptInviteSchema)
     .mutation(({ ctx, input }) =>
       runProcedure(
         ctx.runtime,

@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { CONSENT_VERSION } from "@/lib/coaching";
-import { coachingRelationships } from "@/lib/db/schema";
+import { coachingConsents, coachingRelationships } from "@/lib/db/schema";
 import { appRouter } from "@/server/api/root";
 import { createTestDatabase } from "@/test/db";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
@@ -46,6 +46,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
     return row ?? null;
   };
   const stored = (name: RelationshipName) => read(relationship[name]);
+  const consentsOf = (name: RelationshipName) =>
+    db
+      .select()
+      .from(coachingConsents)
+      .where(eq(coachingConsents.relationshipId, relationship[name]))
+      .orderBy(asc(coachingConsents.consentedAt));
   const setRow = (
     name: RelationshipName,
     values: Partial<typeof coachingRelationships.$inferInsert>
@@ -69,6 +75,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
     consentVersion: CONSENT_VERSION,
     startDate: START_DATE,
     checkinWeekday: checkinWeekday(name),
+    locale: "pt-PT" as const,
+    timeZone: "Europe/Lisbon",
   });
   const accept = (name: Person, invite: RelationshipName, changes = {}) =>
     as(name).coaching.invite.accept({ ...seen(invite), ...changes });
@@ -93,6 +101,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
         inviteExpiresAt: made.inviteExpiresAt,
         startDate: START_DATE,
         checkinWeekday: 3,
+        timeZone: null,
         consentVersion: null,
         consentedAt: null,
         createdAt: expect.any(Date),
@@ -212,17 +221,43 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
         endedBy: null,
       });
 
-      await as("formerClient").coaching.invite.accept({
-        token: made.token,
-        consentVersion: CONSENT_VERSION,
-        startDate,
-        checkinWeekday: checkinWeekday("former"),
-      });
+      await accept("formerClient", "former", { token: made.token, startDate });
       expect(await stored("former")).toMatchObject({
         status: "Active",
         clientId: person.formerClient,
+        timeZone: "Europe/Lisbon",
         endedAt: null,
       });
+    });
+
+    it("keeps the earlier consent through a new invite and its cancellation", async () => {
+      const earlier = await consentsOf("former");
+      expect(earlier).toHaveLength(1);
+      const relationshipId = relationship.former;
+      const startDate = new Date(Date.now()).toISOString().slice(0, 10);
+
+      await invites.reinvite({ relationshipId, startDate });
+      expect(await consentsOf("former")).toEqual(earlier);
+      await invites.update({
+        relationshipId,
+        label: "Renamed",
+        startDate,
+        checkinWeekday: checkinWeekday("former"),
+      });
+      await invites.renew({ relationshipId });
+      expect(await consentsOf("former")).toEqual(earlier);
+      await invites.cancel({ relationshipId });
+      expect(await consentsOf("former")).toEqual(earlier);
+
+      const { token } = await invites.reinvite({ relationshipId, startDate });
+      await accept("formerClient", "former", { token, startDate, locale: "en" });
+      const both = await consentsOf("former");
+      expect(both).toEqual([
+        earlier[0],
+        expect.objectContaining({ startDate, locale: "en", endedAt: null }),
+      ]);
+      await as("formerClient").coaching.end({ relationshipId });
+      expect((await consentsOf("former"))[0]).toEqual(earlier[0]);
     });
 
     // Every action on every state that the tests above do not allow.
@@ -342,10 +377,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
         clientId: person.solo,
         inviteTokenHash: null,
         inviteExpiresAt: null,
+        timeZone: "Europe/Lisbon",
         consentVersion: CONSENT_VERSION,
         consentedAt: expect.any(Date),
         acceptedAt: after!.consentedAt,
       });
+      expect(await consentsOf("open")).toEqual([
+        {
+          id: expect.any(String),
+          relationshipId: relationship.open,
+          consentVersion: CONSENT_VERSION,
+          locale: "pt-PT",
+          coachName: `${block}-coachActive-display`,
+          startDate: START_DATE,
+          checkinWeekday: checkinWeekday("open"),
+          timeZone: "Europe/Lisbon",
+          consentedAt: after!.consentedAt,
+          endedAt: null,
+          endedBy: null,
+        },
+      ]);
       expect(after!.consentedAt!.getTime()).toBeGreaterThanOrEqual(start);
       expect(await refusal(accept("solo", "open"))).toEqual(notFound("INVITE_NOT_VALID"));
     });
@@ -359,6 +410,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
       expect(await refusal(accept("solo", "open", changes))).toEqual(
         conflict("INVITE_CHANGED")
       );
+      expect(await stored("open")).toEqual(before);
+      expect(await consentsOf("open")).toEqual([]);
+    });
+
+    it.each([
+      ["a zone nobody knows", { timeZone: "Europe/Atlantis" }],
+      ["an offset", { timeZone: "+01:00" }],
+      ["no zone", { timeZone: "" }],
+      ["a language we do not have", { locale: "fr" }],
+    ])("is an input error with %s", async (_, changes) => {
+      const before = await stored("open");
+      expect(await refusal(accept("solo", "open", changes))).toMatchObject({
+        status: "BAD_REQUEST",
+      });
       expect(await stored("open")).toEqual(before);
     });
   });
@@ -406,9 +471,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
       }
     };
     const activate = `status = 'Active', client_id = $2, consent_version = 'x',
-      consented_at = now(), accepted_at = now(), ended_at = null,
+      time_zone = 'Europe/Lisbon', consented_at = now(), accepted_at = now(), ended_at = null,
       invite_token_hash = null, invite_expires_at = null`;
-    const ended = `status = 'Ended', client_id = $2, ended_at = now(),
+    const ended = `status = 'Ended', client_id = $2, ended_at = now(), time_zone = 'Europe/Lisbon',
       invite_token_hash = null, invite_expires_at = null`;
 
     // The first check cannot see these. The constraint does.
@@ -489,6 +554,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
 
     it("ends it, and the coach's next request is refused", async () => {
       const before = await stored("active");
+      const [consent] = await consentsOf("active");
+      const others = await consentsOf("sibling");
       const { coaching } = as("client");
       expect(await coaching.end({ relationshipId: relationship.active })).toEqual({
         ok: true,
@@ -499,6 +566,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
         endedAt: expect.any(Date),
         endedBy: person.client,
       });
+      const { endedAt } = (await stored("active"))!;
+      expect(await consentsOf("active")).toEqual([
+        { ...consent, endedAt, endedBy: person.client },
+      ]);
+      expect(await consentsOf("sibling")).toEqual(others);
       expect(
         await refusal(as("coachActive").coach.clients.get({ clientId: person.client }))
       ).toEqual(notFound("CLIENT_NOT_FOUND"));

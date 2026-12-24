@@ -1,7 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { coachingRelationships, coachProfiles, users } from "@/lib/db/schema";
+import { coachingConsents, coachingRelationships, coachProfiles, users } from "@/lib/db/schema";
 import { readPostgresError } from "@/server/effect/postgres-error";
 import { createTestDatabase } from "@/test/db";
 
@@ -27,11 +27,13 @@ const invited = {
   inviteTokenHash: "hash",
   inviteExpiresAt: later,
 } satisfies Row;
-const reinvited = { ...invited, clientId: client, endedAt: now } satisfies Row;
+const timeZone = "Europe/Lisbon";
+const reinvited = { ...invited, clientId: client, timeZone, endedAt: now } satisfies Row;
 const active = {
   ...common,
   status: "Active",
   clientId: client,
+  timeZone,
   consentVersion: "2027-01",
   consentedAt: now,
   acceptedAt: now,
@@ -84,6 +86,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the coaching tables", () => {
       "one whose second invite was cancelled",
       { ...reinvited, status: "Ended", inviteTokenHash: null, inviteExpiresAt: null },
     ],
+    ["one that ended when it began", { ...ended, endedAt: now }],
   ] satisfies [string, Row][])("accepts %s", async (_name, row) => {
     expect(await refusedBy(add(row))).toBe("accepted");
   });
@@ -96,6 +99,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the coaching tables", () => {
     ["Invited with an old consent version", { ...reinvited, consentVersion: "v0" }],
     ["Invited with an old consent time", { ...reinvited, consentedAt: now }],
     ["Invited with an old accept time", { ...reinvited, acceptedAt: now }],
+    ["a first invite with someone who ended it", { ...invited, endedBy: coach }],
+    ["a second invite with someone who ended it", { ...reinvited, endedBy: client }],
+    ["a first invite with a time zone", { ...invited, timeZone }],
+    ["a former client's invite without a time zone", { ...reinvited, timeZone: null }],
+    ["Active without a time zone", { ...active, timeZone: null }],
     ["Active without a client", { ...active, clientId: null }],
     ["Active without a consent version", { ...active, consentVersion: null }],
     ["Active without a consent time", { ...active, consentedAt: null }],
@@ -106,6 +114,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the coaching tables", () => {
     ["Active with someone who ended it", { ...active, endedBy: coach }],
     ["Ended without a client", { ...ended, clientId: null }],
     ["Ended without a time", { ...ended, endedAt: null }],
+    ["Ended without a time zone", { ...ended, timeZone: null }],
+    ["Ended without the consent version only", { ...ended, consentVersion: null }],
+    ["Ended without the consent time only", { ...ended, consentedAt: null }],
+    ["Ended without the accept time only", { ...ended, acceptedAt: null }],
+    ["Ended with the consent version only", { ...ended, consentedAt: null, acceptedAt: null }],
+    ["Ended before the consent", { ...ended, endedAt: new Date(now.getTime() - 1) }],
     ["Ended with a live token", { ...ended, inviteTokenHash: "hash" }],
     ["Ended with an expiry", { ...ended, inviteExpiresAt: later }],
   ] satisfies [string, Row][])("refuses %s", async (_name, row) => {
@@ -185,15 +199,63 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the coaching tables", () => {
     ).toBe("coaching_relationships_coach_id_coach_profiles_user_id_fk");
   });
 
+  describe("a consent", () => {
+    const period = {
+      consentVersion: "2027-01",
+      locale: "pt-PT",
+      coachName: "Coach One",
+      startDate: "2027-01-04",
+      checkinWeekday: 1,
+      timeZone,
+      consentedAt: now,
+    };
+    const agree = async (
+      ...periods: Partial<typeof coachingConsents.$inferInsert>[]
+    ) => {
+      const [{ id }] = await add(active);
+      const rows = periods.map((one) => ({ ...period, relationshipId: id, ...one }));
+      return refusedBy(db.insert(coachingConsents).values(rows));
+    };
+
+    it("is open once for a relationship, beside those that ended", async () => {
+      const closed = { endedAt: later, endedBy: client };
+      expect(await agree(closed, closed, {})).toBe("accepted");
+      await db.delete(coachingRelationships).where(eq(coachingRelationships.coachId, coach));
+      expect(await agree({}, {})).toBe("uq_coaching_consents_open");
+    });
+
+    it.each([
+      ["with someone who ended it and no time", { endedBy: client }],
+      ["that ended before it began", { endedAt: new Date(now.getTime() - 1) }],
+    ])("is refused %s", async (_name, values) => {
+      expect(await agree(values)).toBe("coaching_consents_end_check");
+    });
+
+    it("goes with its relationship", async () => {
+      expect(await agree({})).toBe("accepted");
+      await db.delete(users).where(eq(users.id, client));
+      const left = await db
+        .select()
+        .from(coachingConsents)
+        .innerJoin(
+          coachingRelationships,
+          eq(coachingRelationships.id, coachingConsents.relationshipId)
+        )
+        .where(eq(coachingRelationships.coachId, coach));
+      expect(left).toEqual([]);
+    });
+  });
+
   it("is closed to the public data API", async () => {
     const { rows } = await db.execute(sql`
       select relname, relrowsecurity,
         (select count(*)::int from pg_policy where polrelid = c.oid) as policies
       from pg_class c
-      where relname in ('coach_profiles', 'coaching_relationships') and relkind = 'r'
+      where relname in ('coach_profiles', 'coaching_consents', 'coaching_relationships') and relkind = 'r'
       order by relname`);
     expect(rows).toEqual([
       { relname: "coach_profiles", relrowsecurity: true, policies: 0 },
+      { relname: "coaching_consents", relrowsecurity: true, policies: 0 },
       { relname: "coaching_relationships", relrowsecurity: true, policies: 0 },
     ]);
   });
