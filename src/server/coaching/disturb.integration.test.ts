@@ -4,7 +4,13 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { coachNotes } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
 import { createDisturbance, type Side } from "./testing/disturb";
-import { createHarness, isAsClient, WRITES, type Call } from "./testing/harness";
+import {
+  createHarness,
+  isAsClient,
+  requiredRefusal,
+  WRITES,
+  type Call,
+} from "./testing/harness";
 import { matrix } from "./testing/matrix";
 import { createWorld, type Person } from "./testing/world";
 
@@ -220,10 +226,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       const before = await answers();
       const works = (path: string) =>
         before.some((one) => one.path === path && one.status === 200);
-      expect(calls.map(({ path }) => path).filter((path) => !works(path))).toEqual(
-        // They have no coach, so there is no intake to save.
-        caller === "client" || caller === "sibling" ? [] : ["coaching.profile.updateIntake"]
-      );
+      // Who has no coach has no intake to save, and no check-in.
+      const isRefused = (path: string) =>
+        calls.every((one) => one.path !== path || requiredRefusal(one) !== null);
+      const paths = [...new Set(calls.map(({ path }) => path))];
+      expect(paths.filter((path) => !works(path))).toEqual(paths.filter(isRefused));
+      expect(paths.some(isRefused)).toBe(caller !== "client" && caller !== "sibling");
 
       for (const [what, change] of NOTES) {
         const { rowCount } = await (change
