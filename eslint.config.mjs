@@ -65,6 +65,40 @@ const TEXT_OUTSIDE_MESSAGES = [
   message: "Put this text in src/messages, in both languages.",
 }));
 
+// The access rules of coaching. A later block replaces an earlier one that sets the
+// same rule on a file, so each block lists everything that holds for its files.
+// src/test/lint-rules.test.ts tries them all.
+const ACCESS_TYPES = "/^(Coach|Subject|LockedSubject|UncheckedClientId)$/";
+const noForgedAccess = [
+  `TSTypeReference[typeName.name=${ACCESS_TYPES}]`,
+  `TSTypeReference[typeName.right.name=${ACCESS_TYPES}]`,
+  `TSImportType[qualifier.name=${ACCESS_TYPES}]`,
+].flatMap((type) =>
+  ["TSAsExpression", "TSTypeAssertion"].map((cast) => ({
+    // The cast's own type, or a part of it. Not a type inside the expression.
+    selector: `${cast} > ${type}.typeAnnotation, ${cast} > .typeAnnotation ${type}`,
+    message:
+      "Only src/server/coaching/access.ts makes these, after it checked the relationship.",
+  }))
+);
+const noCoachingTableMember = {
+  selector: "MemberExpression[property.name=/^(coachProfiles|coachingRelationships)$/]",
+  message: "Only src/server/coaching/ reads the coaching tables.",
+};
+const noCoachingTables = {
+  regex: "(^|/)db(/index|/schema)?$",
+  importNames: ["coachProfiles", "coachingRelationships"],
+  message: "Only src/server/coaching/ reads the coaching tables.",
+};
+const noDatabaseClient = {
+  regex: "(^|/)lib/db(/index)?$",
+  allowTypeImports: true,
+  message: "Take the database as a parameter, so the caller's transaction is used.",
+};
+const TESTS = ["src/**/*.test.{ts,tsx}", "src/test/**"];
+// These two hand the whole schema to Drizzle.
+const DATABASE_SETUP = ["src/lib/db/**", "src/server/effect/db.ts"];
+
 export default tseslint.config(
   {
     ignores: [
@@ -109,6 +143,41 @@ export default tseslint.config(
     },
   },
   {
+    files: ["**/*.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...noForgedAccess] },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/server/coaching/**", ...DATABASE_SETUP, ...TESTS],
+    rules: {
+      "no-restricted-syntax": ["error", ...noForgedAccess, noCoachingTableMember],
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        { patterns: [noCoachingTables] },
+      ],
+    },
+  },
+  {
+    files: ["src/server/coaching/**/*.ts", "src/server/templates/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        { patterns: [noDatabaseClient] },
+      ],
+    },
+  },
+  {
+    files: ["src/server/templates/**/*.ts"],
+    ignores: TESTS,
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        { patterns: [noDatabaseClient, noCoachingTables] },
+      ],
+    },
+  },
+  {
+    // Last, because it covers a part of the files above and repeats their rules.
     files: ["src/**/*.tsx", "src/{hooks,components,pages}/**/*.ts"],
     ignores: [
       "**/*.test.*",
@@ -119,6 +188,13 @@ export default tseslint.config(
       "src/pages/progress.tsx",
       "src/components/progress/**",
     ],
-    rules: { "no-restricted-syntax": ["error", ...TEXT_OUTSIDE_MESSAGES] },
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...noForgedAccess,
+        noCoachingTableMember,
+        ...TEXT_OUTSIDE_MESSAGES,
+      ],
+    },
   }
 );

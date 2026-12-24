@@ -1,0 +1,103 @@
+// What the compiler must refuse. `npm run typecheck` checks this file: an
+// `@ts-expect-error` with nothing to refuse is itself an error. Nothing runs it.
+
+import { eq } from "drizzle-orm";
+import { Effect } from "effect";
+import type { z } from "zod";
+
+import type { Database } from "@/lib/db";
+import { workoutSessions } from "@/lib/db/schema";
+import { Db, Tx } from "@/server/effect/db";
+import { listTemplates } from "@/server/templates/queries";
+import {
+  findSubject,
+  writeAsCoach,
+  type clientIdInput,
+  type Coach,
+  type LockedSubject,
+  type Subject,
+  type UncheckedClientId,
+} from "./access";
+
+declare const db: Database;
+declare const coach: Coach;
+declare const subject: Subject;
+declare const clientId: z.output<typeof clientIdInput>;
+
+declare const read: (subject: Subject) => void;
+declare const write: (subject: LockedSubject) => Effect.Effect<void, never, Tx>;
+
+const fields = {
+  athleteId: "a",
+  since: "2027-01-04",
+  actor: { kind: "coach", coachId: "c", relationshipId: "r" },
+} as const;
+
+export const accepted = [
+  () => read(subject),
+  () => findSubject(db, coach, clientId),
+  () => Db.use((db) => db.transaction(writeAsCoach(coach, clientId, write))),
+  // A write may also read, as any `Subject` can.
+  () => writeAsCoach(coach, clientId, (locked) => Effect.sync(() => read(locked))),
+];
+
+export const forged = [
+  // @ts-expect-error The right fields do not make a `Subject`.
+  () => read(fields),
+  // @ts-expect-error Nor does a copy with another athlete.
+  () => read({ ...subject, athleteId: "b" }),
+  // @ts-expect-error Only the type is exported, so there is nothing to call.
+  () => new Subject(fields.athleteId, fields.since, fields.actor),
+  // @ts-expect-error The same for the kind that allows a write.
+  () => new LockedSubject(fields.athleteId, fields.since, fields.actor),
+  // @ts-expect-error The athlete of a `Subject` does not change.
+  () => void (subject.athleteId = "b"),
+];
+
+export const confused = [
+  // @ts-expect-error A read check does not allow a write.
+  () => write(subject),
+  // @ts-expect-error An id is not a coach.
+  () => findSubject(db, "c", clientId),
+  // @ts-expect-error Nor for a write.
+  () => writeAsCoach("c", clientId, write),
+  // @ts-expect-error A coach is not looked up by any object with an id.
+  () => findSubject(db, { id: "c" }, clientId),
+  // @ts-expect-error A plain string is not the sealed id of an input.
+  () => findSubject(db, coach, "a"),
+  // @ts-expect-error Nor for a write.
+  () => writeAsCoach(coach, "a", write),
+];
+
+declare const run: <A, E>(effect: Effect.Effect<A, E, Db>) => void;
+declare const captured: Db["Service"];
+const selectAll = (q: Pick<Database, "select">) => q.select().from(workoutSessions);
+
+export const outsideTheTransaction = [
+  // @ts-expect-error The check needs the transaction of the write.
+  () => run(writeAsCoach(coach, clientId, write)),
+  () =>
+    captured.transaction(
+      // @ts-expect-error `Db` inside a write would miss its transaction.
+      writeAsCoach(coach, clientId, () => Db.use((db) => db.run(selectAll)))
+    ),
+  () =>
+    // @ts-expect-error Also through a `db` that is in scope.
+    captured.transaction(writeAsCoach(coach, clientId, () => captured.run(selectAll))),
+  // @ts-expect-error `Db.run` reads only.
+  () => captured.run((q) => q.update(workoutSessions).set({ completed: true })),
+];
+
+/** The two ways past `Subject` that the review of this design found. */
+export const readsWithoutASubject = [
+  // @ts-expect-error A function that takes a bare user id refuses the sealed id.
+  () => listTemplates(db, { userId: clientId, includeArchived: true }),
+  // @ts-expect-error So does a query of its own.
+  () => db.select().from(workoutSessions).where(eq(workoutSessions.userId, clientId)),
+  // @ts-expect-error Nobody but access.ts can open it.
+  () => clientId.id,
+  // @ts-expect-error It is not a string either.
+  (): string => clientId,
+  // @ts-expect-error And nobody else can make one.
+  (): UncheckedClientId => ({}),
+];
