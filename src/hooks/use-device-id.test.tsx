@@ -12,6 +12,9 @@ vi.mock("@/lib/session-client", () => ({
   useSession: () => ({ status: "authenticated", data: { user: { id: "me" } } }),
 }));
 
+// The region for screen readers repeats a toast a moment later.
+const inToast = { selector: "[data-slot=toast-title]" };
+
 function Device() {
   return <output>{useDeviceId() ?? "none"}</output>;
 }
@@ -34,27 +37,27 @@ afterEach(() => {
 
 it("says once that this device's storage does not work, however many ask", async () => {
   renderWithApi(<><Device /><Device /><Device /></>, {});
-  expect(await screen.findByText("Unable to use offline storage.")).toBeVisible();
+  expect(await screen.findByText("Unable to use offline storage.", inToast)).toBeVisible();
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-  expect(screen.getAllByText("Unable to use offline storage.")).toHaveLength(1);
+  expect(screen.getAllByText("Unable to use offline storage.", inToast)).toHaveLength(1);
   expect(screen.getAllByText("none")).toHaveLength(3);
 });
 
 it("says so in the account's language, which a new device learns later", async () => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
-  let answer: (value: object) => void = () => {};
+  const answer = Promise.withResolvers<object>();
   renderWithApi(
     <><PreferencesSync /><Device /></>,
     {
-      "preferences.get": () => new Promise<object>((resolve) => { answer = resolve; }),
+      "preferences.get": () => answer.promise,
       "preferences.setTimeZone": () => ({}),
     },
     { wrapper: LocaleProvider }
   );
-  await screen.findByText("Unable to use offline storage.");
-  answer({ locale: "pt-PT", timeZone: null });
+  await screen.findByText("Unable to use offline storage.", inToast);
+  answer.resolve({ locale: "pt-PT", timeZone: null });
   expect(
-    await screen.findByText("Não foi possível usar o armazenamento deste dispositivo.")
+    await screen.findByText("Não foi possível usar o armazenamento deste dispositivo.", inToast)
   ).toBeVisible();
-  expect(screen.queryByText("Unable to use offline storage.")).toBeNull();
+  expect(screen.queryByText("Unable to use offline storage.", inToast)).toBeNull();
 });
