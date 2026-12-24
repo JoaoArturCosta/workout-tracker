@@ -25,12 +25,37 @@ describe("the rule against text outside the messages", () => {
     ["a toast's description", 'toast.error(t("failed"), { description: "Try again" })'],
     ["the server's words", "toast.error(error.message)"],
     ["a question", 'confirm({ title: "Sure?", confirmLabel: t("yes") })'],
+    ["a question asked by a helper", 'askFirst({ title: t("sure"), description: "It ends." }, end)'],
+    ["a message that waits for a promise", 'toast.promise(saved, { loading: t("saving"), error: "Failed" })'],
+    ["a message made from an answer", 'toast.promise(saved, { success: () => "Saved" })'],
+    ["a toast's action", 'toast.error(t("failed"), { action: { label: "Undo", onClick } })'],
+    ["an error kept in state", 'setError("The link has expired")'],
+    ["an error's own words", "<p>{query.error.message}</p>"],
+    ["an optional error's words", "<p>{busy ? null : query.error?.message}</p>"],
+    ["an error's words in a template", "<p>{`${error.message}`}</p>"],
+    ["an error's words in an attribute", "<Field error={error.message} />"],
+    ["a deep choice", '<p>{a ? t("a") : b ? t("b") : c ? t("c") : d ? t("d") : "Else"}</p>'],
+    ["a constant literal", '<p>{"Hi" as const}</p>'],
+    ["a unit", "<p>{n} kg</p>"],
   ])("refuses %s", async (_name, code) => {
     expect(await refused(`export const x = () => ${code};`)).toBe(1);
   });
 
-  it("covers the hooks", async () => {
-    expect(await refused('toast.error("Failed");', "src/hooks/use-planted.ts")).toBe(1);
+  it.each([
+    "aria-description", "aria-valuetext", "aria-roledescription",
+    "heading", "subtitle", "description", "label", "tooltip", "hint", "helperText",
+    "message", "error", "emptyText", "confirmLabel", "cancelLabel", "submitLabel", "children",
+  ])("refuses text in the %s of a component", async (name) => {
+    expect(await refused(`export const x = () => <Card ${name}="Clients" />;`)).toBe(1);
+    expect(await refused(`export const x = () => <Card ${name}={open ? "Clients" : t("none")} />;`)).toBe(1);
+  });
+
+  it.each([
+    "src/hooks/use-planted.ts",
+    "src/components/coach/use-planted.ts",
+    "src/pages/planted.ts",
+  ])("covers %s", async (filePath) => {
+    expect(await refused('toast.error("Failed");', filePath)).toBe(1);
   });
 
   it.each([
@@ -38,12 +63,19 @@ describe("the rule against text outside the messages", () => {
     '<p>{status === "Active" && <b className="text-xs">{n}</b>}</p>',
     '<b data-state={open ? "open" : "closed"} aria-label={t("open")} />',
     'toast.error(t("failed"), { id: "failure" })',
+    '<p>{tFailure(view.message)} {t(open ? "close" : "open")} {t(`day.${day}`)}</p>',
+    "<style>{`.a { color: red }`}</style>",
+    '<img alt="" />',
+    "<p>{a}&nbsp;{b}</p>",
+    'setError("offline")',
+    'askFirst({ title: t("sure"), description: t("ends") }, end)',
   ])("accepts %s", async (code) => {
     expect(await refused(`export const x = () => ${code};`)).toBe(0);
   });
 
   it.each([
     "src/pages/planted.test.tsx",
+    "src/components/planted.test.ts",
     "src/pages/progress.tsx",
     "src/components/templates/planted.tsx",
   ])("leaves %s alone", async (filePath) => {
