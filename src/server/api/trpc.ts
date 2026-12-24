@@ -5,6 +5,11 @@ import { env } from "@/env.mjs";
 import { ACCOUNT_HEADER, sessionFor } from "@/lib/account-header";
 import { db, type Database } from "@/lib/db";
 import { readSession, type Session } from "@/server/auth/session-cookie";
+import {
+  appRuntime,
+  makeAppRuntime,
+  type AppRuntime,
+} from "@/server/effect/runtime";
 
 export type CreateContextOptions = {
   session: Session | null;
@@ -14,6 +19,8 @@ export type CreateContextOptions = {
 export type TRPCContext = {
   session: Session | null;
   db: Database;
+  /** Runs Effects on the same `db`. */
+  runtime: AppRuntime;
 };
 
 /**
@@ -31,6 +38,7 @@ export const createInnerTRPCContext = (
   return {
     session: opts.session,
     db: opts.db ?? db,
+    runtime: opts.db ? makeAppRuntime(opts.db) : appRuntime,
   };
 };
 
