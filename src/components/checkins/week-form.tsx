@@ -22,6 +22,7 @@ export function WeekForm({
   saved,
   typed,
   setTyped,
+  stillSaving,
   save,
 }: {
   weekStart: string;
@@ -30,6 +31,7 @@ export function WeekForm({
   saved: Weekly | null;
   typed: WeekDraft;
   setTyped: (change: (now: WeekDraft) => WeekDraft) => void;
+  stillSaving: boolean;
   save: (week: WeekToSave) => Promise<boolean>;
 }) {
   const t = useTranslations("checkin");
@@ -40,6 +42,7 @@ export function WeekForm({
     saved,
     typed,
     setTyped,
+    stillSaving,
     save: (changes) => save(SaveWeekSchema.parse({ weekStart, ...changes })),
   });
   return (

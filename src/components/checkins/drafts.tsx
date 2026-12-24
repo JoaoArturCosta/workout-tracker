@@ -17,9 +17,11 @@ interface Drafts {
   readonly days: { readonly [date: string]: DayDraft };
   /** By the start date of the coaching, then by the first day of the week. */
   readonly weeks: { readonly [sharedFrom: string]: WeekDrafts };
+  /** The forms that are being saved, each with a name of its own. */
+  readonly saving: readonly string[];
 }
 
-const none: Drafts = { chosen: null, days: {}, weeks: {} };
+const none: Drafts = { chosen: null, days: {}, weeks: {}, saving: [] };
 
 const useDraftState = () => {
   const [drafts, setDrafts] = useState(none);
@@ -68,6 +70,16 @@ export function useCheckinDrafts() {
     weeksOf: (sharedFrom: string): WeekDrafts => weeks[sharedFrom] ?? {},
     shownOn: (today: string) => shownOn(today, drafts),
     holdsUnsaved: chosen !== null && days[chosen.date] !== undefined,
+    isSaving: (form: string) => drafts.saving.includes(form),
+    /** A save goes on when its form is gone, and a new form must know of it. */
+    whileSaving: async <A,>(form: string, save: () => Promise<A>) => {
+      setDrafts((now) => ({ ...now, saving: [...now.saving, form] }));
+      try {
+        return await save();
+      } finally {
+        setDrafts((now) => ({ ...now, saving: now.saving.filter((other) => other !== form) }));
+      }
+    },
     choose: (date: string, today: string) =>
       setDrafts((now) => ({ ...now, chosen: { date, on: today } })),
     /** Keeps the page on a day that was just saved, unless it moved to another one. */

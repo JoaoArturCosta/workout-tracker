@@ -24,6 +24,7 @@ export function DayForm({
   cardio,
   typed,
   setTyped,
+  stillSaving,
   save,
 }: {
   date: string;
@@ -32,6 +33,7 @@ export function DayForm({
   cardio: WeekSummary["cardioMinutes"];
   typed: DayDraft;
   setTyped: (change: (now: DayDraft) => DayDraft) => void;
+  stillSaving: boolean;
   save: (values: Partial<DayValues>) => Promise<boolean>;
 }) {
   const t = useTranslations("checkin");
@@ -43,6 +45,7 @@ export function DayForm({
     saved,
     typed,
     setTyped,
+    stillSaving,
     save,
   });
   const targetFor = (name: keyof TargetValues) =>

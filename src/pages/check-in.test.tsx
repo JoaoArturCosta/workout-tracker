@@ -232,6 +232,34 @@ describe("the values of a day", () => {
     expect(await field("Steps")).toHaveValue("7000");
   });
 
+  it.each(["another day", "another page"])("keep one that is cleared during its save, also after %s", async (other) => {
+    const server = checkinServer();
+    const { "checkin.saveDay": store } = server.handlers();
+    let finish = () => {};
+    const view = open(server, undefined, {
+      "checkin.saveDay": (input: never) =>
+        new Promise((resolve) => { finish = () => resolve(store(input)); }),
+    });
+    await user.type(await field("Steps"), "9000");
+    await user.click(await save("Wednesday, February 3"));
+    if (other === "another day") {
+      await user.click(await day("Tuesday, February 2"));
+      await user.click(await day("Wednesday, February 3, not saved"));
+    } else {
+      view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
+      view.show(page);
+    }
+    expect(await field("Steps")).toHaveValue("9000");
+    expect(await save("Wednesday, February 3")).toBeDisabled();
+    await user.clear(await field("Steps"));
+    await act(async () => finish());
+    await day("Wednesday, February 3, logged, not saved");
+    expect(await field("Steps")).toHaveValue("");
+    await user.click(await save("Wednesday, February 3"));
+    await act(async () => finish());
+    await waitFor(() => expect(server.days.get("2027-02-03")).toEqual(NO_DAY));
+  });
+
   it("are never stored on the device, nor kept in the cache", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const view = open(checkinServer());

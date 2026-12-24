@@ -128,10 +128,13 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
         saved={(isDue ? due.checkin : weekFrom(weekStart)?.checkin) ?? null}
         typed={weekDrafts[weekStart] ?? {}}
         setTyped={(change) => drafts.typeWeek(sharedFrom, weekStart, change)}
-        save={async (answers) => {
-          await saveWeek.mutateAsync(answers);
-          return readAgain();
-        }}
+        stillSaving={drafts.isSaving(`${sharedFrom} ${weekStart}`)}
+        save={(answers) =>
+          drafts.whileSaving(`${sharedFrom} ${weekStart}`, async () => {
+            await saveWeek.mutateAsync(answers);
+            return readAgain();
+          })
+        }
       />
     );
   });
@@ -157,11 +160,14 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
               cardio={week.summary.cardioMinutes}
               typed={drafts.days[day] ?? {}}
               setTyped={(change) => drafts.typeDay(day, today, change)}
-              save={async (values) => {
-                await saveDay.mutateAsync({ date: day, values });
-                drafts.stayOn(day, today);
-                return readAgain();
-              }}
+              stillSaving={drafts.isSaving(day)}
+              save={(values) =>
+                drafts.whileSaving(day, async () => {
+                  await saveDay.mutateAsync({ date: day, values });
+                  drafts.stayOn(day, today);
+                  return readAgain();
+                })
+              }
             />
           </>
         )}
