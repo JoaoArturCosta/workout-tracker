@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
 import { signIn, useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 import { findCurrentSet, findLatestCompletedSet, resolveSelection } from "@/lib/workouts/current-set";
@@ -23,6 +24,8 @@ import { ControllerControls } from "@/components/sessions/controller-controls";
 import { exportLocalCopy } from "@/components/sessions/export-local-copy";
 import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
 import { useOnline } from "@/hooks/use-online";
+import { useReportFailure } from "@/hooks/use-report-failure";
+import { failureKey } from "@/lib/i18n/failure-key";
 import { ArrowLeft, Download, LogIn } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
@@ -36,6 +39,8 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const { status: auth } = useSession();
   const isAuthenticated = auth === "authenticated";
   const confirm = useConfirm();
+  const report = useReportFailure();
+  const tFailure = useTranslations("failure");
   const deviceId = useDeviceId();
   const { server, serverError, local, sync, change, refresh, takeServerVersion } = useActiveWorkout({ sessionId, deviceId, authenticated: isAuthenticated });
   const view = deriveSessionView({ server, serverError, local, sync, deviceId, auth });
@@ -66,11 +71,11 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const priorQueryEnabled = isAuthenticated && !!workout?.templateId && !!selected && selected.status !== "Completed";
   const priorQuery = api.session.getPriorSetValues.useQuery(priorQueryInput, { enabled: priorQueryEnabled });
 
-  const exportArchive = local?.archived && <Button variant="outline" size="sm" onClick={() => void exportLocalCopy(sessionId).catch((error: Error) => toast.error(error.message))}><Download />Export recovery copy</Button>;
+  const exportArchive = local?.archived && <Button variant="outline" size="sm" onClick={() => void exportLocalCopy(sessionId).catch((error: unknown) => report(failureKey(error, { fallback: "storage" })))}><Download />Export recovery copy</Button>;
 
   if (view.type === "loading") return <div className="container mx-auto p-6">Loading workout…</div>;
   if (view.type === "signed-out") return <SignInRequired>Sign in to view this workout.</SignInRequired>;
-  if (view.type === "unavailable") return <div className="container mx-auto space-y-3 p-6"><p role="alert">Unable to load this workout: {view.message}</p><div className="flex flex-wrap gap-2"><Link to="/sessions" className={buttonVariants({ variant: "outline", size: "sm" })}>Back to workouts</Link>{exportArchive}</div></div>;
+  if (view.type === "unavailable") return <div className="container mx-auto space-y-3 p-6"><p role="alert">Unable to load this workout: {tFailure(view.message)}</p><div className="flex flex-wrap gap-2"><Link to="/sessions" className={buttonVariants({ variant: "outline", size: "sm" })}>Back to workouts</Link>{exportArchive}</div></div>;
 
   const askToComplete = () => confirm({ title: "Complete this workout?", confirmLabel: "Complete" });
   const completeSet = async (setId: string, result: SetChecklistResult) => {
@@ -111,7 +116,7 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
     {(view.type === "blocked" || failing) && <SyncConflictDialog sessionId={sessionId} block={sync.type === "blocked" ? sync.block : null} onUseServerVersion={useServer} />}
     {sync.type === "queued" && (sync.reason === "offline" || sync.reason === "retrying") && <p role="status" className="text-sm text-muted-foreground">{sync.reason === "offline" ? "You are offline." : "The connection is unstable."} {sync.count} {sync.count === 1 ? "change" : "changes"} will sync later.</p>}
     {view.type !== "blocked" && exportArchive}
-    {sync.type === "storage-error" && <p role="alert" className="text-sm text-destructive">Changes can&apos;t be saved on this device: {sync.message}</p>}
+    {sync.type === "storage-error" && <p role="alert" className="text-sm text-destructive">Changes can&apos;t be saved on this device: {tFailure(sync.message)}</p>}
     {sync.type === "queued" && sync.reason === "signed-out" && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><p className="text-sm">Sign in with the account that started this workout to sync {sync.count} {sync.count === 1 ? "change" : "changes"}.</p><Button size="sm" onClick={() => signIn()}><LogIn />Sign in</Button></CardContent></Card>}
     {!ended && <WorkoutActions onDeviceControl={canMoveControl ? () => setControllerOpen(true) : undefined} canUndo={!readOnly && completedSets > 0} onUndo={readOnly ? undefined : () => { if (latestCompletedSetId) void change({ type: "Undo", sessionSetId: latestCompletedSetId }); }} onEnd={readOnly ? undefined : () => void change({ type: "End" })} onDiscard={readOnly ? undefined : () => void change({ type: "Discard" })} />}
     {canMoveControl && <ControllerControls deviceId={deviceId} devices={devices.data} devicesError={!online ? "You are offline. Connect to hand off." : devices.error?.data?.httpStatus === 401 ? "Sign in to hand off." : devices.error ? "Your devices can't be loaded. Trying again…" : null} open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={view.controllerDeviceId === deviceId ? "Controlling" : "ReadOnly"} controllerDeviceId={view.controllerDeviceId} controllerEpoch={view.controllerEpoch} acknowledgedRevision={view.revision} pendingOperationCount={local?.queue.length ?? 0} disabled={control.state !== "idle"} onHandoff={(nextDeviceId) => void control.handOff(nextDeviceId)} onReplaceLostDevice={() => void replaceLostDevice()} />}

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
-import { renderWithApi } from "@/test/api";
+import { refuse, renderWithApi } from "@/test/api";
 import { Marked, untranslatedText } from "@/test/locale";
 import { useStartWorkout } from "./use-start-workout";
 
@@ -58,9 +58,7 @@ it("says that it started", async () => {
 it("logs the message of the server when it fails, and does not show it", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   await start({
-    "session.getCurrent": () => {
-      throw new Error("Failed query: select …");
-    },
+    "session.getCurrent": () => refuse(500, "INTERNAL_SERVER_ERROR", "Failed query: select …"),
   });
   await waitFor(() =>
     expect(screen.getByText("⟦Unable to start the workout⟧")).toBeVisible()
@@ -70,4 +68,18 @@ it("logs the message of the server when it fails, and does not show it", async (
     [expect.objectContaining({ message: "Failed query: select …" })],
   ]);
   logged.mockRestore();
+});
+
+it.each([
+  [400, "EMPTY_TEMPLATE", "Add at least one exercise to this template before starting."],
+  [400, "TEMPLATE_ARCHIVED", "This template is archived. Restore it before starting."],
+  // The server gives this code to an archived template too.
+  [404, "TEMPLATE_NOT_FOUND", "This template is not available."],
+])("explains a refusal with %i %s", async (status, code, sentence) => {
+  await start({
+    "session.getCurrent": () => null,
+    "session.start": () => refuse(status, code, "Server English"),
+  });
+  expect(await screen.findByText(`⟦${sentence}⟧`)).toBeVisible();
+  expect(untranslatedText()).toEqual([]);
 });

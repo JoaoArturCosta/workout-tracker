@@ -132,8 +132,7 @@
     "replaceTitle": "{name} is still active",
     "replaceBody": "End it and start this workout?",
     "replaceConfirm": "End and start",
-    "started": "Workout started",
-    "failed": "Unable to start the workout"
+    "started": "Workout started"
   },
   "account": {
     "label": "Account",
@@ -173,5 +172,40 @@
     "repsRefused": "Enter a whole number from 1 to 100.",
     "secondsRefused": "Enter a whole number from 1 to 3600.",
     "rpeRefused": "Enter a whole number from 6 to 10, or leave it empty."
+  },
+  "failure": {
+    "unexpected": "Something went wrong. Please try again.",
+    "unreachable": "Can't reach the server. Try again when connected.",
+    "offline": "You are offline",
+    "signIn": "Sign in and try again.",
+    "notFound": "This is no longer available.",
+    "storage": "Unable to use offline storage",
+    "notAWorkout": "This address does not belong to a workout.",
+    "noWorkoutHere": "Your account has no workout at this address.",
+    "notLoaded": "The workout has not loaded",
+    "readOnly": "This workout is read-only until sync resolves",
+    "otherDevice": "Another device controls this workout",
+    "wrongAccount": "Sign in with the account that started this workout",
+    "workoutNotFound": "Workout not found",
+    "workoutEnded": "This workout has ended.",
+    "workoutChanged": "This workout changed in the meantime. Try again.",
+    "changeRefused": "This change no longer fits the workout.",
+    "startFailed": "Unable to start the workout",
+    "otherWorkoutStarted": "Another workout started first. Try again.",
+    "templateUnavailable": "This template is not available.",
+    "templateArchived": "This template is archived. Restore it before starting.",
+    "templateEmpty": "Add at least one exercise to this template before starting.",
+    "controlFailed": "Unable to change control",
+    "controlMoved": "Another device took control of this workout.",
+    "deviceNotFound": "That device is not registered. Open this workout on it and try again.",
+    "sameDevice": "That device already controls this workout.",
+    "pendingChanges": "Wait until your changes sync, then hand off.",
+    "confirmDataLoss": "Confirm first that unsynced changes on the lost device may be lost.",
+    "serverFailing": "The server keeps failing to save a change made here. This device will keep trying.",
+    "blocked": "The server rejected an offline change.",
+    "blockedStale": "The server rejected an offline change, because this workout was changed from another device.",
+    "blockedNotFound": "The server rejected an offline change: Workout not found.",
+    "blockedInvalid": "The server rejected an offline change, because it does not fit this workout.",
+    "blockedUnsent": "An offline change could not be saved on the server."
   }
 }

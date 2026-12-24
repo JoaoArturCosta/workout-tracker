@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSession } from "@/lib/session-client";
-import { toast } from "@/components/ui/toast";
 
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useOnline } from "@/hooks/use-online";
+import { useReportFailure } from "@/hooks/use-report-failure";
+import { blockKey, failureKey, type FailureKey } from "@/lib/i18n/failure-key";
+import { LocalWorkoutError } from "@/lib/offline-workouts/local-error";
 import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import {
   adoptServer,
@@ -29,19 +31,19 @@ import { isEnded } from "@/lib/workouts/state-machine";
 
 const WATCH_INTERVAL_MS = 5_000;
 
-/** Where the server's own message is not made for people. */
-const READ_ERRORS: Record<string, string | undefined> = {
-  BAD_REQUEST: "This address does not belong to a workout.",
-  NOT_FOUND: "Your account has no workout at this address.",
+const READ_ERRORS: Record<string, FailureKey> = {
+  BAD_REQUEST: "notAWorkout",
+  NOT_FOUND: "noWorkoutHere",
 };
 
-const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : "Unable to use offline storage";
+/** For work on this device's storage, whose own errors have no code. */
+const localFailure = (error: unknown) =>
+  failureKey(error, { fallback: "storage" });
 
 export interface ActiveWorkout {
   /** Latest server read, if any. */
   server: SessionWithExercises | undefined;
-  serverError: string | null;
+  serverError: FailureKey | null;
   /** Null until this device's storage was read. */
   local: LocalWorkout | null;
   sync: SyncView;
@@ -67,8 +69,9 @@ export function useActiveWorkout({
   const send = useCommandSender();
   const { userId, known: accountKnown } = useAccount();
   const online = useOnline();
+  const report = useReportFailure();
   const [local, setLocal] = useState<LocalWorkout | null>(null);
-  const [storageError, setStorageError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState<FailureKey | null>(null);
   const [lastOutcome, setLastOutcome] = useState<DrainOutcome | null>(null);
   const reads = useRef(0);
   const failures = useRef(0);
@@ -117,7 +120,7 @@ export function useActiveWorkout({
         refreshWorkoutReads(utils);
       }
     } catch (error) {
-      setStorageError(messageOf(error));
+      setStorageError(localFailure(error));
       outcome = "retry";
     }
     setLastOutcome(outcome);
@@ -149,7 +152,7 @@ export function useActiveWorkout({
       await reload();
       if (claimed) void drainRef.current();
     };
-    show().catch((error) => setStorageError(messageOf(error)));
+    show().catch((error) => setStorageError(localFailure(error)));
   }, [accountKnown, reload, server]);
 
   // Another tab changed the stored workout, and sends its own changes.
@@ -162,7 +165,7 @@ export function useActiveWorkout({
           // Given up there, because the server no longer has it.
           if (!snapshot) void utils.session.getById.reset({ sessionId });
         })
-        .catch((error) => setStorageError(messageOf(error)));
+        .catch((error) => setStorageError(localFailure(error)));
     });
   }, [accountKnown, reload, sessionId, utils]);
 
@@ -207,30 +210,30 @@ export function useActiveWorkout({
         await enqueue(sessionId, deviceId, command);
         await reload();
       } catch (error) {
-        toast.error(messageOf(error));
+        report(localFailure(error));
         return false;
       }
       void drain();
       return true;
     },
-    [deviceId, drain, refresh, reload, sessionId, userId]
+    [deviceId, drain, refresh, reload, report, sessionId, userId]
   );
 
   const takeServerVersion = useCallback(async () => {
     const latest = await utils.client.session.getById
       .query({ sessionId })
       .catch(async (error: { data?: { httpStatus?: number } }) => {
-        if (!error.data) {
-          throw new Error("Can't reach the server. Try again when connected.");
-        }
-        if (error.data.httpStatus !== 404) throw error;
+        if (error.data?.httpStatus !== 404) throw error;
         // For another account's workout this only means "not yours". Ask who
         // is signed in now; another tab may have changed it.
         const session = await getSession();
         const { snapshot } = await readLocalWorkout(sessionId, ANY_ACCOUNT);
         const owner = snapshot?.data.userId;
         if (owner && owner === session?.user.id) return null;
-        throw new Error("Sign in with the account that started this workout");
+        throw new LocalWorkoutError(
+          "WRONG_ACCOUNT",
+          "Sign in with the account that started this workout"
+        );
       });
     await resolveWithServer(sessionId, latest);
     if (latest) utils.session.getById.setData({ sessionId }, latest);
@@ -241,18 +244,22 @@ export function useActiveWorkout({
   }, [reload, sessionId, utils]);
 
   const sync = deriveSyncView({ local, storageError, online, lastOutcome });
-  const blocked = sync.type === "blocked";
-  const blockMessage = blocked ? sync.block.message : null;
+  const blocked = sync.type === "blocked" ? blockKey(sync.block) : null;
   useEffect(() => {
-    if (blockMessage) toast.error(blockMessage, { id: `blocked-${sessionId}` });
-  }, [blockMessage, sessionId]);
+    if (blocked) report(blocked, { id: `blocked-${sessionId}` });
+  }, [blocked, report, sessionId]);
+
+  // Kept per error, because an unknown one is logged.
+  const readError = useMemo(
+    () =>
+      query.error && failureKey(query.error, { overrides: READ_ERRORS }),
+    [query.error]
+  );
 
   return {
     server,
     serverError:
-      (query.error &&
-        (READ_ERRORS[query.error.data?.code ?? ""] ?? query.error.message)) ??
-      (query.fetchStatus === "paused" ? "You are offline" : null),
+      readError ?? (query.fetchStatus === "paused" ? "offline" : null),
     local,
     sync,
     change,

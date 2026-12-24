@@ -106,6 +106,17 @@ describe("queueing a change", () => {
     expect(await read()).toEqual(before);
   });
 
+  it("gives every refusal its code", async () => {
+    await expect(change(1)).rejects.toMatchObject({ code: "NOT_LOADED" });
+    await adoptServer(serverWorkout());
+    await expect(enqueue(SESSION_ID, DEVICE_B, complete(1))).rejects.toMatchObject({
+      code: "NOT_CONTROLLING",
+    });
+    await change(1);
+    await refuseHead();
+    await expect(change(2)).rejects.toMatchObject({ code: "BLOCKED" });
+  });
+
   it("refuses when nobody controls the workout", async () => {
     await adoptServer(serverWorkout({ controllerDeviceId: null }));
     await expect(change(1)).rejects.toThrow("Another device");

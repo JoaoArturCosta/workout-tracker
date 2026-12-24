@@ -7,6 +7,8 @@ import { toast } from "@/components/ui/toast";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
+import { useReportFailure } from "@/hooks/use-report-failure";
+import { failureKey } from "@/lib/i18n/failure-key";
 import {
   adoptServer,
   ANY_ACCOUNT,
@@ -26,6 +28,7 @@ export function useStartWorkout() {
   const t = useTranslations("startWorkout");
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const report = useReportFailure();
   const utils = api.useUtils();
   const send = useCommandSender();
   const deviceId = useDeviceId();
@@ -85,8 +88,7 @@ export function useStartWorkout() {
         params: { sessionId: session.id },
       });
     } catch (error) {
-      console.error(error);
-      toast.error(t("failed"));
+      report(failureKey(error, { fallback: "startFailed" }));
     } finally {
       setState({ type: "idle" });
     }

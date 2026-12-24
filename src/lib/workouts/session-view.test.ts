@@ -103,12 +103,12 @@ describe("deriveSessionView", () => {
   it("explains when there is nothing to show", () => {
     const input = { server: undefined, local: local(null) };
     expect(view(input)).toBe("loading");
-    expect(view({ ...input, serverError: "Not found" })).toBe("unavailable");
+    expect(view({ ...input, serverError: "noWorkoutHere" })).toBe("unavailable");
     expect(view({ local: null })).toBe("loading");
   });
 
   it("shows the server's copy read-only when local storage fails", () => {
-    const sync: SyncView = { type: "storage-error", message: "Disk full" };
+    const sync: SyncView = { type: "storage-error", message: "storage" };
     expect(view({ local: null, sync })).toBe("watching");
     expect(view({ sync })).toBe("watching");
   });
