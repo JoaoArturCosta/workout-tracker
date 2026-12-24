@@ -519,6 +519,33 @@ describe("the check-in page", () => {
     expect(screen.queryByLabelText("Steps")).toBeNull();
   });
 
+  it("keeps what was typed when the coaching ends, and cannot save it", async () => {
+    itIs("2027-02-08T09:00");
+    const server = checkinServer();
+    open(server);
+    await user.type(await field("Notes for your coach"), "Boa semana");
+    await user.type(await field("Steps"), "9000");
+    server.broken.save = server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
+    await user.click(await save("Monday, February 8"));
+    const ended = /^You have no coach right now, so nothing here can be saved/;
+    expect(await screen.findByText(ended)).toBeVisible();
+    expect(await field("Steps")).toHaveValue("9000");
+    expect(await field("Notes for your coach")).toHaveValue("Boa semana");
+    expect(await save("Monday, February 8")).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Send weekly check-in" })).toBeDisabled();
+    // Also when it is another day by now.
+    itIs("2027-02-09T00:10");
+    comeBack();
+    await act(async () => {});
+    expect(await field("Steps")).toHaveValue("9000");
+    expect(screen.getByText(ended)).toBeVisible();
+    await user.clear(await field("Steps"));
+    expect(await field("Notes for your coach")).toHaveValue("Boa semana");
+    await user.clear(await field("Notes for your coach"));
+    expect(await screen.findByText(/so there is no check-in to fill in/)).toBeVisible();
+    expect(screen.queryByLabelText("Steps")).toBeNull();
+  });
+
   it("asks to sign in", () => {
     auth.session = { status: "unauthenticated", reason: "signed-out", data: null };
     open(checkinServer());

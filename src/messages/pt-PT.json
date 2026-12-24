@@ -726,6 +726,7 @@
     "signIn": "Inicia sessão para registares o teu check-in.",
     "title": "O teu check-in",
     "noCoach": "Neste momento não tens treinador, por isso não há check-in para preencheres.",
+    "ended": "Neste momento não tens treinador, por isso não podes guardar nada aqui. O que escreveste fica até saíres desta página, para o poderes copiar.",
     "home": "Voltar ao início",
     "day": "Dia",
     "dayState": "{day}{logged, select, yes {, registado} other {}}{unsaved, select, yes {, por guardar} other {}}",

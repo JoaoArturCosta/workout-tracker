@@ -23,6 +23,7 @@ export function WeekForm({
   typed,
   setTyped,
   stillSaving,
+  disabled,
   save,
 }: {
   weekStart: string;
@@ -32,6 +33,7 @@ export function WeekForm({
   typed: WeekDraft;
   setTyped: (change: (now: WeekDraft) => WeekDraft) => void;
   stillSaving: boolean;
+  disabled: boolean;
   save: (week: WeekToSave) => Promise<boolean>;
 }) {
   const t = useTranslations("checkin");
@@ -60,6 +62,7 @@ export function WeekForm({
           form={form}
           names={WEEK_NAMES}
           labels={{ summary: t("weeklyNote") }}
+          disabled={disabled}
           compact
           save={saved ? t("saveWeekly") : t("sendWeekly")}
         />

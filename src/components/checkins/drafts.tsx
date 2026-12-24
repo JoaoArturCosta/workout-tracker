@@ -69,6 +69,7 @@ export function useCheckinDrafts() {
      */
     weeksOf: (sharedFrom: string): WeekDrafts => weeks[sharedFrom] ?? {},
     shownOn: (today: string) => shownOn(today, drafts),
+    holdsDraft: Object.keys(days).length + Object.keys(weeks).length > 0,
     /** In a form that is on the screen: the chosen day, or a week. */
     holdsUnsaved:
       (chosen !== null && days[chosen.date] !== undefined) || Object.keys(weeks).length > 0,

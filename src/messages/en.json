@@ -726,6 +726,7 @@
     "signIn": "Sign in to log your check-in.",
     "title": "Your check-in",
     "noCoach": "You have no coach right now, so there is no check-in to fill in.",
+    "ended": "You have no coach right now, so nothing here can be saved. What you typed stays until you leave this page, so you can copy it.",
     "home": "Back to home",
     "day": "Day",
     "dayState": "{day}{logged, select, yes {, logged} other {}}{unsaved, select, yes {, not saved} other {}}",

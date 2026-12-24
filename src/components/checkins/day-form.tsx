@@ -25,6 +25,7 @@ export function DayForm({
   typed,
   setTyped,
   stillSaving,
+  disabled,
   save,
 }: {
   date: string;
@@ -34,6 +35,7 @@ export function DayForm({
   typed: DayDraft;
   setTyped: (change: (now: DayDraft) => DayDraft) => void;
   stillSaving: boolean;
+  disabled: boolean;
   save: (values: Partial<DayValues>) => Promise<boolean>;
 }) {
   const t = useTranslations("checkin");
@@ -66,6 +68,7 @@ export function DayForm({
       names={DAY_FIELDS}
       labels={{ steps: t("steps") }}
       hint={hint}
+      disabled={disabled}
       compact
       save={t("saveDay", { day: formatDayName(locale, date) })}
     />

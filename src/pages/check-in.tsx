@@ -32,7 +32,7 @@ export default function CheckInPage() {
   const t = useTranslations("checkin");
   const session = useSession();
   const [device, readDeviceDate] = useDeviceDate();
-  const { holdsUnsaved } = useCheckinDrafts();
+  const { holdsDraft, holdsUnsaved } = useCheckinDrafts();
   const query = api.checkin.week.useQuery(
     { date: device, today: device },
     { enabled: session.status === "authenticated", ...FRESH }
@@ -42,8 +42,10 @@ export default function CheckInPage() {
   // On a new day the last answer stays until there is another, also when the read
   // fails, but only for what is being typed: it would offer yesterday to someone who
   // starts today.
-  const first = query.data ?? (holdsUnsaved ? last : undefined);
   const hasNoCoach = query.error?.data?.domainErrorCode === "RELATIONSHIP_NOT_FOUND";
+  const first = query.data ?? (holdsUnsaved || hasNoCoach ? last : undefined);
+  // Someone whose coaching ends while they type can still read and copy it.
+  const staysToCopy = hasNoCoach && holdsDraft && first !== undefined;
 
   if (session.status === "unauthenticated") {
     return <SignInRequired>{t("signIn")}</SignInRequired>;
@@ -51,7 +53,7 @@ export default function CheckInPage() {
   return (
     <div className="container mx-auto max-w-2xl space-y-6 p-4 sm:p-6">
       <h1 className="text-3xl font-bold">{t("title")}</h1>
-      {hasNoCoach ? (
+      {hasNoCoach && !staysToCopy ? (
         <>
           <p>{t("noCoach")}</p>
           <Link to="/" className={buttonVariants({ variant: "outline" })}>
@@ -60,8 +62,14 @@ export default function CheckInPage() {
         </>
       ) : (
         <>
-          {(!first || query.isError) && <ReadStatus what="checkin" query={query} />}
-          {first && <CheckIn first={first} readDeviceDate={readDeviceDate} />}
+          {staysToCopy ? (
+            <p role="status">{t("ended")}</p>
+          ) : (
+            (!first || query.isError) && <ReadStatus what="checkin" query={query} />
+          )}
+          {first && (
+            <CheckIn first={first} readDeviceDate={readDeviceDate} canSave={!hasNoCoach} />
+          )}
         </>
       )}
     </div>
@@ -69,7 +77,15 @@ export default function CheckInPage() {
 }
 
 /** `first` is the answer for the date of the device. The server corrects that date. */
-function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: () => void }) {
+function CheckIn({
+  first,
+  readDeviceDate,
+  canSave,
+}: {
+  first: OwnWeek;
+  readDeviceDate: () => void;
+  canSave: boolean;
+}) {
   const report = useReportFailure();
   const drafts = useCheckinDrafts();
   const { checkin } = api.useUtils();
@@ -131,6 +147,7 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
         typed={weekDrafts[weekStart] ?? {}}
         setTyped={(change) => drafts.typeWeek(sharedFrom, weekStart, change)}
         stillSaving={drafts.isSaving(`${sharedFrom} ${weekStart}`)}
+        disabled={!canSave}
         save={(answers) =>
           drafts.whileSaving(`${sharedFrom} ${weekStart}`, async () => {
             await saveWeek.mutateAsync(answers);
@@ -163,6 +180,7 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
               typed={drafts.days[day] ?? {}}
               setTyped={(change) => drafts.typeDay(day, today, change)}
               stillSaving={drafts.isSaving(day)}
+              disabled={!canSave}
               save={(values) =>
                 drafts.whileSaving(day, async () => {
                   await saveDay.mutateAsync({ date: day, values });
