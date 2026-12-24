@@ -55,7 +55,8 @@ it("says that it started", async () => {
   expect(await screen.findByText("⟦Workout started⟧")).toBeVisible();
 });
 
-it("does not show the message of the server when it fails", async () => {
+it("logs the message of the server when it fails, and does not show it", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   await start({
     "session.getCurrent": () => {
       throw new Error("Failed query: select …");
@@ -65,4 +66,8 @@ it("does not show the message of the server when it fails", async () => {
     expect(screen.getByText("⟦Unable to start the workout⟧")).toBeVisible()
   );
   expect(untranslatedText()).toEqual([]);
+  expect(logged.mock.calls).toEqual([
+    [expect.objectContaining({ message: "Failed query: select …" })],
+  ]);
+  logged.mockRestore();
 });

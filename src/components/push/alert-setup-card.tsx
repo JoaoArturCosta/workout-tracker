@@ -87,6 +87,7 @@ export function AlertSetupCard({
       setLocalState("Ready");
     } catch (error) {
       const reason = error instanceof SetupFailure ? error.reason : "unknown";
+      if (reason === "unknown") console.error(error);
       setNotice(`failed.${reason}`);
     } finally {
       setIsWorking(false);

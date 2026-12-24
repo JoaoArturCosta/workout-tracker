@@ -84,7 +84,8 @@ export function useStartWorkout() {
         to: "/sessions/$sessionId",
         params: { sessionId: session.id },
       });
-    } catch {
+    } catch (error) {
+      console.error(error);
       toast.error(t("failed"));
     } finally {
       setState({ type: "idle" });

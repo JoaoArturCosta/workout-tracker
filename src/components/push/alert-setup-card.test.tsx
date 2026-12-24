@@ -43,6 +43,7 @@ function stubPush(
 describe("Alert setup", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     Reflect.deleteProperty(navigator, "serviceWorker");
   });
 
@@ -107,7 +108,9 @@ describe("Alert setup", () => {
     }
 
     it("without support in the browser", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       (await fail()).toHaveTextContent("This browser does not support background alerts.");
+      expect(logged).not.toHaveBeenCalled();
     });
 
     it("without permission", async () => {
@@ -136,10 +139,13 @@ describe("Alert setup", () => {
       );
     });
 
-    it("without the text of an error it does not know", async () => {
+    it("without the text of an error it does not know, which it logs", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       stubPush(removed);
-      const save = () => Promise.reject(new Error("Failed to fetch"));
+      const error = new Error("Failed to fetch");
+      const save = () => Promise.reject(error);
       (await fail({ save })).toHaveTextContent("Background alert setup failed.");
+      expect(logged.mock.calls).toEqual([[error]]);
     });
   });
 
