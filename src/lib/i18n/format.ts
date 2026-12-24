@@ -68,21 +68,21 @@ export function formatPlainDate(locale: Locale, day: string): string {
   return formatDate(locale, new Date(`${day}T00:00:00Z`), "UTC");
 }
 
-/** The same without the year, for where there is little room. */
-export function formatDayAndMonth(locale: Locale, day: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(new Date(`${day}T00:00:00Z`));
-}
-
 /** The same for the days from `from` to `to`, both included. */
 export function formatPlainRange(locale: Locale, from: string, to: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
     new Date(`${from}T00:00:00Z`),
     new Date(`${to}T00:00:00Z`)
   );
+}
+
+/** The day without the year, for where there is little room. */
+export function formatDayAndMonth(locale: Locale, day: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
 /** A day near today with its weekday, such as "Wednesday, February 3". */
