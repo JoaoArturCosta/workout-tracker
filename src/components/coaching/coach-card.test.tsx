@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/toast";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
-import { Marked, Portuguese, untranslatedText } from "@/test/locale";
+import { Marked, pageText, Portuguese, untranslatedText } from "@/test/locale";
 import { CoachCard } from "./coach-card";
 
 vi.mock("@/lib/session-client", () => ({
@@ -112,7 +112,7 @@ describe("when the server does not say", () => {
     await asked(open(down));
     // Time for the failure to arrive.
     await new Promise((done) => setTimeout(done, 20));
-    expect(document.body).not.toHaveTextContent("coaching");
+    expect(pageText()).not.toContain("coaching");
   });
 
   it("says so, and tries again, for one it did", async () => {
@@ -135,7 +135,7 @@ describe("when the server does not say", () => {
     first.unmount();
     await asked(open(down, { userId: "someone-else" }));
     await new Promise((done) => setTimeout(done, 20));
-    expect(document.body).not.toHaveTextContent("coaching");
+    expect(pageText()).not.toContain("coaching");
   });
 
   it("forgets a coaching that ended", async () => {
@@ -147,7 +147,7 @@ describe("when the server does not say", () => {
     second.unmount();
     await asked(open(down));
     await new Promise((done) => setTimeout(done, 20));
-    expect(document.body).not.toHaveTextContent("coaching");
+    expect(pageText()).not.toContain("coaching");
   });
 
   it("works where storage is blocked", async () => {
@@ -163,7 +163,7 @@ describe("when the server does not say", () => {
 it("shows nothing to a person without a coach", async () => {
   await asked(open(() => alone));
   await new Promise((done) => setTimeout(done, 20));
-  expect(document.body).toHaveTextContent(/^$/);
+  expect(pageText()).toBe("");
 });
 
 it("takes its text from the messages, in both languages", async () => {

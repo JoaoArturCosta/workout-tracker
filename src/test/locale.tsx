@@ -72,6 +72,27 @@ const unmarked = (text: string): string => {
   return rest === text ? text : unmarked(rest);
 };
 
+/**
+ * The text nodes on the page. The UI library keeps a copy of a toast or a refusal on
+ * `body` for seconds, to read it out, also into the next test. That copy is not here.
+ */
+const textNodes = () => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes: Node[] = [];
+  while (walker.nextNode()) {
+    const { currentNode } = walker;
+    if (currentNode.parentElement?.closest("[data-ui-sdk-announcer]")) continue;
+    nodes.push(currentNode);
+  }
+  return nodes;
+};
+
+/** What the page says. Use it, not the text of `body`, to say that words are absent. */
+export const pageText = () =>
+  textNodes()
+    .map(({ textContent }) => textContent)
+    .join("");
+
 const READ_ALOUD = ["aria-label", "alt", "placeholder", "title"];
 
 /**
@@ -81,13 +102,8 @@ const READ_ALOUD = ["aria-label", "alt", "placeholder", "title"];
  * Portuguese render.
  */
 export function untranslatedText(allowed: string[] = []): string[] {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const texts: string[] = [];
-  while (walker.nextNode()) {
-    const { parentElement, textContent } = walker.currentNode;
-    // Reads out what the page also shows, and can still hold the words of an
-    // earlier test.
-    if (parentElement?.closest("[data-ui-sdk-announcer]")) continue;
+  for (const { parentElement, textContent } of textNodes()) {
     // Out of sight: the value of a Select, for its form.
     if (parentElement?.closest('[data-slot="select-form-input"]')) continue;
     texts.push(textContent ?? "");
