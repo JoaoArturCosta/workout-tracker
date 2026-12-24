@@ -8,10 +8,10 @@ import { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkMigrations, readOnly } from "../../scripts/check-migrations";
-import { assertTestDatabaseUrl } from "./db";
+import { scratchDatabase } from "./scratch-database";
 
-const url = process.env.TEST_DATABASE_URL;
 const database = `check_migrations_${process.pid}`;
+const scratch = scratchDatabase(database);
 const VARIABLE = "CHECK_MIGRATIONS_DATABASE_URL";
 
 /** `[when, tag]`, in the order of the journal. */
@@ -21,29 +21,18 @@ const first: Entries = [
   [2000, "0001_b"],
 ];
 
-describe.skipIf(!url)("check-migrations", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("check-migrations", () => {
   let folder: string;
   let address: string;
 
-  /** Its own database on the test server, so that it can hold any history. */
-  const onServer = async (statement: string) => {
-    assertTestDatabaseUrl();
-    const client = new Client({ connectionString: url });
-    await client.connect();
-    await client.query(statement).finally(() => client.end());
-  };
   beforeEach(async () => {
     folder = mkdtempSync(path.join(tmpdir(), "check-migrations-"));
-    const target = new URL(url ?? "");
-    target.pathname = database;
-    address = target.href;
-    await onServer(`drop database if exists ${database} with (force)`);
-    await onServer(`create database ${database}`);
+    address = await scratch.create();
   });
   afterEach(async () => {
     vi.unstubAllEnvs();
     rmSync(folder, { recursive: true });
-    await onServer(`drop database if exists ${database} with (force)`);
+    await scratch.drop();
   });
 
   const write = (entries: Entries, sql = (tag: string) => `create table "${tag}" ()`) => {
@@ -171,7 +160,7 @@ describe.skipIf(!url)("check-migrations", () => {
 
   it("agrees with this repository's own migrations", async () => {
     const lines: string[] = [];
-    const code = await checkMigrations(["--after"], url, (line) => lines.push(line));
+    const code = await checkMigrations(["--after"], process.env.TEST_DATABASE_URL, (line) => lines.push(line));
     expect(lines.join("\n")).toContain("OK: all");
     expect(code).toBe(0);
   });
