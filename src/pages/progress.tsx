@@ -14,7 +14,6 @@ import { SessionHistoryCard } from "@/components/progress/session-history-card";
 import { Wifi, WifiOff } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { failureKey } from "@/lib/i18n/failure-key";
 
 const TIMEFRAMES = [
   { value: "week", label: "Week" },
@@ -64,7 +63,7 @@ function ProgressContent() {
       // Home shows the latest one.
       void utils.progress.getBodyWeightHistory.invalidate();
     },
-    onError: (error) => report(failureKey(error)),
+    onError: (error) => report(error),
   });
   const history = (historyQuery.data ?? []).slice(0, HISTORY_LIMIT);
   const hasMore = (historyQuery.data?.length ?? 0) > HISTORY_LIMIT;

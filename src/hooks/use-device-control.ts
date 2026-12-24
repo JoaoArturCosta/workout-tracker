@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 import { toast } from "@/components/ui/toast";
 
+import { useLatest } from "@/hooks/use-latest";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import { describeDevice } from "@/lib/device-label";
-import { failureKey } from "@/lib/i18n/failure-key";
 import { LocalWorkoutError } from "@/lib/offline-workouts/local-error";
 import { ANY_ACCOUNT, readLocalWorkout } from "@/lib/offline-workouts/store";
 import { api } from "@/lib/trpc";
@@ -28,7 +28,7 @@ export function useDeviceControl({
   refresh: () => Promise<void>;
 }) {
   const { client } = api.useUtils();
-  const t = useTranslations("deviceControl");
+  const t = useLatest(useTranslations("deviceControl"));
   const report = useReportFailure();
   const [state, setState] = useState<ControlChange>("idle");
 
@@ -37,26 +37,24 @@ export function useDeviceControl({
     if (!register || !deviceId) return;
     client.device.register
       .mutate({ deviceId, label: describeDevice(navigator) })
-      .catch((error: unknown) => report(failureKey(error)));
+      .catch((error: unknown) => report(error));
   }, [client, deviceId, register, report]);
 
   const run = async (
     next: ControlChange,
-    success: string,
+    success: "handedOff" | "tookOver",
     action: () => Promise<unknown>
   ) => {
     if (state !== "idle") return;
     setState(next);
     try {
       await action();
-      toast.success(success);
+      toast.success(t.current(success));
     } catch (error) {
-      report(
-        failureKey(error, {
-          fallback: "controlFailed",
-          overrides: { STALE_CONTROLLER: "controlMoved" },
-        })
-      );
+      report(error, {
+        fallback: "controlFailed",
+        overrides: { STALE_CONTROLLER: "controlMoved" },
+      });
     } finally {
       // Another device may have won, so read the result either way.
       await refresh().catch(() => undefined);
@@ -67,7 +65,7 @@ export function useDeviceControl({
   return {
     state,
     handOff: (nextDeviceId: string) =>
-      run("handing-off", t("handedOff"), async () => {
+      run("handing-off", "handedOff", async () => {
         const { snapshot, queue } = await readLocalWorkout(
           sessionId,
           ANY_ACCOUNT
@@ -83,7 +81,7 @@ export function useDeviceControl({
         });
       }),
     takeOver: () =>
-      run("taking-over", t("tookOver"), async () => {
+      run("taking-over", "tookOver", async () => {
         if (!deviceId) throw notLoaded();
         await client.device.register.mutate({ deviceId });
         // The copy here may be the stale one that is being replaced.

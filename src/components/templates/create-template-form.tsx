@@ -1,7 +1,6 @@
 import { TemplateForm } from "@/components/templates/template-form";
 import { toast } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { failureKey } from "@/lib/i18n/failure-key";
 import { api } from "@/lib/trpc";
 
 export function CreateTemplateForm({
@@ -17,7 +16,7 @@ export function CreateTemplateForm({
       toast.success("Template created");
       onSuccess();
     },
-    onError: (error) => report(failureKey(error)),
+    onError: (error) => report(error),
   });
   return (
     <TemplateForm

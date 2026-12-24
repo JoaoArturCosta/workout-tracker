@@ -1,9 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LocaleScope } from "@/components/locale-provider";
 import { deleteOfflineDb } from "@/lib/offline-workouts/db";
 import {
   complete,
@@ -13,19 +11,12 @@ import {
   SESSION_ID,
   USER_A,
 } from "@/lib/offline-workouts/fixtures";
-import type { Locale } from "@/lib/i18n/locale";
 import { refuse, renderWithApi } from "@/test/api";
+import { speak, Switching } from "@/test/locale";
 import { useActiveWorkout } from "./use-active-workout";
 import { useDeviceControl } from "./use-device-control";
 
 vi.mock("@/hooks/use-account", () => ({ useAccount: () => ({ userId: USER_A, known: true }) }));
-
-let speak: (locale: Locale) => void;
-function Languages({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>("en");
-  speak = setLocale;
-  return <LocaleScope locale={locale} adopt={() => {}}>{children}</LocaleScope>;
-}
 
 function Workout({ deviceId = DEVICE_A }: { deviceId?: string }) {
   const { local, serverError, sync, change, refresh } = useActiveWorkout({
@@ -61,7 +52,7 @@ describe("useActiveWorkout", () => {
       "session.command": () => {
         throw new TypeError("Failed to fetch");
       },
-    }, { wrapper: Languages });
+    }, { wrapper: Switching });
     await screen.findByText("loaded");
     await userEvent.click(screen.getByText("Complete"));
     await waitFor(() =>
@@ -75,7 +66,7 @@ describe("useActiveWorkout", () => {
   });
 
   it("explains in the current language why a change was not saved", async () => {
-    renderWithApi(<Workout deviceId={DEVICE_B} />, answers, { wrapper: Languages });
+    renderWithApi(<Workout deviceId={DEVICE_B} />, answers, { wrapper: Switching });
     await screen.findByText("loaded");
     act(() => speak("pt-PT"));
     await userEvent.click(screen.getByText("Complete"));
@@ -83,7 +74,7 @@ describe("useActiveWorkout", () => {
   });
 
   it("says once that the server refused a change", async () => {
-    renderWithApi(<Workout />, answers, { wrapper: Languages });
+    renderWithApi(<Workout />, answers, { wrapper: Switching });
     await screen.findByText("loaded");
     await userEvent.click(screen.getByText("Complete"));
     const sentence = /^The server rejected an offline change, because this workout was changed/;

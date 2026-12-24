@@ -2,7 +2,7 @@ import {
   render as renderBare,
   type RenderOptions,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 
 import { LocaleScope } from "@/components/locale-provider";
@@ -25,6 +25,20 @@ const inLocale = (locale: Locale) =>
 /** The app in English, whatever the language of this machine. */
 export const English = inLocale("en");
 export const Portuguese = inLocale("pt-PT");
+
+/** Changes the language of what `Switching` holds. */
+export let speak: (locale: Locale) => void;
+
+/** The app in English, until `speak` changes that. */
+export function Switching({ children }: { children: ReactNode }) {
+  const [locale, setLocale] = useState<Locale>("en");
+  speak = setLocale;
+  return (
+    <LocaleScope locale={locale} adopt={() => {}} onError={fail}>
+      {children}
+    </LocaleScope>
+  );
+}
 
 /** Testing Library's `render`, in English. */
 export const render = (ui: ReactNode, options?: RenderOptions) =>

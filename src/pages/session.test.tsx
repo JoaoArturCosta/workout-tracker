@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +8,7 @@ import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import { toSnapshot } from "@/lib/offline-workouts/store";
 import type { SessionWithExercises } from "@/lib/types";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
-import { English, Marked, Portuguese, untranslatedText } from "@/test/locale";
+import { English, Marked, Portuguese, speak, Switching, untranslatedText } from "@/test/locale";
 import SessionPage from "./session";
 
 const mocks = vi.hoisted(() => ({
@@ -175,6 +175,23 @@ describe("the workout page in Portuguese", () => {
     const dialog = await openControl("Opções do treino", "Controlo do dispositivo");
     expect(within(dialog).getByText("Só leitura")).toBeVisible();
   });
+});
+
+it("says in the language of that moment that the server lost the workout", async () => {
+  let answer: (value: boolean) => void = () => {};
+  open(
+    {
+      sync: { type: "blocked", count: 1, block },
+      takeServerVersion: () => new Promise((resolve) => { answer = resolve; }),
+    },
+    { wrapper: Switching }
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Use server version" }));
+  const question = await screen.findByRole("alertdialog");
+  await userEvent.click(within(question).getByRole("button", { name: "Use server version" }));
+  act(() => speak("pt-PT"));
+  answer(false);
+  expect(await screen.findByText(/^O servidor já não tem este treino/)).toBeVisible();
 });
 
 it("keeps the English of the workout page", async () => {

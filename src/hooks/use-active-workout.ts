@@ -4,7 +4,7 @@ import { getSession } from "@/lib/session-client";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useOnline } from "@/hooks/use-online";
-import { useReportFailure } from "@/hooks/use-report-failure";
+import { useReportFailure, useShowFailure } from "@/hooks/use-report-failure";
 import { blockKey, failureKey, type FailureKey, type FailureOverrides } from "@/lib/i18n/failure-key";
 import { LocalWorkoutError } from "@/lib/offline-workouts/local-error";
 import type { LocalWorkout } from "@/lib/offline-workouts/models";
@@ -37,8 +37,7 @@ const READ_ERRORS: FailureOverrides = {
 };
 
 /** For work on this device's storage, whose own errors have no code. */
-const localFailure = (error: unknown) =>
-  failureKey(error, { fallback: "storage" });
+const STORAGE = { fallback: "storage" } as const;
 
 export interface ActiveWorkout {
   /** Latest server read, if any. */
@@ -70,6 +69,7 @@ export function useActiveWorkout({
   const { userId, known: accountKnown } = useAccount();
   const online = useOnline();
   const report = useReportFailure();
+  const showFailure = useShowFailure();
   const [local, setLocal] = useState<LocalWorkout | null>(null);
   const [storageError, setStorageError] = useState<FailureKey | null>(null);
   const [lastOutcome, setLastOutcome] = useState<DrainOutcome | null>(null);
@@ -120,7 +120,7 @@ export function useActiveWorkout({
         refreshWorkoutReads(utils);
       }
     } catch (error) {
-      setStorageError(localFailure(error));
+      setStorageError(failureKey(error, STORAGE));
       outcome = "retry";
     }
     setLastOutcome(outcome);
@@ -152,7 +152,7 @@ export function useActiveWorkout({
       await reload();
       if (claimed) void drainRef.current();
     };
-    show().catch((error) => setStorageError(localFailure(error)));
+    show().catch((error) => setStorageError(failureKey(error, STORAGE)));
   }, [accountKnown, reload, server]);
 
   // Another tab changed the stored workout, and sends its own changes.
@@ -165,7 +165,7 @@ export function useActiveWorkout({
           // Given up there, because the server no longer has it.
           if (!snapshot) void utils.session.getById.reset({ sessionId });
         })
-        .catch((error) => setStorageError(localFailure(error)));
+        .catch((error) => setStorageError(failureKey(error, STORAGE)));
     });
   }, [accountKnown, reload, sessionId, utils]);
 
@@ -210,7 +210,7 @@ export function useActiveWorkout({
         await enqueue(sessionId, deviceId, command);
         await reload();
       } catch (error) {
-        report(localFailure(error));
+        report(error, STORAGE);
         return false;
       }
       void drain();
@@ -246,8 +246,8 @@ export function useActiveWorkout({
   const sync = deriveSyncView({ local, storageError, online, lastOutcome });
   const blocked = sync.type === "blocked" ? blockKey(sync.block) : null;
   useEffect(() => {
-    if (blocked) report(blocked, { id: `blocked-${sessionId}` });
-  }, [blocked, report, sessionId]);
+    if (blocked) showFailure(blocked, { id: `blocked-${sessionId}` });
+  }, [blocked, sessionId, showFailure]);
 
   // Kept per error, because an unknown one is logged.
   const readError = useMemo(
