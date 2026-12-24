@@ -96,8 +96,19 @@ function logAuthError(error: Error & { type?: unknown }) {
 
 export function handleAuth(request: Request): Promise<Response> {
   const origin = publicOrigin(request.headers, env.NEXTAUTH_URL);
+  const { pathname, search, searchParams } = new URL(request.url);
+  // Auth.js shows a failure in English. Its option for other pages would also
+  // replace the sign-in page, which older versions of the app still open.
+  const error = searchParams.get("error");
+  if (
+    pathname === `${AUTH_BASE_PATH}/error` ||
+    (pathname === `${AUTH_BASE_PATH}/signin` && error !== null)
+  ) {
+    const page = new URL("/sign-in", origin);
+    page.searchParams.set("error", error ?? "unknown");
+    return Promise.resolve(Response.redirect(page));
+  }
   // Auth.js builds every link and cookie from the request's own URL.
-  const { pathname, search } = new URL(request.url);
   const url = new URL(`${pathname}${search}`, origin);
   const headers = new Headers(request.headers);
   headers.delete("x-forwarded-host");

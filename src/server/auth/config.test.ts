@@ -33,7 +33,7 @@ vi.mock("@/lib/db", async () => {
   };
   return { db: drizzle(client as never) };
 });
-const { authConfig } = await import("./config");
+const { authConfig, handleAuth } = await import("./config");
 
 const origin = "https://workouts.test";
 const spies = () => [
@@ -118,4 +118,75 @@ it("logs nothing about who signed in", async () => {
     account: null,
   });
   expect(printed()).not.toContain(email);
+});
+
+const ask = (path: string, init?: RequestInit) =>
+  handleAuth(new Request(`${origin}${path}`, init));
+
+/** What the app sends to sign in. */
+async function startGoogle(callbackUrl: string) {
+  const csrf = await ask("/api/auth/csrf");
+  const { csrfToken } = (await csrf.json()) as { csrfToken: string };
+  const cookies = csrf.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
+  // Without the default address to return to, which a browser would send too.
+  const token = cookies.filter((cookie) => cookie.includes("csrf-token"));
+  return ask("/api/auth/signin/google", {
+    method: "POST",
+    headers: { cookie: token.join("; "), "X-Auth-Return-Redirect": "1" },
+    body: new URLSearchParams({ csrfToken, callbackUrl }),
+  });
+}
+const callbackOf = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.match(/callback-url=([^;]*)/)?.[1])
+    .filter((value) => value !== undefined)
+    .map(decodeURIComponent)
+    .at(-1);
+
+it("answers a sign-in with Google's address and keeps where to return", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      issuer: "https://accounts.google.com",
+      authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+    })
+  );
+  const response = await startGoogle(`${origin}/invite/token?lang=pt-PT`);
+  const { url } = (await response.json()) as { url: string };
+  expect(new URL(url).host).toBe("accounts.google.com");
+  expect(new URL(url).searchParams.get("redirect_uri")).toBe(
+    `${origin}/api/auth/callback/google`
+  );
+  expect(callbackOf(response)).toBe(`${origin}/invite/token?lang=pt-PT`);
+
+  const foreign = await startGoogle("https://evil.invalid/");
+  expect(callbackOf(foreign)).toBe(origin);
+  vi.unstubAllGlobals();
+});
+
+it("answers a sign-in without its token with an error in the address", async () => {
+  const response = await ask("/api/auth/signin/google", {
+    method: "POST",
+    headers: { "X-Auth-Return-Redirect": "1" },
+    body: new URLSearchParams({ csrfToken: "wrong" }),
+  });
+  const { url } = (await response.json()) as { url: string };
+  expect(new URL(url).searchParams.get("error")).toBe("MissingCSRF");
+});
+
+it.each([
+  ["/api/auth/signin?error=OAuthCallbackError", "/sign-in?error=OAuthCallbackError"],
+  ["/api/auth/signin?error=a%26b&callbackUrl=https://evil.invalid", "/sign-in?error=a%26b"],
+  ["/api/auth/error?error=AccessDenied", "/sign-in?error=AccessDenied"],
+  ["/api/auth/error", "/sign-in?error=unknown"],
+])("shows our own page instead of %s", async (path, page) => {
+  const response = await ask(path);
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe(`${origin}${page}`);
+});
+
+it("leaves the page that older versions of the app open", async () => {
+  const response = await ask("/api/auth/signin?callbackUrl=%2Fprogress");
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain("Sign in with Google");
 });

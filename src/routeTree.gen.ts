@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as ProgressRouteImport } from './routes/progress'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as AppShellBuildIdRouteImport } from './routes/app-shell.$buildId'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
@@ -34,6 +35,11 @@ const SplatRoute = SplatRouteImport.update({
 const ProgressRoute = ProgressRouteImport.update({
   id: '/progress',
   path: '/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TemplatesRoute = TemplatesRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/progress': typeof ProgressRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/progress': typeof ProgressRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/progress': typeof ProgressRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/progress'
+    | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
     | '/sessions/$sessionId'
@@ -136,6 +146,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/progress'
+    | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
     | '/sessions/$sessionId'
@@ -149,6 +160,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/progress'
+    | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
     | '/sessions/$sessionId'
@@ -163,6 +175,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   ProgressRoute: typeof ProgressRoute
+  SignInRoute: typeof SignInRoute
   TemplatesRoute: typeof TemplatesRoute
   AppShellBuildIdRoute: typeof AppShellBuildIdRoute
   SessionsSessionIdRoute: typeof SessionsSessionIdRoute
@@ -194,6 +207,13 @@ declare module '@tanstack/react-router' {
       path: '/progress'
       fullPath: '/progress'
       preLoaderRoute: typeof ProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/templates': {
@@ -259,6 +279,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   ProgressRoute: ProgressRoute,
+  SignInRoute: SignInRoute,
   TemplatesRoute: TemplatesRoute,
   AppShellBuildIdRoute: AppShellBuildIdRoute,
   SessionsSessionIdRoute: SessionsSessionIdRoute,

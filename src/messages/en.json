@@ -27,7 +27,12 @@
     "title": "Sign in required",
     "signIn": "Sign in",
     "unreachableTitle": "Can't reach the server",
-    "unreachableBody": "This page opens when you are connected again."
+    "unreachableBody": "This page opens when you are connected again.",
+    "withGoogle": "Sign in with Google",
+    "failedTitle": "Sign-in did not finish",
+    "failedBody": "You are not signed in yet. Try again.",
+    "failedInvite": "Did you come from an invite? Open the invite link again.",
+    "openApp": "Open the app"
   },
   "readStatus": {
     "templates": {
@@ -234,7 +239,8 @@
     "inviteExpired": "This invite link has expired. Ask your coach for a new one.",
     "inviteStateChanged": "This invite changed in the meantime. Check the list and try again.",
     "inviteChanged": "Your coach changed this invite. Read it again before you accept.",
-    "checkinDayFixed": "The Check-in day of a former client can't change."
+    "checkinDayFixed": "The Check-in day of a former client can't change.",
+    "signInFailed": "Could not start the sign-in. Check your connection and try again."
   },
   "workoutList": {
     "loading": "Loading…",

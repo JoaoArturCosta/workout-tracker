@@ -27,7 +27,12 @@
     "title": "Tens de iniciar sessão",
     "signIn": "Iniciar sessão",
     "unreachableTitle": "Sem ligação ao servidor",
-    "unreachableBody": "Esta página abre quando voltares a ter ligação."
+    "unreachableBody": "Esta página abre quando voltares a ter ligação.",
+    "withGoogle": "Iniciar sessão com o Google",
+    "failedTitle": "O início de sessão não terminou",
+    "failedBody": "Ainda não tens sessão iniciada. Tenta novamente.",
+    "failedInvite": "Vieste de um convite? Abre novamente o link do convite.",
+    "openApp": "Abrir a app"
   },
   "readStatus": {
     "templates": {
@@ -234,7 +239,8 @@
     "inviteExpired": "Este link de convite expirou. Pede um novo ao teu treinador.",
     "inviteStateChanged": "Este convite foi alterado entretanto. Verifica a lista e tenta novamente.",
     "inviteChanged": "O teu treinador alterou este convite. Lê-o novamente antes de aceitares.",
-    "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar."
+    "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar.",
+    "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
   },
   "workoutList": {
     "loading": "A carregar…",

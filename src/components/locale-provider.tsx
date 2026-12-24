@@ -9,6 +9,7 @@ import {
 } from "react";
 import { IntlProvider } from "use-intl";
 
+import { readPendingLocale, writePendingLocale } from "@/lib/i18n/pending-locale";
 import { matchLocale, toLocale, type Locale } from "@/lib/i18n/locale";
 import en from "@/messages/en.json";
 import pt from "@/messages/pt-PT.json";
@@ -32,6 +33,8 @@ interface LocaleChoice {
   locale: Locale;
   /** Use the account's language here. Null follows the device. */
   adopt: (locale: Locale | null) => void;
+  /** Use a language that no account holds yet. */
+  pick: (locale: Locale) => void;
 }
 
 const LocaleContext = createContext<LocaleChoice | null>(null);
@@ -69,8 +72,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     setLocale(next ?? matchLocale(navigator.languages));
   }, []);
 
+  const pick = useCallback((next: Locale) => {
+    writePendingLocale(next);
+    setLocale(next);
+  }, []);
+
   return (
-    <LocaleScope locale={locale} adopt={adopt}>
+    <LocaleScope locale={locale} adopt={adopt} pick={pick}>
       {children}
     </LocaleScope>
   );
@@ -80,13 +88,15 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 export function LocaleScope({
   locale,
   adopt,
+  pick = adopt,
   onError,
   children,
-}: LocaleChoice & {
+}: Omit<LocaleChoice, "pick"> & {
+  pick?: LocaleChoice["pick"];
   onError?: (error: Error) => void;
   children: ReactNode;
 }) {
-  const choice = useMemo(() => ({ locale, adopt }), [locale, adopt]);
+  const choice = useMemo(() => ({ locale, adopt, pick }), [locale, adopt, pick]);
   return (
     <LocaleContext.Provider value={choice}>
       <IntlProvider
@@ -105,5 +115,5 @@ function readLocale(): Locale {
   try {
     stored = window.localStorage.getItem(STORAGE_KEY);
   } catch {}
-  return toLocale(stored) ?? matchLocale(navigator.languages);
+  return readPendingLocale() ?? toLocale(stored) ?? matchLocale(navigator.languages);
 }
