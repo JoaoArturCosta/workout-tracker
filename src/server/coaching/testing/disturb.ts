@@ -42,6 +42,32 @@ const TARGETS = [
   // The day they were set.
   "updated_at",
 ];
+const DAYS = [
+  "local_date",
+  "weight_kg",
+  "calories_kcal",
+  "protein_g",
+  "carbs_g",
+  "fat_g",
+  "sleep_hours",
+  "steps",
+  "cardio_minutes",
+  // When they were changed last.
+  "updated_at",
+];
+const WEEKLY = [
+  "week_start",
+  "adherence",
+  "hunger",
+  "sleep_quality",
+  "energy",
+  "stress",
+  "drive",
+  "summary",
+  "updated_at",
+];
+// Only how many there are in a week.
+const WORKOUTS = ["user_id", "status", "start_time"];
 
 /**
  * What a `coach.*` answer may depend on, for the coach's own rows and those of an
@@ -112,7 +138,8 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
 };
 
 /**
- * What a `coaching.*` answer may depend on, for a client's own Active relationship.
+ * What a `coaching.*` or `checkin.*` answer may depend on, for a client's own Active
+ * relationship and their own days and workouts.
  * Their coach's notes are not here, and neither is their own ended relationship.
  */
 const CLIENT_MAY_READ: Record<string, readonly string[]> = {
@@ -128,6 +155,9 @@ const CLIENT_MAY_READ: Record<string, readonly string[]> = {
   ],
   client_profiles: INTAKE,
   daily_targets: TARGETS,
+  daily_checkins: DAYS,
+  weekly_checkins: WEEKLY,
+  workout_sessions: WORKOUTS,
 };
 
 /**
@@ -225,6 +255,9 @@ export function createDisturbance(
         : [templateId, coachedTemplateId, formerTemplateId].includes(row.template_id as string);
     }
     if (side !== "coach") {
+      if (table === "daily_checkins" || table === "workout_sessions") {
+        return row.user_id === person[reader];
+      }
       return table === "coach_profiles"
         ? active.some(({ coach }) => person[coach] === row.user_id)
         : active.some(({ id }) => id === row.id);

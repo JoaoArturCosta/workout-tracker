@@ -79,7 +79,7 @@ export interface Ids extends AthleteIds {
 export type Matrix = {
   [P in ProcedurePath]: (
     ids: Ids
-  ) => P extends `coach.${string}` ? FullInputOf<P> : InputOf<P>;
+  ) => P extends `coach.${string}` | `checkin.${string}` ? FullInputOf<P> : InputOf<P>;
 };
 
 export type Caller = Person | "signedOut";
@@ -156,6 +156,7 @@ export const WRITES: Partial<Record<ProcedurePath, string>> = {
   "coaching.profile.updateIntake": "client_profiles",
   "coach.clients.updateNotes": "coach_notes",
   "coach.clients.setTargets": "daily_targets",
+  "checkin.saveDay": "daily_checkins",
 };
 
 /**

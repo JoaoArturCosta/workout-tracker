@@ -191,6 +191,7 @@ export default tseslint.config(
       "src/server/templates/**/*.ts",
       "src/server/api/routers/coach*.ts",
       "src/server/api/routers/coach*/**/*.ts",
+      "src/server/api/routers/checkin.ts",
     ],
     ignores: TESTS,
     rules: {

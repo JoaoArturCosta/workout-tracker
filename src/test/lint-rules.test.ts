@@ -22,6 +22,7 @@ const coachRouters = [
   "src/server/api/routers/coaching.ts",
   "src/server/api/routers/coach-programme.ts",
   "src/server/api/routers/coach/programme.ts",
+  "src/server/api/routers/checkin.ts",
 ];
 
 describe("the access types", () => {

@@ -116,6 +116,21 @@ export const matrix: Matrix = {
   }),
   "coaching.end": ({ relationshipId }) => ({ relationshipId }),
 
+  "checkin.week": ({ date, today }) => ({ date, today }),
+  "checkin.saveDay": ({ today }) => ({
+    date: today,
+    values: {
+      weightKg: 81.25,
+      caloriesKcal: 1,
+      proteinG: 1,
+      carbsG: 1,
+      fatG: 1,
+      sleepHours: 1.5,
+      steps: 1,
+      cardioMinutes: 1,
+    },
+  }),
+
   "exercise.getAll": () => ({}),
   "exercise.getCustom": () => undefined,
   "exercise.getById": ({ exerciseId }) => ({ id: exerciseId }),
