@@ -374,6 +374,38 @@ describe("the weekly form", () => {
   });
 });
 
+describe("the numbers under the forms", () => {
+  const title = async (range: string) =>
+    waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: /^Week of/ }).textContent?.replace(/\s/g, " ")
+      ).toBe(`Week of ${range}`)
+    );
+
+  it("are those of the week of the chosen day, and follow a save", async () => {
+    const server = checkinServer({ targets: { ...NO_TARGETS, steps: 9000 } });
+    server.days.set("2027-01-28", { ...NO_DAY, steps: 5000 });
+    server.days.set("2027-02-01", { ...NO_DAY, steps: 8000 });
+    open(server);
+    await title("Feb 1 – 7, 2027");
+    expect(screen.getByText("8000")).toBeVisible();
+    await user.type(await field("Steps"), "6000");
+    await user.click(await save("Wednesday, February 3"));
+    expect(await screen.findByText("7000")).toBeVisible();
+    expect(screen.getByText("2 days. Target: 9000")).toBeVisible();
+    // This week can still change. The last one can't.
+    expect(screen.queryByText("Not met")).toBeNull();
+    await user.click(await day("Sunday, January 31"));
+    await title("Jan 25 – 31, 2027");
+    expect(screen.getByText("Not met")).toBeVisible();
+  });
+
+  it("say which days they leave out", async () => {
+    open(checkinServer({ sharedFrom: "2027-02-02" }));
+    expect(await screen.findByText(/count only the days from Feb 2, 2027/)).toBeVisible();
+  });
+});
+
 describe("the check-in page", () => {
   it("says so to a person without a coach", async () => {
     open(checkinServer(), undefined, {

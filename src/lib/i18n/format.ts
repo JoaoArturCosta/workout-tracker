@@ -27,6 +27,15 @@ export function formatDecimal(locale: Locale, value: number | string): string {
   }).format(Number(value));
 }
 
+/** With its sign, unless it is zero. `decimals` is how many the two values have. */
+export function formatDifference(locale: Locale, value: number, decimals: number): string {
+  return new Intl.NumberFormat(locale, {
+    useGrouping: false,
+    maximumFractionDigits: decimals,
+    signDisplay: "exceptZero",
+  }).format(value);
+}
+
 /**
  * The day of a moment, in the time zone of the device unless one is given.
  * Takes no text: "2026-12-01" would show the day before in the Azores.

@@ -735,5 +735,20 @@
     "weeklyNote": "Notes for your coach",
     "sendWeekly": "Send weekly check-in",
     "saveWeekly": "Save weekly check-in"
+  },
+  "week": {
+    "title": "Week of {range}",
+    "help": "Each average counts only the days that have a value.",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "noDays": "No days",
+    "target": "Target: {target}",
+    "targetDifference": "Target: {target} ({difference})",
+    "weightChange": "Weight change",
+    "weightChangeHelp": "From the average of the week before",
+    "noWeightChange": "Needs a weight in this week and the one before",
+    "met": "Met",
+    "notMet": "Not met",
+    "notLogged": "Not logged here",
+    "countsFrom": "These numbers count only the days from {date}, which your coach sees."
   }
 }

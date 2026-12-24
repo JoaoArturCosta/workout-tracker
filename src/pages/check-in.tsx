@@ -5,12 +5,13 @@ import { DayForm } from "@/components/checkins/day-form";
 import { DayStrip } from "@/components/checkins/day-strip";
 import { useCheckinDrafts } from "@/components/checkins/drafts";
 import { WeekForm } from "@/components/checkins/week-form";
+import { WeekNumbers } from "@/components/checkins/week-numbers";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { message } from "@/components/message";
 import { ReadStatus } from "@/components/read-status";
 import { SignInRequired } from "@/components/sign-in-required";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { useDeviceDate } from "@/hooks/use-device-date";
 import { useReportFailure } from "@/hooks/use-report-failure";
@@ -93,7 +94,7 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
   const weekFrom = (start: string) => weeks.find(({ weekStart }) => weekStart === start);
   const week = weekFrom(startOf(day));
   // With an earlier one, if something was typed there and not sent.
-  const forms = [...new Set([...unsentWeeks, ...(due ? [due.weekStart] : [])])].sort();
+  const formWeeks = [...new Set([...unsentWeeks, ...(due ? [due.weekStart] : [])])].sort();
   // It is what the day is for when the week has just ended, on its last day or the next.
   const weeklyFirst =
     due !== null && !due.checkin && today <= addDays(due.weekStart, 7);
@@ -121,7 +122,7 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
       () => false
     );
 
-  const weekForms = forms.map((weekStart) => {
+  const weekForms = formWeeks.map((weekStart) => {
     const isDue = weekStart === due?.weekStart;
     // What they sent is not known yet.
     if (!isDue && !weekFrom(weekStart)) return null;
@@ -174,7 +175,32 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
     </Card>
   );
   // One list, so a form that moves keeps the focus.
-  return weeklyFirst ? [...weekForms, dayCard] : [dayCard, ...weekForms];
+  const forms = weeklyFirst ? [...weekForms, dayCard] : [dayCard, ...weekForms];
+  return (
+    <>
+      {forms}
+      {week && <Numbers week={week} today={today} />}
+    </>
+  );
+}
+
+/** The week of the chosen day. */
+function Numbers({ week, today }: { week: OwnWeek; today: string }) {
+  const t = useTranslations("week");
+  const { locale } = useLocaleChoice();
+  const end = addDays(week.weekStart, 6);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle role="heading" aria-level={2} className="leading-snug">
+          {t("title", { range: formatPlainRange(locale, week.weekStart, end) })}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <WeekNumbers week={week} ended={end < today} sharedFrom={week.sharedFrom} />
+      </CardContent>
+    </Card>
+  );
 }
 
 /** What to know about the chosen day before logging it. */

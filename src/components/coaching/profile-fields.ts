@@ -42,7 +42,13 @@ export function useFieldText() {
   const t = useTranslations("profileField");
   const unit = useTranslations("unit");
   const { locale } = useLocaleChoice();
+  /** Puts the unit of a field after an amount that is written already. */
+  const withUnit = (name: FieldName, amount: string) => {
+    const key = UNITS[name];
+    return key ? t("amount", { value: amount, unit: unit(key) }) : amount;
+  };
   return {
+    withUnit,
     name: (name: FieldName) => t(name),
     /** The name, with the unit of what goes in the field. */
     label: (name: FieldName) => {
@@ -54,9 +60,7 @@ export function useFieldText() {
       if (value === null) return null;
       if (isDate(limit)) return formatPlainDate(locale, String(value));
       if (!isNumber(limit)) return String(value);
-      const amount = formatDecimal(locale, value);
-      const key = UNITS[name];
-      return key ? t("amount", { value: amount, unit: unit(key) }) : amount;
+      return withUnit(name, formatDecimal(locale, value));
     },
   };
 }

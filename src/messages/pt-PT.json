@@ -735,5 +735,20 @@
     "weeklyNote": "Notas para o teu treinador",
     "sendWeekly": "Enviar check-in semanal",
     "saveWeekly": "Guardar check-in semanal"
+  },
+  "week": {
+    "title": "Semana de {range}",
+    "help": "Cada média conta só os dias que têm valor.",
+    "days": "{count, plural, one {# dia} other {# dias}}",
+    "noDays": "Sem dias",
+    "target": "Meta: {target}",
+    "targetDifference": "Meta: {target} ({difference})",
+    "weightChange": "Variação do peso",
+    "weightChangeHelp": "Face à média da semana anterior",
+    "noWeightChange": "Precisa de um peso nesta semana e na anterior",
+    "met": "Atingida",
+    "notMet": "Não atingida",
+    "notLogged": "Não se regista aqui",
+    "countsFrom": "Estes números contam só os dias a partir de {date}, que são os que o teu treinador vê."
   }
 }
