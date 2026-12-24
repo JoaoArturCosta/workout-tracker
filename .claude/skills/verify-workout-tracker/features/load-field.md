@@ -61,7 +61,7 @@ Preconditions:
   holds 1 external-load "$SHOWN"; shoot load-comma
   ```
 
-- **Press the focused load.** Set 1 is open and its load has the focus, holding `78.5`. Click it again and type `10`: it holds `10`, not `78.510`. Click once more and type `,5`: it holds `10,5`, because a click after typing places the caret. Leaving saves 10.5. Then click `Reps`, click the load twice and type `78,5`: it replaces the 10.5. Reps behave the same: click twice and type `9` over the 8.
+- **Press the focused load.** Set 1 is open and its load has the focus, holding `78.5` in English and `78,5` in Portuguese. Click it again and type `10`: it holds only `10`. Click once more and type `,5`: it holds `10,5`, because a click after typing places the caret. Leaving saves 10.5. Then click `Reps`, click the load twice and type `78,5`: it replaces the 10.5. Reps behave the same: click twice and type `9` over the 8.
 
   ```bash
   over 1 10
