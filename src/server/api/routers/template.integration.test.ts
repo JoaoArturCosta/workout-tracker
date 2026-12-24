@@ -131,7 +131,7 @@ const notFound = (path: string) =>
     httpStatus: 404,
     rpc: -32004,
     message: "NOT_FOUND",
-    domainErrorCode: null,
+    domainErrorCode: "TEMPLATE_NOT_FOUND",
   });
 const unexpected = (path: string) =>
   refusal(path, {

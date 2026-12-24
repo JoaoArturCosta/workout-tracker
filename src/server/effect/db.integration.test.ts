@@ -355,6 +355,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual([]);
   });
 
+  it("returns the refusal that a caught failure was turned into", async () => {
+    const refused = new Refused({ reason: "taken" });
+    const caught = await runtime.runPromise(
+      transaction(
+        Effect.andThen(
+          add("a"),
+          add("existing").pipe(
+            Effect.catchTag("ConstraintViolation", () => Effect.fail(refused))
+          )
+        )
+      ).pipe(Effect.catchTag("Refused", (error) => Effect.succeed(error)))
+    );
+    expect(caught).toBe(refused);
+    expect(await stored()).toEqual([]);
+  });
+
   it("fails when a callback hid its failed statement", async () => {
     const cause = await failure(
       transaction(
