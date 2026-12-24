@@ -15,10 +15,12 @@ import {
 } from "./access";
 import { untilBlockedBy } from "./testing/locks";
 import {
+  checkinWeekday,
   COACHES,
   createWorld,
   RELATIONSHIPS,
   START_DATE,
+  timeZoneOf,
   type Person,
   type Relationship,
   type RelationshipName,
@@ -73,6 +75,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
           ? {
               athleteId: person[client as Person],
               since: START_DATE,
+              timeZone: timeZoneOf(client as Person),
+              checkinWeekday: checkinWeekday(active[0]),
               actor: {
                 kind: "coach",
                 coachId: person[coach],

@@ -30,6 +30,8 @@ declare const write: (subject: LockedSubject) => Effect.Effect<void, never, Tx>;
 const fields = {
   athleteId: "a",
   since: "2027-01-04",
+  timeZone: "Europe/Lisbon",
+  checkinWeekday: 1,
   actor: { kind: "coach", coachId: "c", relationshipId: "r" },
 } as const;
 
@@ -47,9 +49,9 @@ export const forged = [
   // @ts-expect-error Nor does a copy with another athlete.
   () => read({ ...subject, athleteId: "b" }),
   // @ts-expect-error Only the type is exported, so there is nothing to call.
-  () => new Subject(fields.athleteId, fields.since, fields.actor),
+  () => new Subject(fields.athleteId, coach, fields),
   // @ts-expect-error The same for the kind that allows a write.
-  () => new LockedSubject(fields.athleteId, fields.since, fields.actor),
+  () => new LockedSubject(fields.athleteId, coach, fields),
   // @ts-expect-error The athlete of a `Subject` does not change.
   () => void (subject.athleteId = "b"),
 ];

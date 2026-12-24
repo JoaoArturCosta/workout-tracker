@@ -16,13 +16,14 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import type { Database } from "@/lib/db";
+import { sinceInstant } from "@/server/coaching/since";
 
 const DAY = 86_400_000;
 const localDate = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 /** Two weeks ago, so that dates on both sides of it are in the past. */
 export const START_DATE = localDate(Date.now() - 14 * DAY);
-const start = Date.parse(`${START_DATE}T12:00:00Z`);
+const HALF_HOUR = 1_800_000;
 
 /**
  * Who may receive a value. `shared`: also the coach, while the relationship is
@@ -51,12 +52,20 @@ export interface AthleteIds {
 
 /**
  * One athlete's rows in every table that holds athlete data, with a value in each
- * that no other row has. `id` makes ids that belong to this athlete.
+ * that no other row has. `id` makes ids that belong to this athlete. The workouts
+ * lie half an hour either side of midnight in `timeZone`, where the start date
+ * begins.
  */
 export function athleteRows(
   userId: string,
-  { owner, index, id }: { owner: string; index: number; id: (n: number) => string }
+  {
+    owner,
+    index,
+    id,
+    timeZone,
+  }: { owner: string; index: number; id: (n: number) => string; timeZone: string }
 ) {
+  const start = sinceInstant({ since: START_DATE, timeZone }).getTime();
   const markers: Marker[] = [];
   const mark = (visibility: Visibility, ...values: (string | number)[]) => {
     markers.push({ visibility, values: values.map(String) });
@@ -87,12 +96,12 @@ export function athleteRows(
   mark("secret", text("session-token"));
 
   const workouts = [
-    { base: 10, day: -1, visibility: "beforeStart" as const },
-    { base: 20, day: 1, visibility: "shared" as const },
-  ].map(({ base, day, visibility }) => {
+    { base: 10, offset: -HALF_HOUR, visibility: "beforeStart" as const },
+    { base: 20, offset: HALF_HOUR, visibility: "shared" as const },
+  ].map(({ base, offset, visibility }) => {
     const row = {
       visibility,
-      at: new Date(start + day * DAY),
+      at: new Date(start + offset),
       session: id(base),
       exercise: id(base + 1),
       set: id(base + 2),

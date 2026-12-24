@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -54,15 +54,36 @@ interface CoachActor {
   readonly relationshipId: string;
 }
 
+interface ActiveRelationship {
+  relationshipId: string;
+  since: string;
+  timeZone: string;
+  checkinWeekday: number;
+}
+
 /** Whose data it is, and who is acting. Good for reads in the same request. */
 class Subject {
   private declare readonly checked: true;
-  constructor(
-    readonly athleteId: string,
-    /** The athlete's first local date that the actor may read. */
-    readonly since: string,
-    readonly actor: CoachActor
-  ) {}
+  /**
+   * The athlete's first local date that the actor may read. For a timestamp use
+   * `sinceInstant`.
+   */
+  readonly since: string;
+  /** Where the athlete was when they accepted. It never follows a device. */
+  readonly timeZone: string;
+  /** ISO weekday on which a Coaching week starts. */
+  readonly checkinWeekday: number;
+  readonly actor: CoachActor;
+  constructor(readonly athleteId: string, coach: Coach, row: ActiveRelationship) {
+    this.since = row.since;
+    this.timeZone = row.timeZone;
+    this.checkinWeekday = row.checkinWeekday;
+    this.actor = {
+      kind: "coach",
+      coachId: coach.id,
+      relationshipId: row.relationshipId,
+    };
+  }
 }
 
 /** A `Subject` whose relationship stays Active until the transaction ends. */
@@ -91,6 +112,9 @@ const selectActive = (db: ReadDatabase, coach: Coach, clientId: UncheckedClientI
       .select({
         relationshipId: coachingRelationships.id,
         since: coachingRelationships.startDate,
+        // The state check of the table: an Active row has one.
+        timeZone: sql<string>`${coachingRelationships.timeZone}`,
+        checkinWeekday: coachingRelationships.checkinWeekday,
       })
       .from(coachingRelationships)
       .where(
@@ -114,13 +138,7 @@ export const findSubject = async (
 ): Promise<Subject | null> => {
   const { athleteId, query } = selectActive(db, coach, clientId);
   const [row] = await query;
-  return row
-    ? new Subject(athleteId, row.since, {
-        kind: "coach",
-        coachId: coach.id,
-        relationshipId: row.relationshipId,
-      })
-    : null;
+  return row ? new Subject(athleteId, coach, row) : null;
 };
 
 /**
@@ -138,14 +156,7 @@ export const writeAsCoach = <A, E, R>(
     const [subject] = yield* tx.run(async (q) => {
       const { athleteId, query } = selectActive(q, coach, clientId);
       const rows = await query.for("update");
-      return rows.map(
-        (row) =>
-          new LockedSubject(athleteId, row.since, {
-            kind: "coach",
-            coachId: coach.id,
-            relationshipId: row.relationshipId,
-          })
-      );
+      return rows.map((row) => new LockedSubject(athleteId, coach, row));
     });
     if (!subject) return yield* refuseAccess("CLIENT_NOT_FOUND");
     return yield* write(subject);

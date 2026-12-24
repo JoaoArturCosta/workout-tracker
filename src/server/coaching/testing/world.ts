@@ -67,7 +67,14 @@ export const checkinWeekday = (name: RelationshipName) =>
   (Object.keys(RELATIONSHIPS).indexOf(name) % 7) + 1;
 
 export { START_DATE };
-export const TIME_ZONE = "Atlantic/Azores";
+
+// Neither has daylight saving, so each stays on its side of UTC all year.
+const WEST = "America/Sao_Paulo";
+const EAST = "Asia/Tokyo";
+/** Where someone accepted their coach. */
+export const timeZoneOf = (name: Person) => (name === "sibling" ? EAST : WEST);
+/** Where the device is that they opened last. It must decide nothing. */
+const deviceZoneOf = (name: Person) => (timeZoneOf(name) === WEST ? EAST : WEST);
 
 export type OwnedMarker = Marker & {
   owner: Person;
@@ -105,6 +112,7 @@ export function createWorld(db: Database, block: string) {
       owner: `${block}-${owner}`,
       index,
       id: (n) => id(1000 * (index + 1) + n),
+      timeZone: timeZoneOf(owner),
     }),
   }));
   const email = (name: Person) => `${name}@${block}.invalid`;
@@ -166,6 +174,7 @@ export function createWorld(db: Database, block: string) {
         id: person[name],
         name: text(name, "name"),
         email: email(name),
+        timeZone: deviceZoneOf(name),
       }))
     );
     await db.insert(coachProfiles).values(
@@ -189,7 +198,7 @@ export function createWorld(db: Database, block: string) {
           clientLabel: text(name, "label"),
           startDate: START_DATE,
           checkinWeekday: checkinWeekday(name),
-          timeZone: client && TIME_ZONE,
+          timeZone: client && timeZoneOf(client),
           inviteTokenHash: invited ? tokenHash(name) : null,
           inviteExpiresAt: invited ? inviteExpiresAt : null,
           createdAt: past,
@@ -211,7 +220,7 @@ export function createWorld(db: Database, block: string) {
           coachName: text(name, "consent"),
           startDate: START_DATE,
           checkinWeekday: checkinWeekday(name),
-          timeZone: TIME_ZONE,
+          timeZone: timeZoneOf(RELATIONSHIPS[name].client!),
           consentedAt: past,
           endedAt: RELATIONSHIPS[name].status === "Active" ? null : past,
         }))
