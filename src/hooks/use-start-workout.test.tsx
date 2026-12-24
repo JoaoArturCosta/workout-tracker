@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { refuse, renderWithApi } from "@/test/api";
-import { Marked, speak, Switching, untranslatedText } from "@/test/locale";
+import { Marked, Portuguese, speak, Switching, untranslatedText } from "@/test/locale";
 import { useStartWorkout } from "./use-start-workout";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
@@ -38,6 +38,11 @@ it("asks before it replaces an Active workout", async () => {
   expect(await screen.findByText("⟦Xpto is still active⟧")).toBeVisible();
   expect(untranslatedText()).toEqual([]);
   expect(request).not.toHaveBeenCalledWith("session.start", expect.anything());
+});
+
+it("names an Active workout that has no name", async () => {
+  await start({ "session.getCurrent": () => ({ id: "old", templateName: null }) }, Portuguese);
+  expect(await screen.findByText("Treino ainda está ativo")).toBeVisible();
 });
 
 it("names the workout whose changes did not sync", async () => {

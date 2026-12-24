@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
+import { message } from "@/components/message";
 import { useConfirm } from "@/components/ui/confirm";
 import { toast } from "@/components/ui/toast";
 
@@ -9,6 +10,7 @@ import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
 import { useLatest } from "@/hooks/use-latest";
 import { useReportFailure } from "@/hooks/use-report-failure";
+import { useWorkoutName } from "@/hooks/use-workout-name";
 import {
   adoptServer,
   ANY_ACCOUNT,
@@ -26,6 +28,7 @@ type State =
 /** Start a workout from a template on this device, then open it. */
 export function useStartWorkout() {
   const t = useLatest(useTranslations("startWorkout"));
+  const workoutName = useLatest(useWorkoutName());
   const navigate = useNavigate();
   const confirm = useConfirm();
   const report = useReportFailure();
@@ -50,14 +53,14 @@ export function useStartWorkout() {
         staleTime: 0,
       });
       if (current) {
-        const name = current.templateName;
+        const name = workoutName.current(current.templateName);
         // The server says this one is ours, so whatever is queued for it is too.
         const hasUnsynced = async () => {
           const unsynced = await listUnsyncedWorkouts(ANY_ACCOUNT);
           if (!unsynced.some(({ sessionId }) => sessionId === current.id)) {
             return false;
           }
-          toast.error(t.current("notSynced", { name }));
+          toast.error(message("startWorkout.notSynced", { name }));
           return true;
         };
         if (await hasUnsynced()) return;
@@ -81,7 +84,7 @@ export function useStartWorkout() {
       await adoptServer(session)
         .then(() => dropReplacedWorkouts(session.userId, session.id, Date.now()))
         .catch(() => undefined);
-      toast.success(t.current("started"));
+      toast.success(message("startWorkout.started"));
       refreshWorkoutReads(utils);
       void navigate({
         to: "/sessions/$sessionId",
