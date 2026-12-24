@@ -205,7 +205,8 @@ Signing out already reloads the app, so no data of the account stays in memory. 
 - `Db` gives the pool-bound Drizzle client. `Db.transaction(effect)` opens a transaction and provides a separate `Tx` service to the inner Effect. Functions that must run inside a transaction or take a row lock require `Tx`. `Db` is never rebound, and `Db.run` inside a transaction is a defect, because it would miss the locks and the rollback. Code that deliberately writes outside the transaction (`pruneSubscription`) gets a named escape in Phase E4.
 - Work that must happen after commit is sequenced after `Db.transaction` returns, never inside it.
 - A transaction is uninterruptible once begun, and nesting one inside another is a defect. Drizzle 0.44 nests with savepoints, which would let a caught inner failure commit partial writes.
-- Services are defined with `Context.Service` and provided with `Layer` (the v4 names). Tests swap a layer instead of passing fake stores.
+- Domain modules are plain functions that return Effects. `Context.Service` and `Layer` (the v4 names) are for something with a second implementation or an outside resource: `Db`, `Tx`, and the alert senders in Phase E4. Tests swap one of those instead of passing fake stores.
+- A write requires `Tx`, and the outermost caller opens the transaction once. A check made before the transaction opens is only an early refusal. ADR 0011 has the rule and the lock order for Phase 2.
 - Time comes from Effect's `Clock`, replacing the `now = new Date()` parameters.
 
 **Rules while both styles exist.**
@@ -272,9 +273,9 @@ Stop rule: if E0a and E0b are not merged after eight working days, build Phase 1
 
 ### Phase E0b: Convert the template router (M)
 
-Move the operations of `src/server/api/routers/template.ts` into `src/server/templates/service.ts` as an Effect service, with one typed error that carries a `code`. No behaviour change. This is the proof of the foundation, because the router has transactions and Phase 2 needs it converted.
+Move the operations of `src/server/api/routers/template.ts` into `src/server/templates/`: the reads as plain functions in `queries.ts`, the writes as functions that require `Tx` in `service.ts`, with one typed error that carries a `code`. The answers stay the same, except that the 404 of a missing template now carries that code. This is the proof of the foundation, because the router has transactions and Phase 2 needs it converted.
 
-Acceptance: every template procedure returns the same responses as before; the typed error reaches the browser with its `domainErrorCode`; the template and workout recipes pass against a production build (`VERIFY_APP=build`); on the Vercel preview, a signed-out read (`exercise.getAll`) answers, which shows the runtime starts there without writing anything.
+Acceptance: every template procedure returns the same responses as before; the typed error reaches the browser with its `domainErrorCode`; the template and workout recipes pass against a production build (`VERIFY_APP=build`), which shows that the runtime starts in a built server. On the Vercel preview, only a signed-out `template.getAll` is safe, because previews share the live database. It answers 401, which shows that the function loads there, not that the runtime starts. The owner sends it, since previews sit behind Vercel's sign-in.
 
 E0a and E0b touch no screen, so they can run alongside 0a and 0b.
 
