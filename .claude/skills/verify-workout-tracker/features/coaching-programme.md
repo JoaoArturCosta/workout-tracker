@@ -14,11 +14,11 @@ A coach writes workout templates for a client and reads what the client trained,
 - `prog-refused` keeps what the coach typed when the client has ended the coaching.
 - `prog-returned` lets the former client edit the template, and the coach read nothing.
 - `prog-again` keeps what the client typed when the template became Coached meanwhile.
-- `prog-text` shows both tabs and the badge in Portuguese.
+- `prog-text` shows the two tabs and the badge in Portuguese.
 
 ## How to get to it (user POV)
 
-- A coach: `Clients` in the nav, a client, then the `Programme` or `Training` tab.
+- A coach: `Clients` in the nav, a client, then the `Programme` tab, which is open, or `Training`.
 - A client: `Templates` in the nav.
 
 ## Driving it with agent-browser
