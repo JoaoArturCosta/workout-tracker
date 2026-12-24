@@ -43,6 +43,13 @@
       "when": 1785253257671,
       "tag": "0005_lock-down-public-data-api",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798110401456,
+      "tag": "0006_user-preferences",
+      "breakpoints": true
     }
   ]
 }
