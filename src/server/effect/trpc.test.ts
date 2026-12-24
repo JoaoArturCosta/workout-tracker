@@ -1,9 +1,15 @@
+import { inspect } from "node:util";
+
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { DrizzleQueryError } from "drizzle-orm/errors";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { Cause, Effect } from "effect";
-import { expect, it, vi } from "vitest";
+import { Pool } from "pg";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
+import { logServerError } from "@/server/api/log-error";
 import { createTRPCRouter, publicProcedure } from "@/server/api/trpc";
 import { createTestContext } from "@/test/server-context";
 import { Db, Tx } from "./db";
@@ -29,7 +35,10 @@ const databaseError = (fields: object) =>
 const refuse = (code: ExampleError["code"]) =>
   Effect.fail(new ExampleError({ code, message: `Refused: ${code}` }));
 
+const bug = new TypeError("undefined is not a set");
 const outcomes = {
+  transaction: Effect.flatMap(Db, (db) => db.transaction(Effect.succeed(1))),
+  callbackBug: Effect.flatMap(Db, (db) => db.run(() => Promise.reject(bug))),
   success: Effect.succeed({ saved: true }),
   service: Effect.flatMap(Db, (db) => db.run(async (q) => q === fakeDb)),
   bad: refuse("BAD"),
@@ -61,18 +70,27 @@ const router = createTRPCRouter(
   )
 );
 
-const call = async (name: keyof typeof outcomes) => {
-  const onError = vi.fn();
+const call = async (name: keyof typeof outcomes, db = fakeDb) => {
+  const onError = vi.fn(logServerError);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const response = await fetchRequestHandler({
     endpoint: "/api/trpc",
     router,
     req: new Request(`http://localhost/api/trpc/${name}`),
-    createContext: () => createTestContext({ db: fakeDb }),
+    createContext: () => createTestContext({ db }),
     onError,
   });
   const body = await response.json();
-  return { status: response.status, body, cause: onError.mock.calls[0]?.[0].error.cause };
+  return {
+    status: response.status,
+    body,
+    cause: onError.mock.calls[0]?.[0].error.cause as { _tag?: string } | undefined,
+    logged: log.mock.calls,
+  };
 };
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 it("answers with the value of a success", async () => {
   expect(await call("success")).toMatchObject({
@@ -115,7 +133,54 @@ it.each([
   });
   expect(JSON.stringify(body)).not.toContain("secret");
   expect(cause).toBeInstanceOf(Error);
-  expect(cause._tag).toBe(tag);
+  expect(cause?._tag).toBe(tag);
+});
+
+it("logs why a transaction could not connect", async () => {
+  // Nothing listens on port 1.
+  const pool = new Pool({ host: "127.0.0.1", port: 1, user: "nobody" });
+  const { status, logged } = await call("transaction", drizzle(pool, { schema }));
+  expect(status).toBe(500);
+  expect(logged).toEqual([
+    [
+      "tRPC failed",
+      {
+        path: "transaction",
+        errors: [
+          expect.objectContaining({ name: "DatabaseFailure" }),
+          {
+            name: "Error",
+            code: "ECONNREFUSED",
+            message: "connect ECONNREFUSED 127.0.0.1:1",
+            stack: expect.any(String),
+          },
+        ],
+      },
+    ],
+  ]);
+});
+
+it("logs no value of a failed query", async () => {
+  const { logged } = await call("database");
+  expect(logged[0][1]).toMatchObject({ sqlState: "55P03" });
+  expect(inspect(logged, { depth: 10 })).not.toContain("secret");
+});
+
+it("logs a bug in a callback", async () => {
+  const { status, logged } = await call("callbackBug");
+  expect(status).toBe(500);
+  expect(logged).toEqual([
+    [
+      "tRPC failed",
+      {
+        path: "callbackBug",
+        errors: [
+          expect.objectContaining({ name: "DatabaseFailure" }),
+          { name: "TypeError", code: null, message: bug.message, stack: bug.stack },
+        ],
+      },
+    ],
+  ]);
 });
 
 it("does not accept an effect with a loose end", () => {

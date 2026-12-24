@@ -3,6 +3,7 @@ import { Cause, Data, Deferred, Effect, Exit, Fiber } from "effect";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { users } from "@/lib/db/schema";
+import { describeForLog } from "@/server/api/log-error";
 import { createTestDatabase } from "@/test/db";
 import { Db, Tx, type Transaction } from "./db";
 import { createTestRuntime } from "./testing";
@@ -488,6 +489,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
         .where(eq(users.id, ids.a));
       expect(seen).toEqual([]);
     } finally {
+      await single.pool.end();
+    }
+  });
+
+  it("leaves the reason for the log when the pool is used up", async () => {
+    const single = createTestRuntime({ max: 1, connectionTimeoutMillis: 100 });
+    const held = await single.pool.connect();
+    try {
+      const reason = "timeout exceeded when trying to connect";
+      const query = Effect.flatMap(Db, (db) => db.run((q) => q.select().from(users)));
+      const outsideTransaction = await single.runtime.runPromise(Effect.flip(query));
+      expect(describeForLog(outsideTransaction)).toMatchObject({ message: reason });
+      const inside = await single.runtime.runPromise(Effect.flip(transaction(add("a"))));
+      expect(describeForLog(inside)).toMatchObject({
+        errors: [{ name: "DatabaseFailure" }, { message: reason }],
+      });
+    } finally {
+      held.release();
       await single.pool.end();
     }
   });

@@ -8,7 +8,8 @@ There is one runtime for the whole server, in `src/server/effect/runtime.ts`. It
 
 - A refusal is a `DomainError`: a tag, a `code`, a message for the user and an HTTP status that belongs to the code. The code reaches the browser as `domainErrorCode`. It cannot answer 401, which the offline queue reads as "signed out".
 - Everything else is unexpected and becomes a 500 with one generic sentence: a database error nobody handled, a bug, an interruption. The offline queue tries a 500 again and blocks for good on most 4xx answers.
-- The server logs an unexpected error as a new object with chosen fields. A database error's message, detail and parameters hold the athlete's values and are never logged. Drizzle's query text is, because it holds placeholders only.
+- `src/server/api/log-error.ts` logs a failed procedure as a new object with chosen fields. A database error's message, detail and parameters can hold the athlete's values and are left out. Drizzle's query text is logged, because it holds placeholders only. If Postgres gave no answer, the driver's own fixed sentences are logged too. An error with no failed query behind it is logged with name, code, message and stack, and so is every error it wraps, so never put an athlete's value in an error message.
+- This covers what a tRPC procedure throws. Auth.js still uses its own logger, which can print the values of a failed sign-in query. A lost database connection is logged with its code and message, which hold no values.
 
 ## Transactions
 
