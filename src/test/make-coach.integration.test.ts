@@ -147,10 +147,11 @@ describe.skipIf(!url)("make-coach", () => {
   });
 
   it("uses the app's own tables, whatever the database looks in first", async () => {
-    const database = "make_coach_search_path";
+    // Next to the test database, so that two runs on one server do not meet.
+    const database = `${pathname.slice(1)}_search_path`;
     const address = new URL(url!);
     address.pathname = `/${database}`;
-    const drop = () => db.execute(sql.raw(`drop database if exists ${database}`));
+    const drop = () => db.execute(sql.raw(`drop database if exists ${database} with (force)`));
     await drop();
     await db.execute(sql.raw(`create database ${database}`));
     const client = new Client({ connectionString: address.href });
@@ -163,11 +164,14 @@ describe.skipIf(!url)("make-coach", () => {
         create table ${schema}.coach_profiles (user_id uuid, display_name text);
         create table ${schema}.workout_sessions (user_id uuid);`;
       await client.query(`create schema authorization current_user;
-        ${tables("public", ana)} ${tables(`"${client.user}"`, twins[0])}`);
+        ${tables("public", ana)} ${tables(`"${client.user}"`, twins[0])}
+        insert into coach_profiles values ('${ana}', 'Someone else');
+        insert into workout_sessions values ('${ana}');`);
       const lines: string[] = [];
       const confirm = `${target.slice(0, -pathname.length)}/${database}`;
       const argv = [...forAna, "--apply", "--user-id", ana, "--confirm", confirm];
       await makeCoach(argv, address.href, (line) => lines.push(line));
+      expect(lines).toContain("Workouts: 0");
       expect(lines.at(-1)).toBe('Done. This account is now a coach named "Coach Ana".');
       const { rows } = await client.query("select user_id from public.coach_profiles");
       expect(rows).toEqual([{ user_id: ana }]);
