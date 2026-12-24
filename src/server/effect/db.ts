@@ -56,6 +56,8 @@ const attempt = <A>(run: () => PromiseLike<A>) =>
 const ignoreError = () => {};
 
 // Postgres drops a `set local` when its transaction ends, however that happens.
+// A callback that sets this value itself hides a raw `rollback` or `commit`, also
+// from later transactions if set for the session. Nothing detects it: see ADR 0011.
 const BEGIN = "begin; set local workout_tracker.transaction = 'open'";
 const READ_MARK = "select current_setting('workout_tracker.transaction', true) as mark";
 
