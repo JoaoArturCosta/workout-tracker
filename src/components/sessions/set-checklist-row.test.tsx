@@ -452,7 +452,7 @@ describe("SetChecklistRow", () => {
       expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 61.235, actualReps: 9, rpe: null });
     });
 
-    it.each(["1.000,5", "61,235", "abc", "1000,5", "-5"])("is refused when typed as %s", async (text) => {
+    it.each(["1.000,5", "61,235", "abc", "1000,5", "1000,01", "-5"])("is refused when typed as %s", async (text) => {
       const user = userEvent.setup();
       const onComplete = vi.fn(async () => true);
       render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
@@ -463,6 +463,18 @@ describe("SetChecklistRow", () => {
       await user.click(checkbox());
 
       expect(onComplete).not.toHaveBeenCalled();
+    });
+
+    it("can be 1000", async () => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn(async () => true);
+      render(<SetChecklistRow {...baseProps} selected actualReps={8} onComplete={onComplete} />);
+
+      await user.click(screen.getByLabelText("Weight"));
+      await user.keyboard("1000");
+      await user.click(checkbox());
+
+      expect(onComplete).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 1000, actualReps: 8, rpe: null });
     });
 
     it("keeps what is typed, and rewrites the rest, when the language changes", async () => {
