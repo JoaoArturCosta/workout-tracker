@@ -17,6 +17,12 @@ const IMPORT = "@typescript-eslint/no-restricted-imports";
 const router = "src/server/api/routers/example.ts";
 const coaching = "src/server/coaching/example.ts";
 const templates = "src/server/templates/example.ts";
+const coachRouters = [
+  "src/server/api/routers/coach.ts",
+  "src/server/api/routers/coaching.ts",
+  "src/server/api/routers/coach-programme.ts",
+  "src/server/api/routers/coach/programme.ts",
+];
 
 describe("the access types", () => {
   const types = 'import type { Coach, LockedSubject, Subject, UncheckedClientId } from "@/server/coaching/access";\n';
@@ -52,7 +58,7 @@ describe("the database client", () => {
     'import { db } from "../../lib/db";\nexport const a = db;',
     'export { db } from "@/lib/db";',
   ])("is not imported by the modules that take it as a parameter: %s", async (code) => {
-    for (const file of [coaching, templates]) {
+    for (const file of [coaching, templates, ...coachRouters]) {
       expect(await refusals(file, code)).toEqual([IMPORT]);
     }
   });
@@ -80,6 +86,7 @@ describe("the coaching tables", () => {
   it.each(imports)("are not imported outside the coaching module: %s", async (code) => {
     expect(await refusals(router, code)).toEqual([IMPORT]);
     expect(await refusals(templates, code)).toEqual([IMPORT]);
+    for (const file of coachRouters) expect(await refusals(file, code)).toEqual([IMPORT]);
     expect(await refusals("src/pages/example.tsx", code)).toEqual([IMPORT]);
   });
 

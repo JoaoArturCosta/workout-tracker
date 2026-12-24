@@ -9,7 +9,8 @@ import { DomainError } from "@/server/effect/errors";
 
 // The only module that decides whether a coach may act on a client. Its classes
 // have a private field and only their types are exported, so nobody else can make
-// one: a function that takes a `Subject` can only be called after the check.
+// one: a function that takes a `Subject` can only be called after the check. They
+// are frozen, so a checked one cannot be pointed at someone else.
 
 type ReadDatabase = Pick<Database, "select">;
 
@@ -44,7 +45,9 @@ export const clientIdInput = z
 
 class Coach {
   private declare readonly checked: true;
-  constructor(readonly id: string) {}
+  constructor(readonly id: string) {
+    Object.freeze(this);
+  }
 }
 
 interface CoachActor {
@@ -78,11 +81,12 @@ class Subject {
     this.since = row.since;
     this.timeZone = row.timeZone;
     this.checkinWeekday = row.checkinWeekday;
-    this.actor = {
+    this.actor = Object.freeze({
       kind: "coach",
       coachId: coach.id,
       relationshipId: row.relationshipId,
-    };
+    });
+    Object.freeze(this);
   }
 }
 
@@ -142,14 +146,23 @@ export const findSubject = async (
 };
 
 /**
+ * Refuses a write that returns its `Subject`, also in a list or as a property,
+ * because the lock ends with the transaction. The compiler prints the sentence.
+ */
+export type NoSubject<A> = [
+  Extract<A | (A extends object ? A[keyof A] : never), Subject>,
+] extends [never]
+  ? unknown
+  : "Do not return the Subject: its lock ends with the transaction";
+
+/**
  * Every coach write goes through here. It locks the relationship first, so it
- * cannot end before the write is committed. Do not let `write` return the
- * `LockedSubject`: the lock ends with the transaction.
+ * cannot end before the write is committed.
  */
 export const writeAsCoach = <A, E, R>(
   coach: Coach,
   clientId: UncheckedClientId,
-  write: (subject: LockedSubject) => Effect.Effect<A, E, R>
+  write: (subject: LockedSubject) => Effect.Effect<A, E, R> & NoSubject<A>
 ) =>
   Effect.gen(function* () {
     const tx = yield* Tx;

@@ -6,7 +6,8 @@ import { Effect } from "effect";
 import type { z } from "zod";
 
 import type { Database } from "@/lib/db";
-import { workoutSessions } from "@/lib/db/schema";
+import { users, workoutSessions } from "@/lib/db/schema";
+import { coachClientProcedure, coachProcedure } from "@/server/api/trpc";
 import { Db, Tx } from "@/server/effect/db";
 import { listTemplates } from "@/server/templates/queries";
 import {
@@ -88,6 +89,29 @@ export const outsideTheTransaction = [
     captured.transaction(writeAsCoach(coach, clientId, () => captured.run(selectAll))),
   // @ts-expect-error `Db.run` reads only.
   () => captured.run((q) => q.update(workoutSessions).set({ completed: true })),
+];
+
+declare const sometimes: boolean;
+/** The lock is gone once the transaction has ended. */
+export const lockTakenAlong = [
+  // @ts-expect-error A write does not hand out its `Subject`.
+  () => writeAsCoach(coach, clientId, (locked) => Effect.succeed(locked)),
+  // @ts-expect-error Nor now and then.
+  () => writeAsCoach(coach, clientId, (locked) => Effect.succeed(sometimes ? locked : null)),
+  // @ts-expect-error Nor inside an object.
+  () => writeAsCoach(coach, clientId, (locked) => Effect.succeed({ ok: true, locked })),
+  // @ts-expect-error Nor in a list.
+  () => writeAsCoach(coach, clientId, (locked) => Effect.succeed([locked])),
+];
+
+/** A coach's procedure has no database but the runtime's `Db`. */
+export const rawDatabase = [
+  // @ts-expect-error It cannot read past `Db.run`.
+  () => coachProcedure.query(({ ctx }) => ctx.db.select().from(users)),
+  // @ts-expect-error Nor write past `writeAsCoach`.
+  () => coachProcedure.mutation(({ ctx }) => ctx.db.update(users).set({ name: "x" })),
+  // @ts-expect-error The same with a client.
+  () => coachClientProcedure.query(({ ctx }) => ctx.db.select().from(users)),
 ];
 
 /** The two ways past `Subject` that the review of this design found. */

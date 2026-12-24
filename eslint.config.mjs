@@ -93,7 +93,7 @@ const noCoachingTables = {
 const noDatabaseClient = {
   regex: "(^|/)lib/db(/index)?$",
   allowTypeImports: true,
-  message: "Take the database as a parameter, so the caller's transaction is used.",
+  message: "Use the database of the caller, so its transaction is used.",
 };
 const TESTS = ["src/**/*.test.{ts,tsx}", "src/test/**"];
 // These two hand the whole schema to Drizzle.
@@ -167,7 +167,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/server/templates/**/*.ts"],
+    files: [
+      "src/server/templates/**/*.ts",
+      "src/server/api/routers/coach*.ts",
+      "src/server/api/routers/coach*/**/*.ts",
+    ],
     ignores: TESTS,
     rules: {
       "@typescript-eslint/no-restricted-imports": [

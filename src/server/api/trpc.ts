@@ -154,7 +154,9 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
 
 /**
  * For someone with a coach profile. It says nothing about any client: a write
- * for one goes through `writeAsCoach` with this `ctx.coach`.
+ * for one goes through `writeAsCoach` with this `ctx.coach`. `ctx.db` is gone, so
+ * the database is reached only through `Db`, which cannot write outside a
+ * transaction.
  */
 export const coachProcedure = protectedProcedure.use(async ({ ctx, next }) => {
   const coach = await runProcedure(
@@ -167,7 +169,7 @@ export const coachProcedure = protectedProcedure.use(async ({ ctx, next }) => {
       )
     )
   );
-  return next({ ctx: { coach } });
+  return next({ ctx: { coach, db: undefined } });
 });
 
 /**

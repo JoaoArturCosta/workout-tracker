@@ -12,6 +12,7 @@ import {
   findSubject,
   writeAsCoach,
   type LockedSubject,
+  type NoSubject,
 } from "./access";
 import { untilBlockedBy } from "./testing/locks";
 import {
@@ -48,7 +49,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
   const write = async <A>(
     coach: Person,
     client: string,
-    run: (subject: LockedSubject) => Effect.Effect<A, DatabaseError, Tx>
+    run: (subject: LockedSubject) => Effect.Effect<A, DatabaseError, Tx> & NoSubject<A>
   ) => {
     const checked = await coachNamed(coach);
     return runtime.runPromise(
@@ -115,6 +116,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
         expected ?? "CLIENT_NOT_FOUND"
       );
     }
+  });
+
+  // The compiler allows it, because `Object.assign` takes any object.
+  it("cannot be pointed at someone else after the check", async () => {
+    const coach = await coachNamed("coachActive");
+    const read = await findSubject(db, coach, unchecked(person.client));
+    let locked: LockedSubject | undefined;
+    await write("coachActive", person.client, (subject) =>
+      Effect.sync(() => void (locked = subject))
+    );
+    const other = { athleteId: person.otherClient, since: "2020-01-01" };
+    for (const subject of [read!, locked!]) {
+      expect(() => Object.assign(subject, other)).toThrow(TypeError);
+      expect(() =>
+        Object.assign(subject.actor, { relationshipId: relationship.other })
+      ).toThrow(TypeError);
+      expect(subject).toMatchObject({
+        athleteId: person.client,
+        since: START_DATE,
+        actor: { relationshipId: relationship.active },
+      });
+    }
+    expect(() => Object.assign(coach, { id: person.coachOther })).toThrow(TypeError);
   });
 
   // Raw SQL accepts any value, so the compiler does not stop this one.
