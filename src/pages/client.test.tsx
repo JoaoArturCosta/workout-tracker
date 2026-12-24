@@ -57,10 +57,12 @@ describe("the page of a client", () => {
     expect(screen.getByText("Monday")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.get", { clientId: "c-ines" });
     const tabs = screen.getAllByRole("tab").map(({ textContent }) => textContent);
-    expect(tabs).toEqual(["Programme", "Profile"]);
+    expect(tabs).toEqual(["Programme", "Training", "Profile"]);
     expect(await screen.findByText(/^This client has no templates yet/)).toBeVisible();
     // The other tabs ask when they are opened.
-    expect(request).not.toHaveBeenCalledWith("coach.clients.profile", expect.anything());
+    for (const path of ["coach.training.log", "coach.clients.profile"]) {
+      expect(request).not.toHaveBeenCalledWith(path, expect.anything());
+    }
     await userEvent.click(screen.getByRole("tab", { name: "Profile" }));
     expect(await screen.findByText("Your client has not filled this in yet.")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.profile", { clientId: "c-ines" });

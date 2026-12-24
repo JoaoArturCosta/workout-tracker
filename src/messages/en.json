@@ -96,6 +96,11 @@
       "loading": "Loading the programme…",
       "failed": "Could not load the programme."
     },
+    "training": {
+      "offline": "You are offline. A client's training opens only with a connection.",
+      "loading": "Loading the training…",
+      "failed": "Could not load the training."
+    },
     "profile": {
       "offline": "You are offline. Your profile opens only with a connection.",
       "loading": "Loading your profile…",
@@ -577,6 +582,7 @@
     "back": "All clients",
     "unnamed": "Client",
     "programme": "Programme",
+    "training": "Training",
     "profile": "Profile"
   },
   "programme": {
@@ -595,6 +601,22 @@
     "seconds": "{seconds} sec",
     "rest": "{seconds} sec rest",
     "restAndRpe": "{seconds} sec rest · RPE {rpe}"
+  },
+  "trainingLog": {
+    "template": "Template",
+    "archivedTemplate": "{name} (archived)",
+    "noTemplates": "This client has no templates yet, so there is no training to show.",
+    "noWeeks": "The coaching has not started yet.",
+    "noWorkouts": "No workout from this template in these weeks.",
+    "howToRead": "Each line is a set: the load in kg × reps, or × seconds. The newest week comes first.",
+    "table": "Training by week",
+    "exercise": "Exercise",
+    "week": "Week {index}",
+    "weekFrom": "from {date}",
+    "trained": "Trained {date}",
+    "unnamedExercise": "Exercise",
+    "seconds": "{seconds} sec",
+    "earlier": "Earlier weeks"
   },
   "yourCoach": {
     "title": "Your coach",

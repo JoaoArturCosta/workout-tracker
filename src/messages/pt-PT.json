@@ -96,6 +96,11 @@
       "loading": "A carregar os planos…",
       "failed": "Não foi possível carregar os planos."
     },
+    "training": {
+      "offline": "Estás offline. Os treinos de um cliente só abrem com ligação.",
+      "loading": "A carregar os treinos…",
+      "failed": "Não foi possível carregar os treinos."
+    },
     "profile": {
       "offline": "Estás offline. O teu perfil só abre com ligação.",
       "loading": "A carregar o teu perfil…",
@@ -577,6 +582,7 @@
     "back": "Todos os clientes",
     "unnamed": "Cliente",
     "programme": "Planos",
+    "training": "Treinos",
     "profile": "Perfil"
   },
   "programme": {
@@ -595,6 +601,22 @@
     "seconds": "{seconds} s",
     "rest": "{seconds} s de descanso",
     "restAndRpe": "{seconds} s de descanso · RPE {rpe}"
+  },
+  "trainingLog": {
+    "template": "Plano",
+    "archivedTemplate": "{name} (arquivado)",
+    "noTemplates": "Este cliente ainda não tem planos, por isso não há treinos para mostrar.",
+    "noWeeks": "O acompanhamento ainda não começou.",
+    "noWorkouts": "Nenhum treino deste plano nestas semanas.",
+    "howToRead": "Cada linha é uma série: a carga em kg × repetições, ou × segundos. A semana mais recente vem primeiro.",
+    "table": "Treinos por semana",
+    "exercise": "Exercício",
+    "week": "Semana {index}",
+    "weekFrom": "desde {date}",
+    "trained": "Treino em {date}",
+    "unnamedExercise": "Exercício",
+    "seconds": "{seconds} s",
+    "earlier": "Semanas anteriores"
   },
   "yourCoach": {
     "title": "O teu treinador",
