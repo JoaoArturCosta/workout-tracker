@@ -425,7 +425,7 @@
     "accept": "Aceitar convite",
     "refusedTitle": "Não podes usar este convite",
     "usedBefore": "Já o aceitaste? Inicia sessão para veres o teu treinador.",
-    "alreadyCoached": "Já és acompanhado por {coach}",
+    "alreadyCoached": "Já tens acompanhamento com {coach}",
     "outdated": "Esta página está desatualizada. Recarrega-a para leres o texto atual.",
     "reload": "Recarregar",
     "inAppTitle": "Abre esta página no Safari ou no Chrome",
