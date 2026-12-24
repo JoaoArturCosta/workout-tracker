@@ -5,7 +5,7 @@ The maintained source for verifying user-facing behavior. Read this, then use th
 ## Baseline preconditions
 
 - `verify.sh up` ended in `READY`, and `$V doctor` passes.
-- `eval "$(.../verify.sh env)"` ran in this shell and `$V login` ran once.
+- `eval "$(.../verify.sh env)"` ran in this shell and `$V login "$AB_SESSION"` ran once.
 - User `Vera Verify` has one template, `Verify Push Day` (Day 1): Bench Press, 2 Reps sets of 8-12, 60 s rest; then Planks, 1 Duration set of 30 s, 30 s rest.
 - The seeded exercise library is present. There are no workouts, body weights or custom exercises.
 
