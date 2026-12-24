@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { addDays } from "@/lib/coaching/weeks";
-import { formatDecimal, formatPlainDate } from "@/lib/i18n/format";
+import { formatDayAndMonth, formatDecimal, formatPlainDate } from "@/lib/i18n/format";
 import { api, type RouterOutputs } from "@/lib/trpc";
 
 type Log = RouterOutputs["coach"]["training"]["log"];
@@ -144,19 +144,18 @@ function Grid({ weeks, workouts }: { weeks: Log["weeks"]; workouts: Workout[] })
                 {t("exercise")}
               </th>
               {columns.map((week) => (
-                <th key={week.weekStart} scope="col" className="min-w-32 p-2 font-medium">
+                <th key={week.weekStart} scope="col" className="min-w-30 p-2 font-medium whitespace-nowrap">
                   <p>{t("week", { index: week.index })}</p>
                   <p className="text-xs font-normal text-muted-foreground">
                     {t("weekFrom", { date: formatPlainDate(locale, week.weekStart) })}
                   </p>
                   {week.workouts.map((workout) => (
                     <p key={workout.id} className="mt-1 text-xs font-normal">
-                      {t("trained", { date: formatPlainDate(locale, workout.localDate) })}
+                      {t("trained", { date: formatDayAndMonth(locale, workout.localDate) })}
                       {workout.status === "Partial" && (
-                        <>
-                          {" "}
-                          <Badge variant="secondary">{status("Partial")}</Badge>
-                        </>
+                        <Badge variant="secondary" className="mt-1 flex">
+                          {status("Partial")}
+                        </Badge>
                       )}
                     </p>
                   ))}
@@ -179,7 +178,7 @@ function Grid({ weeks, workouts }: { weeks: Log["weeks"]; workouts: Workout[] })
                       <div key={workout.id} className="not-first:mt-2">
                         {week.workouts.length > 1 && (
                           <p className="text-xs text-muted-foreground">
-                            {formatPlainDate(locale, workout.localDate)}
+                            {formatDayAndMonth(locale, workout.localDate)}
                           </p>
                         )}
                         {sets?.map((set) => <p key={set.setNumber}>{setText(set)}</p>)}

@@ -111,11 +111,11 @@ describe("the training of a client", () => {
     expect(await grid()).toEqual([
       [
         "Exercise",
-        "Week 3\nfrom Feb 15, 2027\nTrained Feb 16, 2027 Partial",
-        "Week 2\nfrom Feb 8, 2027\nTrained Feb 12, 2027\nTrained Feb 9, 2027",
+        "Week 3\nfrom Feb 15, 2027\nTrained Feb 16Partial",
+        "Week 2\nfrom Feb 8, 2027\nTrained Feb 12\nTrained Feb 9",
       ],
-      ["Back squat", "62.5 × 8\n62.5 × 6", "Feb 12, 2027\n60 × 8\nFeb 9, 2027\n57.5 × 8"],
-      ["Plank", "", "Feb 12, 2027\n0 × 45 sec\nFeb 9, 2027\n—"],
+      ["Back squat", "62.5 × 8\n62.5 × 6", "Feb 12\n60 × 8\nFeb 9\n57.5 × 8"],
+      ["Plank", "", "Feb 12\n0 × 45 sec\nFeb 9\n—"],
     ]);
     expect(screen.getAllByRole("rowheader").map((one) => one.textContent)).toEqual(["Back squat", "Plank"]);
     expect(asked(request)).toEqual([{ clientId: CLIENT, until: null }]);
@@ -139,7 +139,7 @@ describe("the training of a client", () => {
     await user.click(screen.getByRole("button", { name: "Earlier weeks" }));
     expect(await screen.findByRole("rowheader", { name: "Lunge" })).toBeVisible();
     const rows = await grid();
-    expect(rows[0][3]).toBe("Week 1\nfrom Feb 1, 2027\nTrained Feb 2, 2027");
+    expect(rows[0][3]).toBe("Week 1\nfrom Feb 1, 2027\nTrained Feb 2");
     expect(rows[1]).toHaveLength(4);
     expect(rows[3]).toEqual(["Lunge", "", "", "20 × 12"]);
     expect(asked(request)[1]).toEqual({ clientId: CLIENT, until: "2027-02-07" });
@@ -221,7 +221,7 @@ describe("its text", () => {
   it("comes from the messages", async () => {
     open({}, { wrapper: Marked });
     await grid();
-    const dates = ["Feb 15, 2027", "Feb 16, 2027", "Feb 8, 2027", "Feb 12, 2027", "Feb 9, 2027"];
+    const dates = ["Feb 12", "Feb 9"];
     expect(untranslatedText(["Lower", "Back squat", "Plank", "62.5 ×", "57.5 ×", "60 ×", "0 ×", ...dates])).toEqual([]);
   });
 
@@ -230,10 +230,10 @@ describe("its text", () => {
     const rows = await grid();
     expect(rows[0]).toEqual([
       "Exercício",
-      "Semana 3\ndesde 15/02/2027\nTreino em 16/02/2027 Parcial",
-      "Semana 2\ndesde 08/02/2027\nTreino em 12/02/2027\nTreino em 09/02/2027",
+      "Semana 3\ndesde 15/02/2027\nTreino em 16/02Parcial",
+      "Semana 2\ndesde 08/02/2027\nTreino em 12/02\nTreino em 9/02",
     ]);
     expect(rows[1][1]).toBe("62,5 × 8\n62,5 × 6");
-    expect(rows[2][2]).toBe("12/02/2027\n0 × 45 s\n09/02/2027\n—");
+    expect(rows[2][2]).toBe("12/02\n0 × 45 s\n9/02\n—");
   });
 });

@@ -235,7 +235,7 @@ export function TemplateForm({
   return (
     <form className="min-w-0 space-y-6" noValidate onSubmit={save}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="template-name">{t("name")}</Label>
           <Input
             id="template-name"
@@ -252,7 +252,7 @@ export function TemplateForm({
             </p>
           )}
         </div>
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="template-day">{t("dayLabel")}</Label>
           <Select
             id="template-day"
@@ -325,7 +325,7 @@ export function TemplateForm({
                 </div>
               </CardHeader>
               <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
+                <div className="space-y-1.5">
                   <Label htmlFor={`exercise-${index}-mode`}>{t("mode")}</Label>
                   <Select
                     id={`exercise-${index}-mode`}
@@ -377,7 +377,7 @@ function NumberField({
   error?: string;
 }) {
   return (
-    <div>
+    <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
