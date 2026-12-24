@@ -129,7 +129,25 @@ const CLIENT_MAY_READ: Record<string, readonly string[]> = {
   client_profiles: INTAKE,
   daily_targets: TARGETS,
 };
-const MAY_READ = { coach: COACH_MAY_READ, client: CLIENT_MAY_READ };
+
+/**
+ * What a `template.*` query may depend on, for the reader's own templates. Of their
+ * coaching it says only whether it is Active, which is what makes a template Coached.
+ */
+const ATHLETE_MAY_READ: Record<string, readonly string[]> = {
+  coaching_relationships: ["id", "status"],
+  workout_templates: [...COACH_MAY_READ.workout_templates],
+  template_exercises: [...COACH_MAY_READ.template_exercises],
+  // Not whose it is.
+  exercises: ["id", "name", "muscle_group", "equipment", "is_custom", "created_at"],
+};
+const MAY_READ = {
+  coach: COACH_MAY_READ,
+  client: CLIENT_MAY_READ,
+  athlete: ATHLETE_MAY_READ,
+};
+/** `athlete`: a client who reads their own templates. */
+export type Side = keyof typeof MAY_READ;
 /** Each row of these belongs to one relationship. */
 const OF_RELATIONSHIP = ["client_profiles", "coach_notes", "daily_targets"];
 
@@ -168,16 +186,16 @@ const keyOf = (table: PgTable): PgColumn => {
 
 export function createDisturbance(
   db: Database,
-  { person, relationship, markers }: World,
+  { person, relationship, markers, athleteIds }: World,
   reader: Person,
-  side: "coach" | "client"
+  side: Side
 ) {
   const active = (Object.keys(RELATIONSHIPS) as RelationshipName[])
     .map((name): Relationship & { id: string } => ({
       id: relationship[name],
       ...RELATIONSHIPS[name],
     }))
-    .filter((one) => one.status === "Active" && one[side] === reader);
+    .filter((one) => one.status === "Active" && one[side === "coach" ? "coach" : "client"] === reader);
 
   /** Whether they may read the row, if they may read its table at all. */
   const mayRead = ({ table, row }: StoredRow, clients: Person[], everyInvite: boolean) => {
@@ -186,7 +204,14 @@ export function createDisturbance(
         ({ id, client }) => id === row.relationship_id && clients.includes(client!)
       );
     }
-    if (side === "client") {
+    if (side === "athlete" && table !== "coaching_relationships") {
+      if (table === "workout_templates") return row.user_id === person[reader];
+      const { exerciseId, templateId, coachedTemplateId, formerTemplateId } = athleteIds[reader];
+      return table === "exercises"
+        ? row.id === exerciseId
+        : [templateId, coachedTemplateId, formerTemplateId].includes(row.template_id as string);
+    }
+    if (side !== "coach") {
       return table === "coach_profiles"
         ? active.some(({ coach }) => person[coach] === row.user_id)
         : active.some(({ id }) => id === row.id);

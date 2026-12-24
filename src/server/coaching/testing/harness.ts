@@ -241,6 +241,11 @@ function mayReceive(marker: OwnedMarker, one: Call) {
   if (marker.of) {
     return isBetween(marker.of, one) && (visibility === "shared" || owner === caller);
   }
+  // A coach's answer names no account but the client's, so not the coach's own either:
+  // in a list, that is how the owner of an exercise would show.
+  if (about === "accountId" && isAsCoach(path)) {
+    return isActivePair(caller, owner) && (target.client ?? owner) === owner;
+  }
   if (owner === caller) return true;
   if (!isCoaching(path)) {
     // The library's public reads answer with everyone's custom exercises and

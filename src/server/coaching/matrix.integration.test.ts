@@ -109,6 +109,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
     expect(absent).toEqual([]);
   });
 
+  it("lets a coach's answer hold no account id but the client's", () => {
+    const body = JSON.stringify(world.person);
+    const idsLeft = (path: Call["path"], target: Call["target"]) => {
+      const leaks = leaksIn({ path, caller: "coachActive", target }, { status: 200, body, code: null });
+      return people.filter((name) => !leaks.includes(world.person[name]));
+    };
+    expect(idsLeft("coach.programme.exercises", { client: "client" })).toEqual(["client"]);
+    expect(idsLeft("coach.programme.exercises", { client: "formerClient" })).toEqual([]);
+    expect(idsLeft("coach.clients.list", {})).toEqual(["client", "sibling"]);
+  });
+
   describe("coaching", () => {
     it.each(harness.paths.filter(harness.isCoaching))("%s", async (path) => {
       const calls = callsTo(path, callers);

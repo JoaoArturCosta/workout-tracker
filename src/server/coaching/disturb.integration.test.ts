@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 
 import { coachNotes } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
-import { createDisturbance } from "./testing/disturb";
+import { createDisturbance, type Side } from "./testing/disturb";
 import { createHarness, isAsClient, WRITES, type Call } from "./testing/harness";
 import { matrix } from "./testing/matrix";
 import { createWorld, type Person } from "./testing/world";
@@ -81,7 +81,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
   const scopes: {
     name: string;
     reader: Person;
-    side: "coach" | "client";
+    side: Side;
     clients: Person[];
     calls: Call[];
   }[] = [
@@ -100,6 +100,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       calls: harness.paths
         .filter((path) => isAsClient(path) && !harness.isMutation(path))
         .map((path): Call => ({ path, caller: client, target: {} })),
+    })),
+    // Everyone's templates, so that a refusal depends on nothing hidden either.
+    ...clients.map((client) => ({
+      name: `what ${client} reads of templates`,
+      reader: client,
+      side: "athlete" as const,
+      clients: [client],
+      calls: harness.paths
+        .filter((path) => path.startsWith("template.") && !harness.isMutation(path))
+        .flatMap((path) =>
+          harness.targetsOf(path).map((target): Call => ({ path, caller: client, target }))
+        ),
     })),
     {
       name: "what a coach reads of everyone at once",
