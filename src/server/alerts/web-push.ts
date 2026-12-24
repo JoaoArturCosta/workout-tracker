@@ -1,3 +1,5 @@
+import { Agent } from "node:https";
+
 import type {
   RequestOptions,
   SendResult,
@@ -106,7 +108,7 @@ export function createWebPushSender(
       const payload = pushPayloadSchema.parse(unsafePayload);
 
       try {
-        const response = await withinLimit(
+        const response = await withinLimit((agent) =>
           transport.sendNotification(
             {
               endpoint: subscription.endpoint,
@@ -120,8 +122,7 @@ export function createWebPushSender(
               TTL: 60,
               urgency: "high",
               vapidDetails: vapid,
-              // Closes a silent connection.
-              timeout: PUSH_LIMIT_MS,
+              agent,
             }
           )
         );
@@ -161,10 +162,13 @@ export function getPushProviderDetail(
 }
 
 /**
- * web-push's own timeout is not enough: it starts again with every byte, and a
- * connection lost during the answer leaves its promise open.
+ * Each send has a connection of its own, which is closed at the limit.
+ * web-push's own timeout does not work for this: it starts again with every
+ * byte, a connection lost during the answer leaves its promise open, and on a
+ * connection that is used again Node can cut it short.
  */
-async function withinLimit<T>(sending: Promise<T>): Promise<T> {
+async function withinLimit<T>(send: (agent: Agent) => Promise<T>): Promise<T> {
+  const agent = new Agent({ keepAlive: false });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -173,9 +177,10 @@ async function withinLimit<T>(sending: Promise<T>): Promise<T> {
     );
   });
   try {
-    return await Promise.race([sending, limit]);
+    return await Promise.race([send(agent), limit]);
   } finally {
     clearTimeout(timer);
+    agent.destroy();
   }
 }
 

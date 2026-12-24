@@ -151,7 +151,7 @@ export function createReadinessRepository(
     },
 
     async failAttempt(attemptId, reason) {
-      await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         const [attempt] = await tx
           .update(readinessAttempts)
           .set({ status: "Failed" })
@@ -173,6 +173,7 @@ export function createReadinessRepository(
             detail: { reason },
           });
         }
+        return attempt !== undefined;
       });
     },
 

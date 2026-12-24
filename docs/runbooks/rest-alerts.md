@@ -57,7 +57,8 @@ Trace one rest ID through these delivery event types:
 first or be missing; `workerReportedAt` in the event detail has the device's own
 time. The reason in `PushRejected` is the push service's, or says why there was
 no answer: `Timeout` after five seconds, or a network code such as
-`ECONNREFUSED`. QStash then tries again.
+`ECONNREFUSED`. QStash then tries again. A failed setup test stores a second
+`PushRejected` that only says the test failed.
 
 `ShowResolved` means the browser accepted presentation. It does not prove the
 athlete saw the alert. The service target counts a presentation as on time only
