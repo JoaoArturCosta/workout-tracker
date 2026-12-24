@@ -341,5 +341,30 @@
     },
     "handedOff": "O controlo passou para o outro dispositivo",
     "tookOver": "Este dispositivo controla agora o treino"
+  },
+  "templateList": {
+    "loading": "A carregar…",
+    "signIn": "Inicia sessão para gerires os teus planos.",
+    "title": "Planos de treino",
+    "intro": "Define os objetivos de cada exercício, em repetições ou em duração.",
+    "create": "Criar plano",
+    "editTitle": "Editar plano",
+    "day": "Dia {day}",
+    "exercises": "{count, plural, one {# exercício} other {# exercícios}}",
+    "sets": "{count, plural, one {# série} other {# séries}}",
+    "rest": "{seconds} s de descanso",
+    "unnamedExercise": "Exercício",
+    "repsTarget": "{min}-{max} reps",
+    "durationTarget": "{seconds} s",
+    "isArchived": "Arquivado",
+    "edit": "Editar",
+    "duplicate": "Duplicar",
+    "archive": "Arquivar",
+    "restore": "Restaurar",
+    "copyOf": "{name} (cópia)",
+    "duplicated": "Plano duplicado",
+    "archived": "Plano arquivado",
+    "restored": "Plano restaurado",
+    "noneForDay": "Não tens planos para o dia {day}."
   }
 }
