@@ -1,6 +1,7 @@
 import type { SessionWithExercises } from "@/lib/types";
 import type { WorkoutCommand } from "@/lib/workouts/contracts";
 import { transact, type OfflineTransaction } from "./db";
+import { LocalWorkoutError } from "./local-error";
 import type {
   Block,
   LocalWorkout,
@@ -27,13 +28,6 @@ const WORKOUT_STORES: Parameters<typeof transact>[0] = [
   "syncMetadata",
   "recovery",
 ];
-
-export class LocalWorkoutError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "LocalWorkoutError";
-  }
-}
 
 /** The server keeps failing on the first command without refusing it. */
 export const isFailing = ({ queue }: LocalWorkout): boolean =>
@@ -247,12 +241,20 @@ export function enqueue(
 ): Promise<void> {
   return change(sessionId, async (tx) => {
     const { snapshot, queue, block } = await read(tx, sessionId);
-    if (!snapshot) throw new LocalWorkoutError("The workout has not loaded");
+    if (!snapshot) {
+      throw new LocalWorkoutError("NOT_LOADED", "The workout has not loaded");
+    }
     if (block) {
-      throw new LocalWorkoutError("This workout is read-only until sync resolves");
+      throw new LocalWorkoutError(
+        "BLOCKED",
+        "This workout is read-only until sync resolves"
+      );
     }
     if (snapshot.controllerDeviceId !== deviceId) {
-      throw new LocalWorkoutError("Another device controls this workout");
+      throw new LocalWorkoutError(
+        "NOT_CONTROLLING",
+        "Another device controls this workout"
+      );
     }
 
     const data = applyToWorkout(snapshot.data, command, now);

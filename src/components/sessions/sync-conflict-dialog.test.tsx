@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { TRPCClientError } from "@trpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { exportLocalWorkout } from "@/lib/offline-workouts/store";
@@ -37,9 +38,9 @@ describe("SyncConflictDialog", () => {
   });
 
   it("explains a failure and can be tried again", async () => {
-    const onUseServerVersion = setup(vi.fn().mockRejectedValueOnce(new Error("You are offline")).mockResolvedValue(undefined));
+    const onUseServerVersion = setup(vi.fn().mockRejectedValueOnce(TRPCClientError.from(new TypeError("Failed to fetch"))).mockResolvedValue(undefined));
     await useServer();
-    expect(await screen.findByRole("alert")).toHaveTextContent("You are offline");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server. Try again when connected.");
     await useServer();
     expect(onUseServerVersion).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -55,8 +56,13 @@ describe("SyncConflictDialog", () => {
     expect(screen.getByRole("button", { name: "Use server version" })).toBeEnabled();
   });
 
-  it("names the reason when the server refused the change itself", () => {
-    render(<SyncConflictDialog sessionId="workout" block={{ kind: "rejected", code: "X", message: "Set not found" }} onUseServerVersion={vi.fn()} />);
-    expect(screen.getByText(/Set not found/)).toBeInTheDocument();
+  it.each([
+    [stale, "The server rejected an offline change, because this workout was changed from another device."],
+    [{ kind: "rejected", code: "WORKOUT_NOT_FOUND", message: "x" }, "The server rejected an offline change: Workout not found."],
+    [{ kind: "rejected", code: "BAD_REQUEST", message: "x" }, "The server rejected an offline change."],
+    [null, "The server keeps failing to save a change made here. This device will keep trying."],
+  ] as const)("explains the block %o", (block, sentence) => {
+    render(<SyncConflictDialog sessionId="workout" block={block} onUseServerVersion={vi.fn()} />);
+    expect(screen.getByText(`${sentence} Review or export the local copy before using the server version.`)).toBeVisible();
   });
 });

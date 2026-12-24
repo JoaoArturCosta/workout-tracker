@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { renderWithApi } from "@/test/api";
+import { refuse, renderWithApi } from "@/test/api";
 import HomePage from "./home";
 import ProgressPage from "./progress";
 import SessionsPage from "./sessions";
@@ -179,4 +179,18 @@ it("duplicates a template whose name is already as long as allowed", async () =>
       newName: `${"N".repeat(43)} (Copy)`,
     })
   );
+});
+
+it("does not show the server's own words when a template action fails", async () => {
+  const user = userEvent.setup();
+  renderWithApi(<TemplatesPage />, {
+    ...empty,
+    "template.getAll": () => [
+      { id: "t", name: "Push", dayNumber: 1, archivedAt: null, template_exercises: [] },
+    ],
+    "template.archive": () => refuse(404, "NOT_FOUND", "select secret"),
+  });
+  await user.click(await screen.findByRole("button", { name: "Archive" }));
+  expect(await screen.findByText("This template is not available.")).toBeVisible();
+  expect(screen.queryByText(/secret/)).toBeNull();
 });

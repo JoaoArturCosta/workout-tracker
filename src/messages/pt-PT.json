@@ -132,8 +132,7 @@
     "replaceTitle": "O treino {name} ainda está ativo",
     "replaceBody": "Queres terminá-lo e começar este?",
     "replaceConfirm": "Terminar e começar",
-    "started": "Treino iniciado",
-    "failed": "Não foi possível começar o treino"
+    "started": "Treino iniciado"
   },
   "account": {
     "label": "Conta",
@@ -173,5 +172,40 @@
     "repsRefused": "Escreve um número inteiro de 1 a 100.",
     "secondsRefused": "Escreve um número inteiro de 1 a 3600.",
     "rpeRefused": "Escreve um número inteiro de 6 a 10 ou deixa em branco."
+  },
+  "failure": {
+    "unexpected": "Algo correu mal. Tenta novamente.",
+    "unreachable": "Sem ligação ao servidor. Tenta novamente quando tiveres ligação.",
+    "offline": "Estás offline",
+    "signIn": "Inicia sessão e tenta novamente.",
+    "notFound": "Isto já não está disponível.",
+    "storage": "Não foi possível usar o armazenamento deste dispositivo",
+    "notAWorkout": "Este endereço não pertence a nenhum treino.",
+    "noWorkoutHere": "A tua conta não tem nenhum treino neste endereço.",
+    "notLoaded": "O treino ainda não carregou",
+    "readOnly": "Este treino fica só em leitura até resolveres a sincronização",
+    "otherDevice": "Outro dispositivo controla este treino",
+    "wrongAccount": "Inicia sessão com a conta que começou este treino",
+    "workoutNotFound": "Não foi possível encontrar o treino",
+    "workoutEnded": "Este treino já terminou.",
+    "workoutChanged": "Este treino foi alterado entretanto. Tenta novamente.",
+    "changeRefused": "Esta alteração já não se aplica ao treino.",
+    "startFailed": "Não foi possível começar o treino",
+    "otherWorkoutStarted": "Entretanto começou outro treino. Tenta novamente.",
+    "templateUnavailable": "Este plano não está disponível.",
+    "templateArchived": "Este plano está arquivado. Restaura-o antes de começares.",
+    "templateEmpty": "Adiciona pelo menos um exercício a este plano antes de começares.",
+    "controlFailed": "Não foi possível mudar o controlo",
+    "controlMoved": "Outro dispositivo assumiu o controlo deste treino.",
+    "deviceNotFound": "Esse dispositivo não está registado. Abre este treino nesse dispositivo e tenta novamente.",
+    "sameDevice": "Esse dispositivo já controla este treino.",
+    "pendingChanges": "Espera que as alterações sincronizem antes de passares o controlo.",
+    "confirmDataLoss": "Confirma primeiro que as alterações por sincronizar no dispositivo perdido se podem perder.",
+    "serverFailing": "O servidor continua sem conseguir guardar uma alteração feita aqui. Este dispositivo vai continuar a tentar.",
+    "blocked": "O servidor recusou uma alteração feita offline.",
+    "blockedStale": "O servidor recusou uma alteração feita offline, porque este treino foi alterado noutro dispositivo.",
+    "blockedNotFound": "O servidor recusou uma alteração feita offline, porque não encontrou o treino.",
+    "blockedInvalid": "O servidor recusou uma alteração feita offline, porque não se aplica a este treino.",
+    "blockedUnsent": "Não foi possível guardar no servidor uma alteração feita offline."
   }
 }

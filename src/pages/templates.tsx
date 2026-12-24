@@ -12,6 +12,8 @@ import { CreateTemplateForm } from "@/components/templates/create-template-form"
 import { EditTemplateForm } from "@/components/templates/edit-template-form";
 import { Clock, Copy, Edit, Plus, Archive, RotateCcw, Dumbbell } from "lucide-react";
 import { toast } from "@/components/ui/toast";
+import { useReportFailure } from "@/hooks/use-report-failure";
+import { failureKey } from "@/lib/i18n/failure-key";
 import { TEMPLATE_NAME_MAX } from "@/lib/schemas";
 
 // Legacy and expanded template rows coexist until the contract migration.
@@ -37,9 +39,11 @@ export default function TemplatesPage() {
   // Home and Workouts list templates too, so refresh every cached list.
   const refreshTemplates = () => void utils.template.getAll.invalidate();
   const templates = ((query.data ?? []) as AnyRecord[]);
-  const duplicate = templateApi.duplicate.useMutation({ onSuccess: () => { toast.success("Template duplicated"); refreshTemplates(); }, onError: (error) => toast.error(error.message) });
-  const archive = templateApi.archive.useMutation({ onSuccess: () => { toast.success("Template archived"); refreshTemplates(); }, onError: (error) => toast.error(error.message) });
-  const restore = templateApi.restore.useMutation({ onSuccess: () => { toast.success("Template restored"); refreshTemplates(); }, onError: (error) => toast.error(error.message) });
+  const report = useReportFailure();
+  const onError = (error: unknown) => report(failureKey(error, { overrides: { NOT_FOUND: "templateUnavailable" } }));
+  const duplicate = templateApi.duplicate.useMutation({ onSuccess: () => { toast.success("Template duplicated"); refreshTemplates(); }, onError });
+  const archive = templateApi.archive.useMutation({ onSuccess: () => { toast.success("Template archived"); refreshTemplates(); }, onError });
+  const restore = templateApi.restore.useMutation({ onSuccess: () => { toast.success("Template restored"); refreshTemplates(); }, onError });
 
   if (status === "loading") return <div className="container mx-auto p-6">Loading…</div>;
   if (status === "unauthenticated") return <SignInRequired>Sign in to manage workout templates.</SignInRequired>;
