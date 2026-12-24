@@ -24,11 +24,14 @@ const PROTECTED = [
   "readable coaching_relationships.ended_at",
 ];
 
+/** One test changes every column of every row, one at a time. */
+const SLOW = 60_000;
+
 /**
  * The matrix looks for values it knows. This looks for any difference: the coach
  * reads, everything they may not read changes, and they read the same again.
  */
-describe.skipIf(!process.env.TEST_DATABASE_URL)("what a coach reads", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("what a coach reads", { timeout: SLOW }, () => {
   const { db, pool } = process.env.TEST_DATABASE_URL
     ? createTestDatabase()
     : ({} as ReturnType<typeof createTestDatabase>);

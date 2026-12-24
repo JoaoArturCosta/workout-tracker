@@ -13,11 +13,17 @@ import { matrix } from "./testing/matrix";
 import { createWorld, type Person } from "./testing/world";
 
 /**
+ * One test makes many calls and seeds again after each write. A test that runs
+ * out of time goes on writing, and the next one then fails for no reason.
+ */
+const SLOW = 60_000;
+
+/**
  * Who may reach whose data, for every procedure the server has. A new procedure
  * needs a line in `testing/matrix.ts`, which says how to build its input. The
  * harness makes the calls and knows the rules.
  */
-describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW }, () => {
   const { db, pool } = process.env.TEST_DATABASE_URL
     ? createTestDatabase()
     : ({} as ReturnType<typeof createTestDatabase>);
