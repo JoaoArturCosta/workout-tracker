@@ -96,6 +96,11 @@
       "loading": "Loading your profile…",
       "failed": "Could not load your profile."
     },
+    "clientProfile": {
+      "offline": "You are offline. A client's profile opens only with a connection.",
+      "loading": "Loading the profile…",
+      "failed": "Could not load this profile."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -473,7 +478,8 @@
     "linkFor": "Invite link for {client}",
     "linkOnce": "Send it to your client now. You can't see this link again, but you can make a new one. It works once, until {date}.",
     "linkDone": "Done",
-    "linkReplaced": "The link you sent before no longer works."
+    "linkReplaced": "The link you sent before no longer works.",
+    "nextPayment": "Next payment on {date}"
   },
   "inviteForm": {
     "createTitle": "Invite a client",
@@ -493,13 +499,15 @@
   "client": {
     "signIn": "Sign in to see this client.",
     "back": "All clients",
-    "unnamed": "Client"
+    "unnamed": "Client",
+    "profile": "Profile"
   },
   "yourCoach": {
     "title": "Your coach",
     "end": "End coaching",
     "endTitle": "End coaching with {coach}?",
-    "endBody": "{coach} loses access to your data at once. To start again, you need a new invite."
+    "endBody": "{coach} loses access to your data at once. To start again, you need a new invite.",
+    "profile": "Your profile"
   },
   "profile": {
     "signIn": "Sign in to see your profile.",
@@ -559,5 +567,18 @@
     "decimalRefused": "Enter a number from {min} to {max}, with at most {decimals, plural, one {# decimal place} other {# decimal places}}.",
     "dateRefused": "Enter a full date from {min} to {max}.",
     "textRefused": "Write at most {max} characters."
+  },
+  "clientProfile": {
+    "intakeTitle": "About the client",
+    "intakeHelp": "Only your client can change this.",
+    "intakeEmpty": "Your client has not filled this in yet.",
+    "blank": "Not filled in",
+    "targetsHelp": "Your client sees these.",
+    "week": "Week",
+    "thisWeek": "This week, from {date}",
+    "nextWeek": "Next week, from {date}",
+    "inherited": "Next week keeps this week's targets until you save others.",
+    "notesTitle": "Your notes",
+    "notesHelp": "Only you see this. Your client does not."
   }
 }

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { useTranslations } from "use-intl";
 
+import { ProfileTab } from "@/components/coaching/profile-tab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type en from "@/messages/en.json";
 
@@ -14,7 +15,9 @@ export interface ClientTab {
  * What a coach sees of a client, below the header. To add a tab, add its
  * component here. The first one is open at the start.
  */
-const CLIENT_TABS: readonly ClientTab[] = [];
+const CLIENT_TABS: readonly ClientTab[] = [
+  { id: "profile", label: "profile", Panel: ProfileTab },
+];
 
 export function ClientTabs({
   clientId,

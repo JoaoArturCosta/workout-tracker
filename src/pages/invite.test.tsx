@@ -145,7 +145,7 @@ describe("signed in", () => {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/", replace: true })
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/profile", replace: true })
     );
   });
 

@@ -11,6 +11,12 @@ vi.mock("@/lib/session-client", () => ({
   useSession: () => ({ status: "authenticated", data: { user: { id: "me" } } }),
 }));
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+
 const coached = {
   coach: null,
   relationship: {
@@ -59,6 +65,7 @@ describe("the card of a person's coach", () => {
     expect(screen.getByText("Rui Fictício")).toBeVisible();
     expect(screen.getByText("Feb 1, 2027")).toBeVisible();
     expect(screen.getByText("Monday")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Your profile" })).toHaveAttribute("href", "/profile");
   });
 
   it("ends the coaching only after a yes, and goes away", async () => {

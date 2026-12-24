@@ -19,9 +19,12 @@ const ONE_LINE = 100;
 export function DraftFields<Name extends FieldName>({
   form,
   names,
+  disabled = false,
 }: {
   form: DraftForm<Name>;
   names: readonly Name[];
+  /** What was typed cannot be saved now. */
+  disabled?: boolean;
 }) {
   const t = useTranslations("draftForm");
   const text = useFieldText();
@@ -51,7 +54,7 @@ export function DraftFields<Name extends FieldName>({
           );
         })}
       </div>
-      <Button type="submit" disabled={!form.canSave}>
+      <Button type="submit" disabled={disabled || !form.canSave}>
         {t("save")}
       </Button>
     </form>

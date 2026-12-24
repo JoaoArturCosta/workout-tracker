@@ -34,8 +34,18 @@ beforeEach(() => {
   auth.session = { status: "authenticated", data: { user: { id: "me" } } };
 });
 
+const profile = {
+  intake: null,
+  notes: null,
+  targets: { weeks: { current: "2027-02-01", next: "2027-02-08" }, current: null, next: null },
+};
+
 const open = (handlers: Handlers, options?: Parameters<typeof renderWithApi>[2]) =>
-  renderWithApi(<ClientPage clientId="c-ines" />, handlers, options);
+  renderWithApi(
+    <ClientPage clientId="c-ines" />,
+    { "coach.clients.profile": () => profile, ...handlers },
+    options
+  );
 
 describe("the page of a client", () => {
   it("shows who they are and the terms", async () => {
@@ -45,7 +55,9 @@ describe("the page of a client", () => {
     expect(screen.getByText("Feb 1, 2027")).toBeVisible();
     expect(screen.getByText("Monday")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.get", { clientId: "c-ines" });
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getAllByRole("tab").map(({ textContent }) => textContent)).toEqual(["Profile"]);
+    expect(await screen.findByText("Your client has not filled this in yet.")).toBeVisible();
+    expect(request).toHaveBeenCalledWith("coach.clients.profile", { clientId: "c-ines" });
   });
 
   it("ends the coaching after a yes, and returns to the list", async () => {
@@ -93,6 +105,7 @@ describe("a person who may not see it", () => {
     expect(await screen.findByText(sentence)).toBeVisible();
     expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach");
     expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("a visitor is asked to sign in, and nothing is read", () => {

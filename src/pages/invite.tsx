@@ -146,7 +146,7 @@ function Accept({
       void coaching.status.invalidate();
       // The one place that leaves this page after an accept. The link no longer
       // works, so Back must not return to it.
-      return navigate({ to: "/", replace: true });
+      return navigate({ to: "/profile", replace: true });
     },
     onError: async (error) => {
       // It may have worked, with only the answer lost.

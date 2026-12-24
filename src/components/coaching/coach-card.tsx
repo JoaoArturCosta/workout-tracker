@@ -1,10 +1,11 @@
 import { useEffect } from "react";
+import { Link } from "@tanstack/react-router";
 import { UserCheck } from "lucide-react";
 import { useTranslations } from "use-intl";
 
 import { Terms } from "@/components/coaching/terms";
 import { ReadStatus } from "@/components/read-status";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
 import { useCoachingStatus } from "@/hooks/use-coaching-status";
@@ -55,6 +56,9 @@ export function CoachCard({ userId }: { userId: string }) {
         <p className="break-words text-lg font-medium">{coach}</p>
         <Terms startDate={startDate} checkinWeekday={checkinWeekday} />
         <div className="flex flex-wrap gap-2">
+          <Link to="/profile" className={buttonVariants({ size: "sm" })}>
+            {t("profile")}
+          </Link>
           <Button
             variant="outline"
             size="sm"

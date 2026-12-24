@@ -303,6 +303,18 @@ describe("who sees what", () => {
     expect(await screen.findByText(/^You have no coach right now/)).toBeVisible();
   });
 
+  it("does not show again what it showed on an earlier visit", async () => {
+    let read: () => unknown = () => ({ ...blank, intake });
+    const { show } = open(() => read());
+    expect(await field("Goal")).toHaveValue("Correr 10 km");
+    show(null);
+    await new Promise((done) => setTimeout(done, 5));
+    read = () => new Promise(() => {});
+    show(<ProfilePage />);
+    expect(await screen.findByText("Loading your profile…")).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("asks a visitor to sign in, and reads nothing", () => {
     auth.session = { status: "unauthenticated", reason: "signed-out", data: null };
     const { request } = open(() => blank);
