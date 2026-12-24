@@ -49,3 +49,23 @@ export function formatTime(
     timeZone,
   }).format(value);
 }
+
+/** Shows a day such as "2027-01-04", which is the same day on every device. */
+export function formatPlainDate(locale: Locale, day: string): string {
+  return formatDate(locale, new Date(`${day}T00:00:00Z`), "UTC");
+}
+
+/** The day of a moment in the time zone of the device, such as "2027-01-04". */
+export function plainDateOf(value: Date): string {
+  const part = (number: number) => String(number).padStart(2, "0");
+  return `${value.getFullYear()}-${part(value.getMonth() + 1)}-${part(value.getDate())}`;
+}
+
+/** The name of an ISO weekday: 1 is Monday. */
+export function weekdayName(locale: Locale, weekday: number): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    timeZone: "UTC",
+    // 4 January 2027 is a Monday.
+  }).format(new Date(Date.UTC(2027, 0, 3 + weekday)));
+}
