@@ -268,12 +268,16 @@ describe("SetChecklistRow", () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const onComplete = vi.fn(async () => true);
+    const onUncomplete = vi.fn();
+    const checkbox = () => screen.getByRole("checkbox", { name: "Complete Squat set 1" });
 
-    render(<SetChecklistRow {...baseProps} actualReps={8} onSelect={onSelect} onComplete={onComplete} />);
-
-    await user.click(screen.getByRole("checkbox", { name: "Complete Squat set 1" }));
-
+    const { rerender } = render(<SetChecklistRow {...baseProps} selected prior={{ externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: null }} onSelect={onSelect} onComplete={onComplete} />);
+    await user.click(checkbox());
     expect(onComplete).toHaveBeenCalledOnce();
+
+    rerender(<SetChecklistRow {...baseProps} status="Completed" current={false} externalLoadKg={50} actualReps={8} onSelect={onSelect} onUncomplete={onUncomplete} />);
+    await user.click(checkbox());
+    expect(onUncomplete).toHaveBeenCalledOnce();
     expect(onSelect).not.toHaveBeenCalled();
   });
 
