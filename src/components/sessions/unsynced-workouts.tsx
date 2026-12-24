@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
+import { useWorkoutName } from "@/hooks/use-workout-name";
 import {
   listUnsyncedWorkouts,
   type StoredWorkout,
@@ -25,7 +26,7 @@ const OTHER_TAB_SEND_MS = 3_000;
  */
 export function UnsyncedWorkouts() {
   const t = useTranslations("storedWorkouts");
-  const tWorkout = useTranslations("workout");
+  const workoutName = useWorkoutName();
   const utils = api.useUtils();
   const send = useCommandSender();
   const { userId, known } = useAccount();
@@ -79,7 +80,7 @@ export function UnsyncedWorkouts() {
         </p>
         {workouts.map(({ sessionId, name }) => (
           <div key={sessionId} className="flex items-center justify-between gap-3">
-            <span className="text-sm text-muted-foreground">{name ?? tWorkout("unnamed")}</span>
+            <span className="text-sm text-muted-foreground">{workoutName(name)}</span>
             <Link to="/sessions/$sessionId" params={{ sessionId }} className={buttonVariants({ variant: "outline", size: "sm" })}>{t("open")}</Link>
           </div>
         ))}
