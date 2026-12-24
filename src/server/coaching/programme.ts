@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import { exercises, templateExercises, workoutTemplates } from "@/lib/db/schema";
@@ -8,30 +8,22 @@ import type { Subject } from "./access";
 type ReadDatabase = Pick<Database, "select">;
 
 /**
- * Written in this relationship. The current coach may not change what a former one
- * wrote: that is the client's own.
+ * This coach may change what is Coached. A client has one Active relationship, and the
+ * `Subject` is of that one, so what a former coach wrote is not Coached: it is the
+ * client's own.
  */
-const editableIds = async (db: ReadDatabase, { athleteId, actor }: Subject) => {
-  const rows = await db
-    .select({ id: workoutTemplates.id })
-    .from(workoutTemplates)
-    .where(
-      and(
-        eq(workoutTemplates.userId, athleteId),
-        eq(workoutTemplates.coachRelationshipId, actor.relationshipId)
-      )
-    );
-  return new Set(rows.map(({ id }) => id));
-};
+const withEditable = <T extends { coached: boolean }>(template: T) => ({
+  ...template,
+  editable: template.coached,
+});
 
 /** All templates of the client, archived ones too. */
 export const listProgramme = async (db: ReadDatabase, subject: Subject) => {
-  const editable = await editableIds(db, subject);
   const templates = await listTemplates(db, {
     userId: subject.athleteId,
     includeArchived: true,
   });
-  return templates.map((one) => ({ ...one, editable: editable.has(one.id) }));
+  return templates.map(withEditable);
 };
 
 export const getProgrammeTemplate = async (
@@ -40,8 +32,7 @@ export const getProgrammeTemplate = async (
   id: string
 ) => {
   const template = await getTemplate(db, { userId: subject.athleteId, id });
-  if (!template) return null;
-  return { ...template, editable: (await editableIds(db, subject)).has(id) };
+  return template && withEditable(template);
 };
 
 /**
