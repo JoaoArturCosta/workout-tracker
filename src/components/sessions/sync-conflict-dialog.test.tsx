@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { exportLocalWorkout } from "@/lib/offline-workouts/store";
 import { ConfirmHost } from "@/components/ui/confirm";
-import { render } from "@/test/locale";
+import { Marked, render, untranslatedText } from "@/test/locale";
 import { SyncConflictDialog } from "./sync-conflict-dialog";
 
 vi.mock("@/lib/offline-workouts/store", () => ({ exportLocalWorkout: vi.fn() }));
@@ -64,5 +64,17 @@ describe("SyncConflictDialog", () => {
   ] as const)("explains the block %o", (block, sentence) => {
     render(<SyncConflictDialog sessionId="workout" block={block} onUseServerVersion={vi.fn()} />);
     expect(screen.getByText(`${sentence} Review or export the local copy before using the server version.`)).toBeVisible();
+  });
+
+  it("has no text outside the messages, in its question and failure too", async () => {
+    const fail = vi.fn().mockRejectedValue(TRPCClientError.from(new TypeError("Failed to fetch")));
+    render(<><SyncConflictDialog sessionId="workout" block={null} onUseServerVersion={fail} /><ConfirmHost /></>, { wrapper: Marked });
+    expect(untranslatedText()).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "⟦Use server version⟧" }));
+    const question = await screen.findByRole("alertdialog", { name: "⟦Use the server version?⟧" });
+    expect(untranslatedText()).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "⟦Use server version⟧" }));
+    await screen.findByRole("alert");
+    expect(untranslatedText()).toEqual([]);
   });
 });

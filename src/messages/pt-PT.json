@@ -255,7 +255,15 @@
     "setsComplete": "{done} de {total, plural, one {# série concluída} other {# séries concluídas}}",
     "setPosition": "Série {number} de {total}",
     "repsResult": "{load} kg · {value} reps{rpe, select, none {} other { · RPE {rpe}}}",
-    "durationResult": "{load} kg · {value} s{rpe, select, none {} other { · RPE {rpe}}}"
+    "durationResult": "{load} kg · {value} s{rpe, select, none {} other { · RPE {rpe}}}",
+    "loading": "A carregar o treino…",
+    "signIn": "Inicia sessão para veres este treino.",
+    "unavailable": "Não foi possível carregar este treino. {reason}",
+    "backToWorkouts": "Voltar aos treinos",
+    "backToHistory": "Voltar ao histórico",
+    "exportRecovery": "Exportar cópia de recuperação",
+    "finishTitle": "Terminar este treino?",
+    "finish": "Terminar"
   },
   "workoutMode": {
     "Reps": "Repetições",
@@ -286,5 +294,52 @@
     "discard": "Descartar",
     "discardTitle": "Descartar este treino?",
     "discardBody": "Os resultados não vão contar."
+  },
+  "sync": {
+    "offline": "Estás offline. {count, plural, one {# alteração vai sincronizar} other {# alterações vão sincronizar}} mais tarde.",
+    "unstable": "A ligação está instável. {count, plural, one {# alteração vai sincronizar} other {# alterações vão sincronizar}} mais tarde.",
+    "wrongAccount": "Inicia sessão com a conta que começou este treino para sincronizares {count, plural, one {# alteração} other {# alterações}}.",
+    "signIn": "Iniciar sessão",
+    "storageFailed": "Não é possível guardar alterações neste dispositivo. {reason}",
+    "conflict": "Conflito de sincronização",
+    "problem": "Problema de sincronização",
+    "advice": "Revê ou exporta a cópia local antes de usares a versão do servidor.",
+    "exportCopy": "Exportar cópia local",
+    "useServer": "Usar versão do servidor",
+    "useServerTitle": "Usar a versão do servidor?",
+    "useServerBody": "As alterações por sincronizar saem deste treino. Fica uma cópia delas neste dispositivo.",
+    "loading": "A carregar…",
+    "serverGone": "O servidor já não tem este treino. Fica uma cópia neste dispositivo."
+  },
+  "deviceControl": {
+    "title": "Controlo do dispositivo",
+    "controlling": "A controlar",
+    "readOnly": "Só leitura",
+    "controllingBody": "Passa o controlo deste treino para outro dispositivo.",
+    "readOnlyBody": "Outro dispositivo controla este treino. Aqui fica só em leitura.",
+    "looking": "À procura dos teus dispositivos…",
+    "devices": "Os teus outros dispositivos",
+    "handOff": "Passar o controlo",
+    "handOffTo": "Passar o controlo para {name}",
+    "notListed": "Não está na lista? Abre este treino nesse dispositivo.",
+    "openThere": "Abre este treino no outro dispositivo e ele aparece aqui.",
+    "controlledBy": "Controlado por {name}",
+    "replace": "Substituir dispositivo perdido",
+    "replaceTitle": "Substituir o dispositivo perdido?",
+    "replaceBody": "As alterações por sincronizar podem perder-se.",
+    "replaceConfirm": "Substituir",
+    "details": "Época do controlo {epoch} · revisão {revision} · {count, plural, one {# alteração por sincronizar} other {# alterações por sincronizar}}",
+    "unnamed": "Dispositivo sem nome",
+    "seenNow": "Aberto agora mesmo",
+    "seenMinutes": "Aberto há {minutes} min",
+    "seenHours": "Aberto há {hours} h",
+    "seenOn": "Aberto em {date}",
+    "unavailable": {
+      "offline": "Estás offline. Liga-te à internet para passares o controlo.",
+      "signedOut": "Inicia sessão para passares o controlo.",
+      "failed": "Não foi possível carregar os teus dispositivos. A tentar novamente…"
+    },
+    "handedOff": "O controlo passou para o outro dispositivo",
+    "tookOver": "Este dispositivo controla agora o treino"
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslations } from "use-intl";
 import { toast } from "@/components/ui/toast";
 
 import { useReportFailure } from "@/hooks/use-report-failure";
@@ -27,6 +28,7 @@ export function useDeviceControl({
   refresh: () => Promise<void>;
 }) {
   const { client } = api.useUtils();
+  const t = useTranslations("deviceControl");
   const report = useReportFailure();
   const [state, setState] = useState<ControlChange>("idle");
 
@@ -65,7 +67,7 @@ export function useDeviceControl({
   return {
     state,
     handOff: (nextDeviceId: string) =>
-      run("handing-off", "Controller handed off", async () => {
+      run("handing-off", t("handedOff"), async () => {
         const { snapshot, queue } = await readLocalWorkout(
           sessionId,
           ANY_ACCOUNT
@@ -81,7 +83,7 @@ export function useDeviceControl({
         });
       }),
     takeOver: () =>
-      run("taking-over", "This device now controls the workout", async () => {
+      run("taking-over", t("tookOver"), async () => {
         if (!deviceId) throw notLoaded();
         await client.device.register.mutate({ deviceId });
         // The copy here may be the stale one that is being replaced.

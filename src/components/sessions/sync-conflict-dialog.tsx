@@ -19,6 +19,7 @@ type State =
   | { type: "failed"; reason: FailureKey };
 
 export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: SyncConflictDialogProps) {
+  const t = useTranslations("sync");
   const tFailure = useTranslations("failure");
   const confirm = useConfirm();
   const [state, setState] = useState<State>({ type: "idle" });
@@ -34,9 +35,9 @@ export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: Syn
   };
   const resolve = async () => {
     const yes = await confirm({
-      title: "Use the server version?",
-      description: "Changes that did not sync leave this workout. A copy of them stays on this device.",
-      confirmLabel: "Use server version",
+      title: t("useServerTitle"),
+      description: t("useServerBody"),
+      confirmLabel: t("useServer"),
       destructive: true,
     });
     if (yes) await run("resolving", onUseServerVersion);
@@ -44,12 +45,12 @@ export function SyncConflictDialog({ sessionId, block, onUseServerVersion }: Syn
 
   return (
     <Card className="border-destructive" data-testid="sync-conflict-dialog">
-      <CardHeader><CardTitle>{block ? "Sync conflict" : "Sync problem"}</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{t(block ? "conflict" : "problem")}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">{tFailure(block ? blockKey(block) : "serverFailing")} Review or export the local copy before using the server version.</p>
+        <p className="text-sm text-muted-foreground">{tFailure(block ? blockKey(block) : "serverFailing")} {t("advice")}</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => void run("exporting", () => exportLocalCopy(sessionId))}>Export local copy</Button>
-          <Button disabled={busy} onClick={() => void resolve()}>{state.type === "resolving" ? "Loading…" : "Use server version"}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void run("exporting", () => exportLocalCopy(sessionId))}>{t("exportCopy")}</Button>
+          <Button disabled={busy} onClick={() => void resolve()}>{t(state.type === "resolving" ? "loading" : "useServer")}</Button>
         </div>
         {state.type === "failed" && <p role="alert" className="text-sm text-destructive">{tFailure(state.reason)}</p>}
       </CardContent>
