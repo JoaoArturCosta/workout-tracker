@@ -11,6 +11,7 @@ export function AppLoading() {
             <Loader2 className="h-6 w-6 text-primary/60 animate-spin absolute -top-1 -right-1" />
           </div>
         </div>
+        {/* eslint-disable-next-line no-restricted-syntax -- the brand */}
         <h2 className="text-xl font-semibold">Workout Tracker</h2>
         <div className="w-48 h-1 bg-muted rounded-full mx-auto overflow-hidden">
           <div
