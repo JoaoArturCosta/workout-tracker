@@ -67,6 +67,7 @@ export function renderWithApi(
   return {
     request,
     queryClient,
+    unmount: view.unmount,
     show: (next: ReactNode) => view.rerender(wrap(next)),
   };
 }

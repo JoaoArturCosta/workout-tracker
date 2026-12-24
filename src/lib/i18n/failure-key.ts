@@ -45,6 +45,7 @@ const LOCAL_CODES: Record<DeviceErrorCode, FailureKey> = {
   BLOCKED: "readOnly",
   NOT_CONTROLLING: "otherDevice",
   WRONG_ACCOUNT: "wrongAccount",
+  STORAGE: "storage",
   WORKOUT_ENDED: "workoutEnded",
   SET_NOT_FOUND: "changeRefused",
   SET_NOT_CURRENT: "changeRefused",
