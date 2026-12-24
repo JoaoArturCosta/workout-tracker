@@ -7,12 +7,16 @@ import type { WEEKLY_LIMITS } from "@/lib/coaching/limits";
 export type DayDraft = Typed<DayField>;
 export type WeekDraft = Typed<keyof typeof WEEKLY_LIMITS>;
 
+interface WeekDrafts {
+  readonly [weekStart: string]: WeekDraft;
+}
+
 interface Drafts {
   /** The day to log that someone chose, and the date on which they did. */
   readonly chosen: { readonly date: string; readonly on: string } | null;
   readonly days: { readonly [date: string]: DayDraft };
-  /** By the first day of the week. */
-  readonly weeks: { readonly [weekStart: string]: WeekDraft };
+  /** By the start date of the coaching, then by the first day of the week. */
+  readonly weeks: { readonly [sharedFrom: string]: WeekDrafts };
 }
 
 const none: Drafts = { chosen: null, days: {}, weeks: {} };
@@ -34,13 +38,13 @@ export function CheckinDrafts({ children }: { children: ReactNode }) {
 
 /** `drafts` without the ones that hold nothing. */
 const changed = <Draft extends object>(
-  drafts: { readonly [date: string]: Draft },
-  date: string,
+  drafts: { readonly [key: string]: Draft },
+  key: string,
   change: (now: Draft) => Draft
 ) => {
-  const { [date]: now = {} as Draft, ...others } = drafts;
+  const { [key]: now = {} as Draft, ...others } = drafts;
   const next = change(now);
-  return Object.keys(next).length > 0 ? { ...others, [date]: next } : others;
+  return Object.keys(next).length > 0 ? { ...others, [key]: next } : others;
 };
 
 /**
@@ -57,7 +61,11 @@ export function useCheckinDrafts() {
   const { chosen, days, weeks } = drafts;
   return {
     days,
-    weeks,
+    /**
+     * What was typed for one coach is not for the next. The answers name no
+     * relationship, so its start date tells them apart.
+     */
+    weeksOf: (sharedFrom: string): WeekDrafts => weeks[sharedFrom] ?? {},
     shownOn: (today: string) => shownOn(today, drafts),
     holdsUnsaved: chosen !== null && days[chosen.date] !== undefined,
     choose: (date: string, today: string) =>
@@ -74,7 +82,14 @@ export function useCheckinDrafts() {
         chosen: shownOn(today, now) === date ? { date, on: today } : now.chosen,
         days: changed(now.days, date, change),
       })),
-    typeWeek: (weekStart: string, change: (now: WeekDraft) => WeekDraft) =>
-      setDrafts((now) => ({ ...now, weeks: changed(now.weeks, weekStart, change) })),
+    typeWeek: (
+      sharedFrom: string,
+      weekStart: string,
+      change: (now: WeekDraft) => WeekDraft
+    ) =>
+      setDrafts((now) => ({
+        ...now,
+        weeks: changed(now.weeks, sharedFrom, (own) => changed(own, weekStart, change)),
+      })),
   };
 }

@@ -391,6 +391,28 @@ describe("the weekly form", () => {
     expect(current).toHaveValue("");
   });
 
+  it("does not offer to the next coach what was typed for the one before", async () => {
+    itIs("2027-02-08T09:00");
+    let server = checkinServer({ sharedFrom: "2027-01-04" });
+    const view = open(server, undefined, {
+      "checkin.week": (input: never) => server.handlers()["checkin.week"](input),
+    });
+    await user.type(await field("Notes for your coach"), "For the first coach");
+    view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
+    const first = server;
+    // The same Coaching weeks, from another start.
+    server = checkinServer({ sharedFrom: "2027-02-03" });
+    view.show(page);
+    const note = () => screen.queryByLabelText("Notes for your coach");
+    await waitFor(() => expect(note()).toHaveValue(""));
+    await user.type(await field("Hunger"), "5");
+    view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
+    server = first;
+    view.show(page);
+    await waitFor(() => expect(note()).toHaveValue("For the first coach"));
+    expect(await field("Hunger")).toHaveValue("");
+  });
+
   it("is not there before a week has ended", async () => {
     open(checkinServer({ sharedFrom: "2027-02-02" }));
     await field("Steps");

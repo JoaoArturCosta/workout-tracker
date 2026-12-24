@@ -34,7 +34,7 @@ A daily check-in is about a day where the client is, and only their device knows
 
 ## What was typed stays in the memory of the page
 
-- `CheckinDrafts` in `src/components/checkins/drafts.tsx` keeps one draft for each day and week, above the routes, for the signed-in account. Leaving the page or a failed save keeps them. A reload loses them, and so does signing out.
+- `CheckinDrafts` in `src/components/checkins/drafts.tsx` keeps one draft for each day and week, above the routes, for the signed-in account. A week is filed under the start date of the coaching too, so the next coach is not offered what was typed for the one before. No answer to a client names the relationship, and the start date is already in it. Two relationships with the same start date would share a draft. Leaving the page or a failed save keeps them. A reload loses them, and so does signing out.
 - They never go to `localStorage`, `sessionStorage` or IndexedDB. The offline workout keeps its actions on the device; health values do not get that.
 - A save does not wait for a connection. One that waits could arrive when the day means something else.
 - A chosen day stays chosen while it holds unsaved values, also after midnight.

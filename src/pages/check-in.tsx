@@ -71,11 +71,12 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
   const report = useReportFailure();
   const drafts = useCheckinDrafts();
   const { checkin } = api.useUtils();
-  const { today, openDays, report: due } = first;
+  const { today, openDays, sharedFrom, report: due } = first;
   const day = drafts.shownOn(today);
 
   const startOf = (date: string) => weekStartOf(date, weekdayOf(openDays.from));
-  const unsentWeeks = Object.keys(drafts.weeks);
+  const weekDrafts = drafts.weeksOf(sharedFrom);
+  const unsentWeeks = Object.keys(weekDrafts);
   const others = [
     ...new Set([openDays.from, startOf(today), startOf(day), ...unsentWeeks]),
   ].filter((weekStart) => weekStart !== first.weekStart);
@@ -125,8 +126,8 @@ function CheckIn({ first, readDeviceDate }: { first: OwnWeek; readDeviceDate: ()
         weekStart={weekStart}
         isOver={!isDue}
         saved={(isDue ? due.checkin : weekFrom(weekStart)?.checkin) ?? null}
-        typed={drafts.weeks[weekStart] ?? {}}
-        setTyped={(change) => drafts.typeWeek(weekStart, change)}
+        typed={weekDrafts[weekStart] ?? {}}
+        setTyped={(change) => drafts.typeWeek(sharedFrom, weekStart, change)}
         save={async (answers) => {
           await saveWeek.mutateAsync(answers);
           return readAgain();
