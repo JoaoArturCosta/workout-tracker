@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Disposable Workout Tracker instance for verification. Usage: see SKILL.md.
-#   verify.sh up | doctor | env | login [session] | sql "<query>" | expect "<query>" "<value>" | down
+#   verify.sh up | update | doctor | env | login [session] | sql "<query>" | expect "<query>" "<value>" | down
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
@@ -70,6 +70,45 @@ teardown() {
   echo "cleaned slot $SLOT; evidence and logs kept in $EVIDENCE"
 }
 
+make_alert_keys() {
+  local vapid; vapid="$(cd "$ROOT" && node -p 'const k=require("web-push").generateVAPIDKeys();k.publicKey+" "+k.privateKey')"
+  export NEXT_PUBLIC_VAPID_PUBLIC_KEY="${vapid% *}" VAPID_PRIVATE_KEY="${vapid#* }"
+}
+
+# VERIFY_APP=build serves the production build, the only one with a service worker.
+start_app() { # dev|build
+  local command="exec node node_modules/vite/bin/vite.js dev --port $PORT --strictPort"
+  READY_LINE='ready in'
+  if [[ "$1" == build ]]; then
+    command="node node_modules/vite/bin/vite.js build && exec env NODE_ENV=production PORT=$PORT node .output/server/index.mjs"
+    READY_LINE='Listening on'
+  fi
+  set -m
+  (cd "$ROOT" && eval "$command") > "$STATE/app.log" 2>&1 < /dev/null &
+  echo $! > "$STATE/app.pid"
+  set +m
+}
+
+wait_for_app() {
+  for _ in $(seq 120); do
+    grep -q "$READY_LINE" "$STATE/app.log" && break
+    kill -0 "$(cat "$STATE/app.pid")" 2>/dev/null || { tail -20 "$STATE/app.log" >&2; die "the app exited"; }
+    sleep 0.5
+  done
+}
+
+# Release the checkout as it is now, as a second version on the same address.
+# Open tabs and the database stay.
+update() {
+  owned && db_is_ours || die "no instance for slot $SLOT; run up"
+  grep -q 'Listening on' "$STATE/app.log" || die "only a VERIFY_APP=build instance can be updated"
+  stop_group app 'vite|.output/server'
+  make_alert_keys
+  start_app build
+  wait_for_app
+  doctor
+}
+
 up() {
   for t in node initdb pg_ctl psql curl lsof; do command -v "$t" >/dev/null || die "missing tool: $t"; done
   [[ -d "$ROOT/node_modules/vite" ]] || die "dependencies missing; run: npm ci"
@@ -90,19 +129,11 @@ up() {
     unset QSTASH_URL QSTASH_TOKEN QSTASH_CURRENT_SIGNING_KEY QSTASH_NEXT_SIGNING_KEY
     unset APP_URL VAPID_SUBJECT VAPID_PRIVATE_KEY NEXT_PUBLIC_VAPID_PUBLIC_KEY
   else
-    local vapid; vapid="$(cd "$ROOT" && node -p 'const k=require("web-push").generateVAPIDKeys();k.publicKey+" "+k.privateKey')"
-    export NEXT_PUBLIC_VAPID_PUBLIC_KEY="${vapid% *}" VAPID_PRIVATE_KEY="${vapid#* }"
+    make_alert_keys
   fi
   # The app boots while the database is prepared; it opens no connection until a request.
-  # VERIFY_APP=build serves the production build, the only one with a service worker.
-  local command="exec node node_modules/vite/bin/vite.js dev --port $PORT --strictPort" ready='ready in'
-  if [[ "${VERIFY_APP:-dev}" == build ]]; then
-    command="node node_modules/vite/bin/vite.js build && exec env NODE_ENV=production PORT=$PORT node .output/server/index.mjs"
-    ready='Listening on'
-  fi
+  start_app "${VERIFY_APP:-dev}"
   set -m
-  (cd "$ROOT" && eval "$command") > "$STATE/app.log" 2>&1 < /dev/null &
-  echo $! > "$STATE/app.pid"
   node "$HERE/qstash-stub.mjs" "$QSTASH_PORT" "$STATE/qstash.log" > "$STATE/qstash-stub.log" 2>&1 < /dev/null &
   echo $! > "$STATE/qstash.pid"
   set +m
@@ -116,11 +147,7 @@ up() {
   (cd "$ROOT" && npm run db:migrate && npm run db:seed) > "$STATE/migrate.log" 2>&1 || { tail -20 "$STATE/migrate.log" >&2; die "migrate/seed failed"; }
   sql -f "$HERE/seed.sql"
 
-  for _ in $(seq 120); do
-    grep -q "$ready" "$STATE/app.log" && break
-    kill -0 "$(cat "$STATE/app.pid")" 2>/dev/null || { tail -20 "$STATE/app.log" >&2; die "the app exited"; }
-    sleep 0.5
-  done
+  wait_for_app
   # Compile the routes now so the first browser visit does not time out.
   local pids=() p
   for p in / /templates /sessions /progress /sessions/warmup /api/auth/session; do
@@ -172,6 +199,7 @@ expect_row() {
 
 case "${1:-}" in
   up) up ;;
+  update) update ;;
   doctor) doctor ;;
   env)
     [[ -n "$RUN" ]] || die "no instance for slot $SLOT; run up"

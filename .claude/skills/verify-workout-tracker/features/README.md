@@ -34,6 +34,7 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Offline and device control](./offline-and-devices.md): offline changes, read-only second device, takeover, hand-off, sync conflicts.
 - [Account menu](./account.md): rest alert setup, signing out.
 - [Language](./language.md): switch, other devices, offline start, time zone.
+- [App updates](./updates.md): a new page in an old tab, unknown addresses.
 - [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
 
 Not mapped yet: custom exercises, signed-out pages.
