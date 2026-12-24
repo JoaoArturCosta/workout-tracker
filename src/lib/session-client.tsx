@@ -29,20 +29,25 @@ type Answer = { reached: true; session: Session | null } | { reached: false };
  * Every session answer renews the cookie. One that arrives after signing out
  * would sign the account in again, so the two never overlap in this tab.
  */
-const asking = new Set<Promise<Answer>>();
+const asking = new Map<Promise<Answer>, AbortController>();
 let leaving: Promise<boolean> | undefined;
+
+/** Signing out must end, or say that it failed, on a bad connection too. */
+const CHECK_LIMIT_MS = 3_000;
+const SIGN_OUT_LIMIT_MS = 10_000;
 
 async function askServer(): Promise<Answer> {
   if (leaving) await leaving;
-  const answer = fetchSession();
-  asking.add(answer);
+  const stop = new AbortController();
+  const answer = fetchSession(stop.signal);
+  asking.set(answer, stop);
   void answer.then(() => asking.delete(answer));
   return answer;
 }
 
-async function fetchSession(): Promise<Answer> {
+async function fetchSession(signal: AbortSignal): Promise<Answer> {
   try {
-    const response = await fetch("/api/auth/session");
+    const response = await fetch("/api/auth/session", { signal });
     if (!response.ok) return { reached: false };
     const session = (await response.json()) as Session | null;
     return { reached: true, session: session?.user ? session : null };
@@ -72,7 +77,9 @@ export async function signOut(): Promise<boolean> {
   const sent = await leaving;
   leaving = undefined;
   if (!sent) return false;
-  const answer = await askServer();
+  const confirmation = askServer();
+  await finishAsking(SIGN_OUT_LIMIT_MS);
+  const answer = await confirmation;
   if (!answer.reached || answer.session) return false;
   await stopAlerts();
   tellOtherTabs();
@@ -81,16 +88,27 @@ export async function signOut(): Promise<boolean> {
   return true;
 }
 
+/** Drops the running session checks that take too long to answer. */
+async function finishAsking(limitMs: number) {
+  const stop = setTimeout(() => {
+    for (const check of asking.values()) check.abort();
+  }, limitMs);
+  await Promise.all(asking.keys());
+  clearTimeout(stop);
+}
+
 /** False if the request did not get through. */
 async function endSession(): Promise<boolean> {
-  await Promise.all(asking);
+  await finishAsking(CHECK_LIMIT_MS);
   try {
-    const response = await fetch("/api/auth/csrf");
+    const signal = AbortSignal.timeout(SIGN_OUT_LIMIT_MS);
+    const response = await fetch("/api/auth/csrf", { signal });
     const { csrfToken } = (await response.json()) as { csrfToken: string };
     await fetch("/api/auth/signout", {
       method: "POST",
       headers: { "X-Auth-Return-Redirect": "1" },
       body: new URLSearchParams({ csrfToken }),
+      signal,
     });
     return true;
   } catch {

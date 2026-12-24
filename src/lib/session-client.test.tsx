@@ -163,6 +163,49 @@ describe("signOut", () => {
     }
   );
 
+  it.each(["session", "csrf", "signout"])(
+    "does not wait forever when %s never answers",
+    async (stuck) => {
+      vi.useFakeTimers();
+      // happy-dom's own timer does not follow the fake clock.
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const stop = new AbortController();
+        setTimeout(() => stop.abort(), ms);
+        return stop.signal;
+      });
+      try {
+        let hang = true;
+        vi.stubGlobal(
+          "fetch",
+          vi.fn((url: string, init?: RequestInit) => {
+            if (hang && url.endsWith(`/${stuck}`)) {
+              hang = false;
+              return new Promise((_, reject) =>
+                init?.signal?.addEventListener("abort", () => reject(new Error("stopped")))
+              );
+            }
+            return Promise.resolve(
+              Response.json(url.endsWith("/csrf") ? { csrfToken: "t" } : null)
+            );
+          })
+        );
+        const check = stuck === "session" ? getSession() : undefined;
+        const left = signOut();
+        await vi.advanceTimersByTimeAsync(15_000);
+        // A dropped check does not matter; a dropped sign-out must say so.
+        expect(await left).toBe(stuck === "session");
+        await check;
+        // The next try works.
+        const again = signOut();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await again).toBe(true);
+      } finally {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+      }
+    }
+  );
+
   it("changes nothing without a connection", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     expect(await signOut()).toBe(false);
