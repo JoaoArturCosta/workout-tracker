@@ -1,6 +1,6 @@
 import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 
 import * as schema from "@/lib/db/schema";
 
@@ -23,12 +23,13 @@ export function assertTestDatabaseUrl(
   }
 }
 
-export function createTestDatabase() {
+export function createTestDatabase(options?: PoolConfig) {
   assertTestDatabaseUrl();
 
   const pool = new Pool({
     connectionString: process.env.TEST_DATABASE_URL,
     max: 5,
+    ...options,
   });
 
   return {

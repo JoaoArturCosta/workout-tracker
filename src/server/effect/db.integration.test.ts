@@ -1,0 +1,380 @@
+import { eq, inArray, sql } from "drizzle-orm";
+import { Cause, Data, Deferred, Effect, Exit, Fiber } from "effect";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { users } from "@/lib/db/schema";
+import { createTestDatabase } from "@/test/db";
+import { Db, Tx, type Transaction } from "./db";
+import { createTestRuntime } from "./testing";
+
+const ids = {
+  a: "90000000-0000-4000-8000-000000000001",
+  b: "90000000-0000-4000-8000-000000000002",
+  existing: "90000000-0000-4000-8000-000000000003",
+};
+type Name = keyof typeof ids;
+const row = (name: Name) => ({ id: ids[name], email: `${name}@transactions.test` });
+
+class Refused extends Data.TaggedError("Refused")<{ readonly reason: string }> {}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const insert = async (tx: Pick<Transaction, "insert">, name: Name) => {
+  await tx.insert(users).values(row(name));
+};
+/** Insert in the surrounding transaction. */
+const add = (name: Name) => Effect.flatMap(Tx, (tx) => tx.run((q) => insert(q, name)));
+const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Db, (db) => db.transaction(effect));
+const backendPid = Effect.flatMap(Tx, (tx) =>
+  tx.run(async (q) => {
+    const { rows } = await q.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+    return rows[0].pid;
+  })
+);
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
+  // `pool` is under test. `outside` looks at the result and prepares rows.
+  const { runtime, pool } = process.env.TEST_DATABASE_URL
+    ? createTestRuntime()
+    : ({} as ReturnType<typeof createTestRuntime>);
+  const outside = process.env.TEST_DATABASE_URL
+    ? createTestDatabase()
+    : ({} as ReturnType<typeof createTestDatabase>);
+
+  const clean = () => outside.db.delete(users).where(inArray(users.id, Object.values(ids)));
+  /** The added rows that were stored. */
+  const stored = async () => {
+    const found = await outside.db
+      .select({ id: users.id })
+      .from(users)
+      .where(inArray(users.id, [ids.a, ids.b]));
+    return (["a", "b"] as const).filter((name) => found.some(({ id }) => id === ids[name]));
+  };
+
+  let clientsBefore: number;
+  let lostClients: number;
+  beforeEach(async () => {
+    await clean();
+    await outside.db.insert(users).values(row("existing"));
+    lostClients = 0;
+    const clients = await Promise.all(Array.from({ length: 5 }, () => pool.connect()));
+    clients.forEach((client) => client.release());
+    clientsBefore = pool.totalCount;
+  });
+  afterEach(() => {
+    expect({
+      total: pool.totalCount,
+      idle: pool.idleCount,
+      waiting: pool.waitingCount,
+    }).toEqual({
+      total: clientsBefore - lostClients,
+      idle: clientsBefore - lostClients,
+      waiting: 0,
+    });
+  });
+  afterAll(async () => {
+    await clean();
+    await Promise.all([pool.end(), outside.pool.end()]);
+  });
+
+  const failure = async <A, E>(effect: Effect.Effect<A, E, Db>) => {
+    const exit = await runtime.runPromiseExit(effect);
+    if (Exit.isSuccess(exit)) throw new Error("expected a failure");
+    return exit.cause;
+  };
+
+  it("commits on success", async () => {
+    const result = await runtime.runPromise(transaction(Effect.as(add("a"), "done")));
+    expect(result).toBe("done");
+    expect(await stored()).toEqual(["a"]);
+  });
+
+  it("rolls back on a typed failure and returns it", async () => {
+    const refused = new Refused({ reason: "not today" });
+    // `catchTag` compiles only while the type still names the failure.
+    const caught = await runtime.runPromise(
+      transaction(Effect.andThen(add("a"), Effect.fail(refused))).pipe(
+        Effect.catchTag("Refused", (error) => Effect.succeed(error))
+      )
+    );
+    expect(caught).toBe(refused);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("rolls back on a thrown defect", async () => {
+    const defect = new Error("bug");
+    const cause = await failure(
+      transaction(
+        Effect.andThen(
+          add("a"),
+          Effect.sync(() => {
+            throw defect;
+          })
+        )
+      )
+    );
+    expect(cause.reasons).toMatchObject([{ _tag: "Die", defect }]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("holds a for update lock until it ends", async () => {
+    const probe = () =>
+      outside.db
+        .select()
+        .from(users)
+        .where(eq(users.id, ids.existing))
+        .for("update", { noWait: true });
+    await runtime.runPromise(
+      transaction(
+        Effect.gen(function* () {
+          const tx = yield* Tx;
+          yield* tx.run((q) =>
+            q.select().from(users).where(eq(users.id, ids.existing)).for("update")
+          );
+          yield* Effect.promise(() =>
+            expect(probe()).rejects.toMatchObject({ cause: { code: "55P03" } })
+          );
+        })
+      )
+    );
+    expect(await probe()).toHaveLength(1);
+  });
+
+  it("finishes when the calling fiber is interrupted", async () => {
+    await runtime.runPromise(
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const fiber = yield* Effect.forkChild(
+          transaction(
+            Effect.gen(function* () {
+              yield* add("a");
+              yield* Deferred.succeed(started, undefined);
+              yield* Effect.sleep("50 millis");
+              yield* add("b");
+            })
+          )
+        );
+        yield* Deferred.await(started);
+        yield* Fiber.interrupt(fiber);
+      })
+    );
+    expect(await stored()).toEqual(["a", "b"]);
+  });
+
+  it("dies when nested", async () => {
+    const cause = await failure(
+      transaction(Effect.andThen(add("a"), transaction(add("b"))))
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Die", defect: { message: "Db.transaction cannot be nested" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("dies when Db.run is used inside", async () => {
+    const outsideTx = Effect.flatMap(Db, (db) => db.run((q) => insert(q, "b")));
+    const cause = await failure(transaction(Effect.andThen(add("a"), outsideTx)));
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Die", defect: { message: "Use Tx.run inside Db.transaction" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("fails when a failed statement was caught inside", async () => {
+    const cause = await failure(
+      transaction(Effect.andThen(add("a"), Effect.ignore(add("existing"))))
+    );
+    expect(cause.reasons).toMatchObject([
+      {
+        _tag: "Fail",
+        error: { _tag: "ConstraintViolation", constraint: expect.any(String) },
+      },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("fails when a callback hid its failed statement", async () => {
+    const cause = await failure(
+      transaction(
+        Effect.gen(function* () {
+          yield* add("a");
+          const tx = yield* Tx;
+          yield* tx.run((q) => insert(q, "existing").catch(() => "hidden"));
+        })
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { _tag: "DatabaseFailure" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("commits nothing of a callback that timed out", async () => {
+    const cause = await failure(
+      transaction(
+        Effect.gen(function* () {
+          const tx = yield* Tx;
+          yield* Effect.timeout(
+            tx.run(async (q) => {
+              await insert(q, "a");
+              await sleep(60);
+              await insert(q, "b");
+            }),
+            "20 millis"
+          );
+        })
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { _tag: "TimeoutError" } },
+    ]);
+    await sleep(100);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("lets a callback that timed out finish before it goes on", async () => {
+    const seen = await runtime.runPromise(
+      transaction(
+        Effect.gen(function* () {
+          const tx = yield* Tx;
+          yield* Effect.ignore(
+            Effect.timeout(
+              tx.run(async (q) => {
+                await insert(q, "a");
+                await sleep(60);
+                await insert(q, "b");
+              }),
+              "20 millis"
+            )
+          );
+          return yield* tx.run((q) =>
+            q.select({ id: users.id }).from(users).where(inArray(users.id, [ids.a, ids.b]))
+          );
+        })
+      )
+    );
+    expect(seen).toHaveLength(2);
+    expect(await stored()).toEqual(["a", "b"]);
+  });
+
+  it("commits nothing of a branch whose sibling failed", async () => {
+    const cause = await failure(
+      transaction(
+        Effect.gen(function* () {
+          const tx = yield* Tx;
+          const slow = tx.run(async (q) => {
+            await insert(q, "a");
+            await sleep(60);
+            await insert(q, "b");
+          });
+          const refused = Effect.andThen(
+            Effect.sleep("20 millis"),
+            Effect.fail(new Refused({ reason: "sibling" }))
+          );
+          yield* Effect.all([slow, refused], { concurrency: "unbounded" });
+        })
+      )
+    );
+    expect(cause.reasons).toMatchObject([{ _tag: "Fail", error: { _tag: "Refused" } }]);
+    await sleep(100);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("refuses a statement that a failed callback left behind", async () => {
+    let end = () => {};
+    const ended = new Promise<void>((resolve) => (end = resolve));
+    let late: Promise<void> | undefined;
+    const cause = await failure(
+      transaction(
+        Effect.flatMap(Tx, (tx) =>
+          tx.run((q) => {
+            late = ended.then(() => insert(q, "a"));
+            return Promise.all([insert(q, "existing"), late]);
+          })
+        )
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { _tag: "ConstraintViolation" } },
+    ]);
+    end();
+    await expect(late).rejects.toThrow();
+    expect(await stored()).toEqual([]);
+  });
+
+  it("refuses a detached fiber once it has ended", async () => {
+    const exit = await runtime.runPromise(
+      Effect.gen(function* () {
+        const ended = yield* Deferred.make<void>();
+        const fiber = yield* transaction(
+          Effect.forkDetach(Effect.andThen(Deferred.await(ended), add("a")))
+        );
+        yield* Deferred.succeed(ended, undefined);
+        return yield* Fiber.await(fiber);
+      })
+    );
+    expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("keeps a detached fiber out of the next transaction on its client", async () => {
+    // One client, so the second transaction must take over the first one's.
+    const single = createTestRuntime({ max: 1 });
+    try {
+      const result = await single.runtime.runPromise(
+        Effect.gen(function* () {
+          const taken = yield* Deferred.make<void>();
+          const first = yield* transaction(
+            Effect.gen(function* () {
+              const pid = yield* backendPid;
+              const late = Effect.andThen(Deferred.await(taken), add("a"));
+              return { pid, fiber: yield* Effect.forkDetach(late) };
+            })
+          );
+          return yield* transaction(
+            Effect.gen(function* () {
+              const sameClient = (yield* backendPid) === first.pid;
+              yield* Deferred.succeed(taken, undefined);
+              const late = yield* Fiber.await(first.fiber);
+              yield* add("b");
+              return { sameClient, late };
+            })
+          );
+        })
+      );
+      expect(result.sameClient).toBe(true);
+      expect(Exit.isFailure(result.late) && Cause.hasDies(result.late.cause)).toBe(true);
+      expect(await stored()).toEqual(["b"]);
+    } finally {
+      await single.pool.end();
+    }
+  });
+
+  it("releases the client when the connection dies", async () => {
+    lostClients = 1;
+    const cause = await failure(
+      transaction(
+        Effect.gen(function* () {
+          yield* add("a");
+          const pid = yield* backendPid;
+          yield* Effect.promise(() =>
+            outside.pool.query("select pg_terminate_backend($1)", [pid])
+          );
+          // The client hears of it while no statement is running.
+          yield* Effect.sleep("50 millis");
+          yield* add("b");
+        })
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Fail", error: { _tag: "DatabaseFailure" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("cannot be left out by a function that needs it", () => {
+    // @ts-expect-error `Tx` exists only inside a transaction.
+    const refusedByTheCompiler = () => runtime.runPromise(add("a"));
+    expect(refusedByTheCompiler).toBeTypeOf("function");
+  });
+});
