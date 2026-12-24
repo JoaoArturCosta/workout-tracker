@@ -441,6 +441,36 @@ describe("the weekly form", () => {
     expect(await field("Hunger")).toHaveValue("");
   });
 
+  it("stays while the answers of a new day are read, and when they can't be", async () => {
+    itIs("2027-02-08T23:50");
+    const server = checkinServer();
+    let fail = () => {};
+    const view = open(server, undefined, {
+      "checkin.week": (input: { date: string; today: string }) =>
+        input.today === "2027-02-08" || !fail
+          ? server.handlers()["checkin.week"](input)
+          : new Promise((_, reject) => { fail = () => reject(new Error("down")); }),
+    });
+    await user.type(await field("Notes for your coach"), "Boa semana");
+    itIs("2027-02-09T00:10");
+    comeBack();
+    await waitFor(() =>
+      expect(sent(view, "checkin.week")).toContainEqual({ date: "2027-02-09", today: "2027-02-09" })
+    );
+    expect(screen.getByLabelText("Notes for your coach")).toHaveValue("Boa semana");
+    expect(screen.queryByText("Loading your check-in…")).toBeNull();
+    await act(async () => fail());
+    expect(await screen.findByText("Could not load your check-in.")).toBeVisible();
+    expect(screen.getByLabelText("Notes for your coach")).toHaveValue("Boa semana");
+    await user.type(screen.getByLabelText("Notes for your coach"), "!");
+    // It is read again, and what was typed is still there.
+    fail = undefined as never;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await save("Tuesday, February 9");
+    expect(await field("Notes for your coach")).toHaveValue("Boa semana!");
+    expect(screen.queryByText("Could not load your check-in.")).toBeNull();
+  });
+
   it("is not there before a week has ended", async () => {
     open(checkinServer({ sharedFrom: "2027-02-02" }));
     await field("Steps");

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 
@@ -34,14 +35,14 @@ export default function CheckInPage() {
   const { holdsUnsaved } = useCheckinDrafts();
   const query = api.checkin.week.useQuery(
     { date: device, today: device },
-    {
-      enabled: session.status === "authenticated",
-      ...FRESH,
-      // On a new day the last answer stays until the next one, but only for what is
-      // being typed: it would offer yesterday to someone who starts today.
-      placeholderData: (previous) => (holdsUnsaved ? previous : undefined),
-    }
+    { enabled: session.status === "authenticated", ...FRESH }
   );
+  const [last, setLast] = useState(query.data);
+  if (query.data && query.data !== last) setLast(query.data);
+  // On a new day the last answer stays until there is another, also when the read
+  // fails, but only for what is being typed: it would offer yesterday to someone who
+  // starts today.
+  const first = query.data ?? (holdsUnsaved ? last : undefined);
   const hasNoCoach = query.error?.data?.domainErrorCode === "RELATIONSHIP_NOT_FOUND";
 
   if (session.status === "unauthenticated") {
@@ -57,10 +58,11 @@ export default function CheckInPage() {
             {t("home")}
           </Link>
         </>
-      ) : query.data ? (
-        <CheckIn first={query.data} readDeviceDate={readDeviceDate} />
       ) : (
-        <ReadStatus what="checkin" query={query} />
+        <>
+          {(!first || query.isError) && <ReadStatus what="checkin" query={query} />}
+          {first && <CheckIn first={first} readDeviceDate={readDeviceDate} />}
+        </>
       )}
     </div>
   );

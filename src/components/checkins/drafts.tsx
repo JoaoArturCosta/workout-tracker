@@ -69,7 +69,9 @@ export function useCheckinDrafts() {
      */
     weeksOf: (sharedFrom: string): WeekDrafts => weeks[sharedFrom] ?? {},
     shownOn: (today: string) => shownOn(today, drafts),
-    holdsUnsaved: chosen !== null && days[chosen.date] !== undefined,
+    /** In a form that is on the screen: the chosen day, or a week. */
+    holdsUnsaved:
+      (chosen !== null && days[chosen.date] !== undefined) || Object.keys(weeks).length > 0,
     isSaving: (form: string) => drafts.saving.includes(form),
     /** A save goes on when its form is gone, and a new form must know of it. */
     whileSaving: async <A,>(form: string, save: () => Promise<A>) => {
