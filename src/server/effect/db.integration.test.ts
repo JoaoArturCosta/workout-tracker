@@ -299,7 +299,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual([]);
   });
 
-  it("commits nothing of a callback that timed out", async () => {
+  it("waits for a callback that timed out, then rolls it back", async () => {
+    let finished = false;
     const cause = await failure(
       transaction(
         Effect.gen(function* () {
@@ -309,16 +310,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
               await insert(q, "a");
               await sleep(60);
               await insert(q, "b");
+              finished = true;
             }),
             "20 millis"
           );
         })
       )
     );
+    expect(finished).toBe(true);
     expect(cause.reasons).toMatchObject([
       { _tag: "Fail", error: { _tag: "TimeoutError" } },
     ]);
-    await sleep(100);
     expect(await stored()).toEqual([]);
   });
 
@@ -347,7 +349,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
     expect(await stored()).toEqual(["a", "b"]);
   });
 
-  it("commits nothing of a branch whose sibling failed", async () => {
+  it("waits for a branch whose sibling failed, then rolls it back", async () => {
+    let finished = false;
     const cause = await failure(
       transaction(
         Effect.gen(function* () {
@@ -356,6 +359,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
             await insert(q, "a");
             await sleep(60);
             await insert(q, "b");
+            finished = true;
           });
           const refused = Effect.andThen(
             Effect.sleep("20 millis"),
@@ -365,8 +369,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
         })
       )
     );
+    expect(finished).toBe(true);
     expect(cause.reasons).toMatchObject([{ _tag: "Fail", error: { _tag: "Refused" } }]);
-    await sleep(100);
     expect(await stored()).toEqual([]);
   });
 
@@ -460,6 +464,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
       { _tag: "Fail", error: { _tag: "DatabaseFailure" } },
     ]);
     expect(await stored()).toEqual([]);
+  });
+
+  it("closes a client whose rollback timed out", async () => {
+    // One client, so the next user would get this one with its transaction open.
+    const single = createTestRuntime({ max: 1, query_timeout: 100 });
+    try {
+      const exit = await single.runtime.runPromiseExit(
+        transaction(
+          Effect.gen(function* () {
+            yield* add("a");
+            const tx = yield* Tx;
+            // Still busy when the rollback, queued behind it, times out too.
+            yield* tx.run((q) => q.execute(sql`select pg_sleep(0.4)`));
+          })
+        )
+      );
+      expect(Exit.isFailure(exit)).toBe(true);
+      await sleep(400);
+      const seen = await single.db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, ids.a));
+      expect(seen).toEqual([]);
+    } finally {
+      await single.pool.end();
+    }
   });
 
   it("cannot be left out by a function that needs it", () => {
