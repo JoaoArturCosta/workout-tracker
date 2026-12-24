@@ -2,6 +2,7 @@ import { SessionProvider, useSession } from "@/lib/session-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readLastAccount, writeLastAccount } from "@/hooks/use-account";
 import { api, setRequestAccount, trpcClient } from "@/lib/trpc";
+import { PreferencesSync } from "@/components/preferences-sync";
 import { ConfirmHost } from "@/components/ui/confirm";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { useEffect, useState } from "react";
@@ -15,7 +16,10 @@ export function Providers({ children }: ProvidersProps) {
   return (
     <SessionProvider>
       <ServiceWorkerRegistration />
-      <AccountScope>{children}</AccountScope>
+      <AccountScope>
+        <PreferencesSync />
+        {children}
+      </AccountScope>
     </SessionProvider>
   );
 }

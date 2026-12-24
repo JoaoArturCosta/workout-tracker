@@ -71,8 +71,8 @@ it("has no text outside the messages", async () => {
   await user.click(screen.getByRole("button", { name: "⟦Account⟧" }));
   await user.click(await screen.findByRole("menuitem", { name: "⟦Sign out⟧" }));
   expect(await screen.findByText("⟦Sign out with unsynced changes?⟧")).toBeVisible();
-  expect(untranslatedText(["Vera"])).toEqual([]);
+  expect(untranslatedText(["Vera", "English", "Português"])).toEqual([]);
   await user.click(screen.getByRole("button", { name: "⟦Sign out⟧" }));
   expect(await screen.findByText(/^⟦Could not sign out/)).toBeVisible();
-  expect(untranslatedText(["Vera"])).toEqual([]);
+  expect(untranslatedText(["Vera", "English", "Português"])).toEqual([]);
 });

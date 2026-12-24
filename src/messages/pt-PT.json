@@ -139,6 +139,8 @@
     "label": "Conta",
     "restAlerts": "Alertas de descanso",
     "restAlertsBody": "Fica a saber quando acaba o descanso, mesmo com a app fechada.",
+    "language": "Idioma",
+    "languageFailed": "Não foi possível mudar o idioma. Verifica a tua ligação e tenta novamente.",
     "signOut": "Terminar sessão",
     "signOutFailed": "Não foi possível terminar a sessão. Verifica a tua ligação e tenta novamente.",
     "unsyncedTitle": "Terminar sessão com alterações por sincronizar?",

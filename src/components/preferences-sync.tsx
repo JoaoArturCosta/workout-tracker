@@ -1,0 +1,40 @@
+import { useEffect, useRef } from "react";
+
+import { useLocaleChoice } from "@/components/locale-provider";
+import { useSession } from "@/lib/session-client";
+import { api } from "@/lib/trpc";
+
+/** Brings the account's language here and tells the account this time zone. */
+export function PreferencesSync() {
+  const signedIn = useSession().status === "authenticated";
+  const { adopt } = useLocaleChoice();
+  const { data } = api.preferences.get.useQuery(undefined, {
+    enabled: signedIn,
+  });
+  // Nobody asked for this, so a failure is not worth a message.
+  const { mutate: sendTimeZone } = api.preferences.setTimeZone.useMutation({
+    onError: () => {},
+  });
+  const sentTimeZone = useRef<string>(undefined);
+
+  useEffect(() => {
+    if (data) adopt(data.locale);
+  }, [data, adopt]);
+
+  useEffect(() => {
+    if (!data || !signedIn) return;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+      if (timeZone === (sentTimeZone.current ?? data.timeZone)) return;
+      sentTimeZone.current = timeZone;
+      sendTimeZone({ timeZone });
+    };
+    check();
+    // A phone can cross into another zone while the app stays open.
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [data, signedIn, sendTimeZone]);
+
+  return null;
+}

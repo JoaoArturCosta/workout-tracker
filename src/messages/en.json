@@ -139,6 +139,8 @@
     "label": "Account",
     "restAlerts": "Rest alerts",
     "restAlertsBody": "Know when a rest ends, also while this app is closed.",
+    "language": "Language",
+    "languageFailed": "Could not change the language. Check your connection and try again.",
     "signOut": "Sign out",
     "signOutFailed": "Could not sign out. Check your connection and try again.",
     "unsyncedTitle": "Sign out with unsynced changes?",
