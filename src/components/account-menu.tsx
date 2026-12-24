@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CircleUserRound } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 import { WorkoutAlertSetup } from "@/components/push/workout-alert-setup";
 import { buttonVariants } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { signOut, useSession } from "@/lib/session-client";
 
 /** What belongs to the account and not to a page. Hidden while signed out. */
 export function AccountMenu() {
+  const t = useTranslations("account");
   const { data } = useSession();
   const confirm = useConfirm();
   const deviceId = useDeviceId();
@@ -37,16 +39,15 @@ export function AccountMenu() {
     if (
       unsynced.length > 0 &&
       !(await confirm({
-        title: "Sign out with unsynced changes?",
-        description:
-          "They stay on this device and sync when you sign in here again.",
-        confirmLabel: "Sign out",
+        title: t("unsyncedTitle"),
+        description: t("unsyncedBody"),
+        confirmLabel: t("signOut"),
       }))
     ) {
       return;
     }
     if (!(await signOut())) {
-      toast.error("Could not sign out. Check your connection and try again.");
+      toast.error(t("signOutFailed"));
     }
   };
 
@@ -54,7 +55,7 @@ export function AccountMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="Account"
+          aria-label={t("label")}
           className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0" })}
         >
           <CircleUserRound className="h-4 w-4" />
@@ -64,20 +65,18 @@ export function AccountMenu() {
             {name ?? email}
           </p>
           <DropdownMenuItem onSelect={() => setAlertsOpen(true)}>
-            Rest alerts
+            {t("restAlerts")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void leave()}>
-            Sign out
+            {t("signOut")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={alertsOpen} onOpenChange={setAlertsOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rest alerts</DialogTitle>
-            <DialogDescription>
-              Know when a rest ends, also while this app is closed.
-            </DialogDescription>
+            <DialogTitle>{t("restAlerts")}</DialogTitle>
+            <DialogDescription>{t("restAlertsBody")}</DialogDescription>
           </DialogHeader>
           {deviceId && (
             <WorkoutAlertSetup

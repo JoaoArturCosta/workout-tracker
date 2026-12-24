@@ -134,5 +134,14 @@
     "replaceConfirm": "End and start",
     "started": "Workout started",
     "failed": "Unable to start the workout"
+  },
+  "account": {
+    "label": "Account",
+    "restAlerts": "Rest alerts",
+    "restAlertsBody": "Know when a rest ends, also while this app is closed.",
+    "signOut": "Sign out",
+    "signOutFailed": "Could not sign out. Check your connection and try again.",
+    "unsyncedTitle": "Sign out with unsynced changes?",
+    "unsyncedBody": "They stay on this device and sync when you sign in here again."
   }
 }

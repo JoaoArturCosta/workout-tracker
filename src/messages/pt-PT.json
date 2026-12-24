@@ -134,5 +134,14 @@
     "replaceConfirm": "Terminar e começar",
     "started": "Treino iniciado",
     "failed": "Não foi possível começar o treino"
+  },
+  "account": {
+    "label": "Conta",
+    "restAlerts": "Alertas de descanso",
+    "restAlertsBody": "Fica a saber quando acaba o descanso, mesmo com a app fechada.",
+    "signOut": "Terminar sessão",
+    "signOutFailed": "Não foi possível terminar a sessão. Verifica a tua ligação e tenta novamente.",
+    "unsyncedTitle": "Terminar sessão com alterações por sincronizar?",
+    "unsyncedBody": "Ficam neste dispositivo e sincronizam quando voltares a iniciar sessão aqui."
   }
 }
