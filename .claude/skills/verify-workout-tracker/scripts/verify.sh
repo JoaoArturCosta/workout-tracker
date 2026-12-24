@@ -72,7 +72,7 @@ token() { # person
 teardown() {
   owned || { echo "nothing to clean for slot $SLOT in this checkout"; return 0; }
   local b
-  for b in "wt-verify-$SLOT" "wt-verify-$SLOT"-{b,coach,client,spare,visitor}; do agent-browser --session "$b" close >/dev/null 2>&1 || true; done
+  for b in "wt-verify-$SLOT" "wt-verify-$SLOT"-{b,coach,client,spare,visitor,in-app}; do agent-browser --session "$b" close >/dev/null 2>&1 || true; done
   stop_group app 'vite|.output/server'
   stop_group qstash 'qstash-stub'
   if [[ -f "$STATE/pg/postmaster.pid" ]]; then pg_ctl -D "$STATE/pg" -m immediate -w stop >/dev/null; fi

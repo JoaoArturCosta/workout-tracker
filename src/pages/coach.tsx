@@ -305,7 +305,7 @@ function ClientRow({
             <Link
               to="/coach/clients/$clientId"
               params={{ clientId }}
-              className="font-medium underline-offset-4 hover:underline"
+              className="font-medium underline underline-offset-4"
             >
               {name ?? label}
             </Link>

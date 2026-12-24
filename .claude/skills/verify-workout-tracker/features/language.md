@@ -223,7 +223,7 @@ Preconditions:
 ## Gotchas
 
 - Every other recipe except `load-field.md` finds things by their English names. Run them with an English browser and an account that never chose, or chose `English`.
-- `/progress`, the template editor, alerts from the system and the sign-in page still have English text of their own.
+- `/progress`, the template editor and alerts from the system still have English text of their own.
 - A rendering error does not show on the page, because React recovers from it. Only `ab errors --json` tells.
 - The language shown before choosing is the device's, so the stored value is empty and choosing the language already shown stores nothing.
 - The time zone is checked when the app opens and when it returns to the front.
