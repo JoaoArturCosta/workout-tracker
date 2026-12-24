@@ -20,7 +20,7 @@ Out of the MVP: billing, client payments, per-coach branding, spreadsheet import
    - Every query for an object by id also filters on `athleteId`. A coach's write to a template also filters on `coach_relationship_id`.
    - Coaching code calls an existing function that takes a bare user id only through one adapter that takes a `Subject`.
 3. **Check-in rows are keyed by the local date the client sends, and weeks are derived.** A Coaching week is computed from the client's Check-in day by one pure function. Rows store the date, never a week number.
-4. **Server code moves to Effect behind tRPC, new code first.** tRPC, the Zod inputs, Drizzle and the browser stay as they are. The coaching modules are written as Effect services from Phase 1. An existing module is converted in its own PR just before the phase that needs it, and the workout and alert engine after the pilot starts.
+4. **Server code moves to Effect behind tRPC, new code first.** tRPC, the Zod inputs, Drizzle and the browser stay as they are. The coaching modules are written as Effect functions from Phase 1. An existing module is converted in its own PR just before the phase that needs it, and the workout and alert engine after the pilot starts.
 
 ## Data model
 
@@ -284,7 +284,8 @@ E0a and E0b touch no screen, so they can run alongside 0a and 0b.
 - Migration: `coach_profiles`, `coaching_relationships`.
 - `src/server/coaching/access.ts`: the only module that decides whether an actor may act on a client, and the only one that can build a `Subject`.
 - `src/server/coaching/relationships.ts`: create, edit and cancel an invite, read it, accept with consent, end, re-invite.
-- `src/server/api/trpc.ts`: `coachProcedure` and `coachClientProcedure`.
+- `src/server/api/trpc.ts`: `coachProcedure` and `coachClientProcedure`. The check in `coachClientProcedure` is only an early refusal, because the relationship can end before the write.
+- Every coach write goes through one function in `access.ts`. It requires `Tx`, locks the relationship, builds the `Subject` and runs the write.
 - Routers: `coach` and `coaching`.
 - Screens: `/coach` client list with invite creation and a copy-link button, `/invite/$token`, a "your coach" card on the home page.
 - `scripts/make-coach.ts` to create a Coach profile by email.
