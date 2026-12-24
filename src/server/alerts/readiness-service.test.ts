@@ -10,7 +10,7 @@ function createRepository(): ReadinessRepository {
     createAttempt: vi.fn().mockResolvedValue(undefined),
     markDispatched: vi.fn().mockResolvedValue(true),
     acceptPresentationAck: vi.fn().mockResolvedValue(true),
-    failAttempt: vi.fn().mockResolvedValue(undefined),
+    failAttempt: vi.fn().mockResolvedValue(true),
     getAttemptStatus: vi.fn().mockResolvedValue("Pending"),
   };
 }
@@ -64,5 +64,22 @@ describe("push readiness", () => {
     });
     expect(attempt.status).toBe("Failed");
     expect(repository.failAttempt).toHaveBeenCalledWith(attempt.id, "PushRejected");
+  });
+
+  it("does not fail a test that was shown before the push service answered", async () => {
+    const service = createReadinessService({
+      repository: {
+        ...createRepository(),
+        failAttempt: vi.fn().mockResolvedValue(false),
+      },
+      sendTestPush: vi.fn().mockResolvedValue({ status: "rejected" }),
+    });
+
+    const attempt = await service.start({
+      userId: "user-1",
+      deviceId: "device-1",
+      subscriptionId: "subscription-1",
+    });
+    expect(attempt.status).toBe("Pending");
   });
 });

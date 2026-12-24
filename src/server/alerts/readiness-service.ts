@@ -29,7 +29,8 @@ export interface ReadinessRepository {
     nonce: string;
     occurredAt: Date;
   }): Promise<boolean>;
-  failAttempt(attemptId: string, reason: string): Promise<void>;
+  /** False if the attempt had already ended. */
+  failAttempt(attemptId: string, reason: string): Promise<boolean>;
   getAttemptStatus(input: {
     userId: string;
     attemptId: string;
@@ -91,13 +92,15 @@ export function createReadinessService(dependencies: ReadinessDependencies) {
       });
 
       if (result.status !== "accepted") {
-        await dependencies.repository.failAttempt(
+        const failed = await dependencies.repository.failAttempt(
           attempt.id,
           result.status === "expired"
             ? "SubscriptionExpired"
             : "PushRejected"
         );
-        return { ...attempt, status: "Failed" };
+        // Without an answer in time the test can still have been shown. Then
+        // the caller asks for the status, as after an accepted push.
+        if (failed) return { ...attempt, status: "Failed" };
       }
 
       return { ...attempt, expiresAt };

@@ -160,12 +160,13 @@ async function subscribeToPush(publicVapidKey: string): Promise<{
 
   const registration = await navigator.serviceWorker.ready;
   const existing = await registration.pushManager.getSubscription();
-  const subscription =
-    existing ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: decodeBase64Url(publicVapidKey),
-    }));
+  // Setup runs only when alerts do not work yet, so a subscription left from
+  // before may be the reason. If it cannot be removed, subscribing returns it.
+  await existing?.unsubscribe().catch(() => false);
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: decodeBase64Url(publicVapidKey),
+  });
   const json = subscription.toJSON();
   const p256dh = json.keys?.p256dh;
   const auth = json.keys?.auth;
