@@ -37,8 +37,9 @@ export type NoDb<R> = Db extends R ? "Use Tx.run inside a transaction" : unknown
 export class Db extends Context.Service<
   Db,
   {
+    /** For reads only. A write needs `Tx`, so its caller opens a transaction. */
     readonly run: <A>(
-      query: (db: Database) => PromiseLike<A>
+      query: (db: Pick<Database, "select">) => PromiseLike<A>
     ) => Effect.Effect<A, DatabaseError, Db>;
     /**
      * Commits if the effect succeeds, no `Tx.run` in it failed and none is still

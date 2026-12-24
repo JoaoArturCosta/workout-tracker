@@ -26,6 +26,9 @@ const insert = async (tx: Pick<Transaction, "insert">, name: Name) => {
 const add = (name: Name) => Effect.flatMap(Tx, (tx) => tx.run((q) => insert(q, name)));
 const transaction = <A, E, R>(effect: Effect.Effect<A, E, R> & NoDb<R>) =>
   Effect.flatMap(Db, (db) => db.transaction(effect));
+const readOutside = Effect.flatMap(Db, (db) =>
+  db.run((q) => q.select({ id: users.id }).from(users))
+);
 const backendPid = Effect.flatMap(Tx, (tx) =>
   tx.run(async (q) => {
     const { rows } = await q.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
@@ -174,9 +177,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
   });
 
   it("dies when Db.run is used inside", async () => {
-    const outsideTx = Effect.flatMap(Db, (db) => db.run((q) => insert(q, "b")));
     // @ts-expect-error The compiler refuses it too.
-    const cause = await failure(transaction(Effect.andThen(add("a"), outsideTx)));
+    const cause = await failure(transaction(Effect.andThen(add("a"), readOutside)));
     expect(cause.reasons).toMatchObject([
       { _tag: "Die", defect: { message: "Use Tx.run inside Db.transaction" } },
     ]);
@@ -222,8 +224,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
   });
 
   it("fails when a Db.run inside was caught", async () => {
-    const outsideTx = Effect.flatMap(Db, (db) => db.run((q) => insert(q, "b")));
-    const caught = Effect.catchCause(outsideTx, () => Effect.void);
+    const caught = Effect.catchCause(readOutside, () => Effect.void);
     // @ts-expect-error The compiler refuses it too.
     const cause = await failure(transaction(Effect.andThen(add("a"), caught)));
     expect(cause.reasons).toMatchObject([
@@ -755,6 +756,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
       held.release();
       await single.pool.end();
     }
+  });
+
+  it("does not compile a write through Db.run", () => {
+    const refusedByTheCompiler = () =>
+      runtime.runPromise(
+        // @ts-expect-error A write needs `Tx`.
+        Effect.flatMap(Db, (db) => db.run((q) => q.insert(users).values(row("a"))))
+      );
+    expect(refusedByTheCompiler).toBeTypeOf("function");
   });
 
   it("cannot be left out by a function that needs it", () => {
