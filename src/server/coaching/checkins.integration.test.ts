@@ -27,7 +27,7 @@ import { writeAsClient } from "./access";
 import { saveDay, saveWeek } from "./checkins";
 import { ClientWeekOutput } from "./outputs";
 import { edgesOf } from "./testing/edges";
-import { untilBlockedBy } from "./testing/locks";
+import { failBlockedBy, untilBlockedBy } from "./testing/locks";
 import {
   checkinWeekday,
   createWorld,
@@ -1091,10 +1091,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
     it("holds the statement of a failed query without its values", async () => {
       await mine.saveDay({ date: today, values: { steps: 1 } });
       await mine.saveWeek({ ...week, summary: null });
-      const slow = createTestDatabase({ options: "-c lock_timeout=200" });
       const other = await pool.connect();
       const logged = spyOnLog();
       try {
+        const { rows } = await other.query("select pg_backend_pid() as pid");
+        const fail = async (path: string, input: object) => {
+          const answer = post("client", path, input);
+          await failBlockedBy(pool, rows[0].pid);
+          return answer;
+        };
         await other.query("begin");
         await other.query("select 1 from daily_checkins where user_id = $1 for update", [
           person.client,
@@ -1103,22 +1108,58 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
           relationship.active,
         ]);
         const answers = [
-          await post("client", "checkin.saveDay", secret, slow.db),
-          await post("client", "checkin.saveWeek", week, slow.db),
+          await fail("checkin.saveDay", secret),
+          await fail("checkin.saveWeek", week),
         ];
         expect(answers.map(({ status }) => status)).toEqual([500, 500]);
         expect(answers.map(({ body }) => body).join()).not.toMatch(HEALTH);
       } finally {
         other.release(true);
-        await slow.pool.end();
       }
       const lines = logged();
       expect(lines).toHaveLength(2);
-      expect(lines[0]).toMatch(/55P03/);
+      expect(lines[0]).toMatch(/57P01/);
       expect(lines[0]).toContain('insert into "daily_checkins"');
-      expect(lines[1]).toMatch(/55P03/);
+      expect(lines[1]).toMatch(/57P01/);
       expect(lines[1]).toContain('insert into "weekly_checkins"');
       expect(lines.join()).not.toMatch(HEALTH);
+    });
+
+    // Postgres can log a statement that takes 10 seconds, with its values.
+    it("holds nothing about a save that waited too long, and nothing is saved", async () => {
+      await mine.saveDay({ date: today, values: { steps: 1 } });
+      await mine.saveWeek({ ...week, summary: null });
+      const before = await stored();
+      const logged = spyOnLog();
+      const other = await pool.connect();
+      try {
+        await other.query("begin");
+        // The day waits for its own row, and the week of another client for their relationship.
+        await other.query("select 1 from daily_checkins where user_id = $1 for update", [
+          person.client,
+        ]);
+        await other.query("select 1 from coaching_relationships where id = $1 for update", [
+          relationship.other,
+        ]);
+        const theirWeek = { ...week, weekStart: addDays(currentWeek("other"), -7) };
+        const startedAt = Date.now();
+        const answers = await Promise.all([
+          post("client", "checkin.saveDay", secret),
+          post("otherClient", "checkin.saveWeek", theirWeek),
+        ]);
+        const waited = Date.now() - startedAt;
+        expect(answers.map(({ status }) => status)).toEqual([503, 503]);
+        for (const { body } of answers) {
+          expect(JSON.parse(body).error.data.domainErrorCode).toBe("WRITE_BUSY");
+          expect(body).not.toMatch(HEALTH);
+        }
+        expect(waited).toBeGreaterThan(4_500);
+        expect(waited).toBeLessThan(8_000);
+      } finally {
+        other.release(true);
+      }
+      expect(await stored()).toEqual(before);
+      expect(logged()).toEqual([]);
     });
 
     // The input refuses this value first. Only a mistake in the code gets here.

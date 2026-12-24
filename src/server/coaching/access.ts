@@ -6,7 +6,7 @@ import type { Database } from "@/lib/db";
 import { coachingRelationships, coachProfiles } from "@/lib/db/schema";
 import type { Session } from "@/server/auth/session-cookie";
 import { Tx } from "@/server/effect/db";
-import { DomainError } from "@/server/effect/errors";
+import { DatabaseFailure, DomainError } from "@/server/effect/errors";
 
 // The only module that decides whether a coach may act on a client, and in which
 // relationship a client acts. Its classes have a private field and only their types
@@ -19,6 +19,7 @@ type ReadDatabase = Pick<Database, "select">;
 export class AccessError extends DomainError("AccessError", {
   NOT_A_COACH: "FORBIDDEN",
   CLIENT_NOT_FOUND: "NOT_FOUND",
+  WRITE_BUSY: "SERVICE_UNAVAILABLE",
 }) {}
 
 export const refuseAccess = (code: AccessError["code"]) =>
@@ -227,6 +228,29 @@ export type NoSubject<A> = [
   ? unknown
   : "Do not return the Subject or the LockedAthlete: the lock ends with the transaction";
 
+const TIMEOUTS = new Set<string | null>([
+  "55P03", // lock_timeout
+  "57014", // statement_timeout
+]);
+
+/**
+ * Gives up on a coaching write that waits too long, and saves nothing of it. The
+ * live database logs a statement of 10 seconds with its values, which are health data.
+ */
+const withinLimits = <A, E, R>(write: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    yield* tx.run((q) =>
+      q.execute(sql`set local lock_timeout = '5s'; set local statement_timeout = '8s'`)
+    );
+    return yield* write;
+  }).pipe(
+    Effect.catchIf(
+      (error) => error instanceof DatabaseFailure && TIMEOUTS.has(error.sqlState),
+      () => refuseAccess("WRITE_BUSY")
+    )
+  );
+
 /**
  * Every coach write goes through here. It locks the relationship first, so it
  * cannot end before the write is committed.
@@ -245,7 +269,7 @@ export const writeAsCoach = <A, E, R>(
     });
     if (!subject) return yield* refuseAccess("CLIENT_NOT_FOUND");
     return yield* write(subject);
-  });
+  }).pipe(withinLimits);
 
 /** Every relationship of theirs. The order keeps two locks from waiting in a circle. */
 const selectOwn = (db: ReadDatabase, userId: string) =>
@@ -297,4 +321,4 @@ export const writeAsClient = <A, E, R>(
     return yield* write(
       new LockedAthlete(userId, own ? new LockedMembership(userId, own) : null)
     );
-  });
+  }).pipe(withinLimits);

@@ -9,7 +9,12 @@ import { readPostgresError } from "./postgres-error";
  */
 export type RefusalStatus = Extract<
   TRPCError["code"],
-  "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "PRECONDITION_FAILED"
+  | "BAD_REQUEST"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "PRECONDITION_FAILED"
+  | "SERVICE_UNAVAILABLE"
 >;
 
 /** A refusal whose message is written for the user. */

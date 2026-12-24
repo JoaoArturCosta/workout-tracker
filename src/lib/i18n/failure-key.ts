@@ -83,6 +83,7 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   SAME_DEVICE: "sameDevice",
   PENDING_OPERATIONS: "pendingChanges",
   DATA_LOSS_CONFIRMATION_REQUIRED: "confirmDataLoss",
+  WRITE_BUSY: "writeBusy",
   NOT_A_COACH: "notACoach",
   CLIENT_NOT_FOUND: "clientNotFound",
   OWN_INVITE: "ownInvite",
@@ -179,8 +180,8 @@ function explain(
     // up, but not in the shape of our API.
     return error.cause instanceof NoAnswerError ? "unreachable" : undefined;
   }
-  // The code of a server error can be the database driver's.
-  if (status >= 500) return undefined;
+  // The code of a server error can be the database driver's. Only a refusal is a 503.
+  if (status >= 500 && status !== 503) return undefined;
   return (
     lookUp(overrides, data?.domainErrorCode) ??
     lookUp(SERVER_CODES, data?.domainErrorCode) ??

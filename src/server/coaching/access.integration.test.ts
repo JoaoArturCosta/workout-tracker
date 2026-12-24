@@ -220,6 +220,75 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
     expect(seen).toEqual(["written", "ended"]);
   });
 
+  it("refuses a write that waits too long for a lock, or for one statement", async () => {
+    const other = await pool.connect();
+    const refusal = (answer: Promise<unknown>) =>
+      answer.then(
+        () => null,
+        (error) => ({ code: error.code, status: error.status, waited: Date.now() - startedAt })
+      );
+    const asClient = (name: Person, run: () => Effect.Effect<unknown, DatabaseError, Tx>) =>
+      runtime.runPromise(
+        Effect.flatMap(Db, (db) =>
+          db.transaction(writeAsClient(signedInAs(person[name]), () => Effect.asVoid(run())))
+        )
+      );
+    const asCoach = async (run: () => Effect.Effect<unknown, DatabaseError, Tx>) => {
+      const coach = await coachNamed("coachOther");
+      return runtime.runPromise(
+        Effect.flatMap(Db, (db) =>
+          db.transaction(
+            writeAsCoach(coach, unchecked(person.otherClient), () => Effect.asVoid(run()))
+          )
+        )
+      );
+    };
+    const ran: string[] = [];
+    const note = (name: string) => () => Effect.sync(() => void ran.push(name));
+    // It writes first, so the refusal has something to undo.
+    const writeThenSleep = () =>
+      Effect.gen(function* () {
+        const tx = yield* Tx;
+        yield* tx.run((q) =>
+          q.update(coachingRelationships).set({ clientLabel: "Half a write" }).where(isActive)
+        );
+        yield* tx.run((q) => q.execute(sql`select pg_sleep(20)`));
+      });
+    const labelOf = async () =>
+      (await db.select().from(coachingRelationships).where(isActive))[0].clientLabel;
+    const label = await labelOf();
+    const startedAt = Date.now();
+    try {
+      await other.query("begin");
+      await other.query("select 1 from coaching_relationships where id = $1 for update", [
+        relationship.other,
+      ]);
+      const [client, coach, sleeper] = await Promise.all([
+        refusal(asClient("otherClient", note("client"))),
+        refusal(asCoach(note("coach"))),
+        refusal(asClient("client", writeThenSleep)),
+      ]);
+      const busy = { code: "WRITE_BUSY", status: "SERVICE_UNAVAILABLE" };
+      expect([client, coach, sleeper]).toMatchObject([busy, busy, busy]);
+      // Two of them wait for one row. When the first gives up, the second starts its
+      // wait again, and the limit of the statement ends it.
+      const queue = [client!.waited, coach!.waited].sort((a, b) => a - b);
+      expect(queue[0]).toBeGreaterThan(4_500);
+      expect(queue[0]).toBeLessThan(6_500);
+      for (const waited of [queue[1], sleeper!.waited]) {
+        expect(waited).toBeGreaterThan(4_500);
+        expect(waited).toBeLessThan(9_500);
+      }
+    } finally {
+      other.release(true);
+    }
+    expect(ran).toEqual([]);
+    expect(await labelOf()).toBe(label);
+    // The limits end with the transaction.
+    const { rows } = await pool.query("show lock_timeout");
+    expect(rows).toEqual([{ lock_timeout: "0" }]);
+  }, 30_000);
+
   describe("on the client's side", () => {
     const writeOwn = <A>(
       name: Person | "unknown",

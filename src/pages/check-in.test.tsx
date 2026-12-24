@@ -166,6 +166,21 @@ describe("the values of a day", () => {
     expect(server.days.get("2027-02-03")).toMatchObject({ proteinG: 140 });
   });
 
+  it("stay when the server is busy, and it says so", async () => {
+    const server = checkinServer();
+    open(server);
+    await user.type(await field("Steps"), "9000");
+    server.broken.save = () => refuse(503, "WRITE_BUSY");
+    await user.click(await save("Wednesday, February 3"));
+    expect(
+      await screen.findByText("The server is busy, so nothing was changed. Try again.")
+    ).toBeVisible();
+    expect(await field("Steps")).toHaveValue("9000");
+    server.broken = {};
+    await user.click(await save("Wednesday, February 3"));
+    await day("Wednesday, February 3, logged");
+  });
+
   it("stay when the day has closed, with the days that are open", async () => {
     const server = checkinServer();
     open(server);

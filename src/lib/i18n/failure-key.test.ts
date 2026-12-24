@@ -46,6 +46,12 @@ describe("failureKey", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  it("explains the one server error that is a refusal", () => {
+    expect(failureKey(refusal(503, "SERVICE_UNAVAILABLE", "WRITE_BUSY"))).toBe("writeBusy");
+    expect(console.error).not.toHaveBeenCalled();
+    expect(failureKey(refusal(503, "SERVICE_UNAVAILABLE"))).toBe("unexpected");
+  });
+
   it("explains what this device refused", () => {
     expect(failureKey(new LocalWorkoutError("NOT_LOADED", "x"))).toBe("notLoaded");
     expect(failureKey(new LocalWorkoutError("BLOCKED", "x"))).toBe("readOnly");
