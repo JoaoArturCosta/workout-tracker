@@ -35,6 +35,8 @@ A daily check-in is about a day where the client is, and only their device knows
 ## What was typed stays in the memory of the page
 
 - `CheckinDrafts` in `src/components/checkins/drafts.tsx` keeps one draft for each day and week, above the routes, for the signed-in account. A week is filed under the start date of the coaching too, so the next coach is not offered what was typed for the one before. No answer to a client names the relationship, and the start date is already in it. Two relationships with the same start date would share a draft. Leaving the page or a failed save keeps them. A reload loses them, and so does signing out.
+- After a release, the next change of page reloads the app, but not while there is a draft (`holdReload` in `src/lib/app-update.ts`). A new version removes the scripts of the old one, so opening `/check-in` loads those of every page. A draft that can't be saved any more, because its day or its coaching is over, holds the new version back too, until it is cleared or the app is closed.
+- When a read fails, the last answer stays on the screen while something is typed. When the coaching has ended, the form stays too, but can't be saved.
 - They never go to `localStorage`, `sessionStorage` or IndexedDB. The offline workout keeps its actions on the device; health values do not get that.
 - A save does not wait for a connection. One that waits could arrive when the day means something else.
 - A chosen day stays chosen while it holds unsaved values, also after midnight.
@@ -44,5 +46,4 @@ A daily check-in is about a day where the client is, and only their device knows
 - A request that the network delivers twice, or late, overwrites a newer value while the day is open.
 - A first invite accepted during a save is not held back, because its row names no client until then. It does no harm: a save needs an Active coach.
 - With statement logging on, a normal save puts health values in the Postgres log. See [ADR 0014](0014-keep-what-a-coach-writes-for-themself-in-its-own-table.md).
-- After a release, the next change of page reloads the app, and unsaved values are lost.
 - A closed week still changes in one number: its weight change follows the days of the week before it, while those are open.

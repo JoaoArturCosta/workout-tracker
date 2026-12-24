@@ -1,7 +1,8 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import type { Typed } from "@/components/coaching/use-draft-form";
 import type { DayField } from "@/lib/checkins/summary";
+import { holdReload } from "@/lib/app-update";
 import type { WEEKLY_LIMITS } from "@/lib/coaching/limits";
 
 export type DayDraft = Typed<DayField>;
@@ -23,6 +24,9 @@ interface Drafts {
 
 const none: Drafts = { chosen: null, days: {}, weeks: {}, saving: [] };
 
+const holdsDraft = ({ days, weeks }: Drafts) =>
+  Object.keys(days).length + Object.keys(weeks).length > 0;
+
 const useDraftState = () => {
   const [drafts, setDrafts] = useState(none);
   return { drafts, setDrafts };
@@ -35,7 +39,13 @@ const DraftContext = createContext<ReturnType<typeof useDraftState> | null>(null
  * It is health data: it stays in memory and goes nowhere else.
  */
 export function CheckinDrafts({ children }: { children: ReactNode }) {
-  return <DraftContext value={useDraftState()}>{children}</DraftContext>;
+  const state = useDraftState();
+  const holds = holdsDraft(state.drafts);
+  useEffect(() => {
+    holdReload(holds);
+    return () => holdReload(false);
+  }, [holds]);
+  return <DraftContext value={state}>{children}</DraftContext>;
 }
 
 /** `drafts` without the ones that hold nothing. */
@@ -69,7 +79,7 @@ export function useCheckinDrafts() {
      */
     weeksOf: (sharedFrom: string): WeekDrafts => weeks[sharedFrom] ?? {},
     shownOn: (today: string) => shownOn(today, drafts),
-    holdsDraft: Object.keys(days).length + Object.keys(weeks).length > 0,
+    holdsDraft: holdsDraft(drafts),
     /** In a form that is on the screen: the chosen day, or a week. */
     holdsUnsaved:
       (chosen !== null && days[chosen.date] !== undefined) || Object.keys(weeks).length > 0,
