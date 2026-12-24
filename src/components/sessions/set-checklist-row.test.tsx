@@ -349,6 +349,30 @@ describe("SetChecklistRow", () => {
     expect(onSave).toHaveBeenCalledExactlyOnceWith(saved);
   });
 
+  it("completes a reps set with the RPE typed over the prior one", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn(async () => true);
+    render(<SetChecklistRow {...baseProps} selected prior={{ externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: 7 }} onComplete={onComplete} />);
+
+    await user.click(screen.getByLabelText("RPE"));
+    await user.keyboard("9");
+    await user.click(screen.getByRole("checkbox", { name: "Complete Squat set 1" }));
+
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 50, actualReps: 8, rpe: 9 });
+  });
+
+  it("saves the RPE typed over the stored one of a completed reps set", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => true);
+    render(<SetChecklistRow {...baseProps} status="Completed" current={false} selected externalLoadKg={60} actualReps={8} rpe={7} onSave={onSave} />);
+
+    await user.click(screen.getByLabelText("RPE"));
+    await user.keyboard("9");
+    await user.tab();
+
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 60, actualReps: 8, rpe: 9 });
+  });
+
   it("disables inline controls without disabling the summary state", () => {
     render(<SetChecklistRow {...baseProps} selected disabled />);
 
