@@ -28,6 +28,6 @@ it("counts down in English", () => {
 
 it("says when it started in the language of the app", () => {
   render(timer, { wrapper: Portuguese });
-  expect(screen.getByText("Faltam 1:30")).toBeVisible();
+  expect(screen.getByText("Tempo restante: 1:30")).toBeVisible();
   expect(screen.getByText("Começou às 17:05:09")).toBeInTheDocument();
 });
