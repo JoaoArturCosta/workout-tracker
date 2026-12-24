@@ -651,6 +651,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         });
       });
 
+      it("whatever was sent to another coach about the same week", async () => {
+        await at("2026-08-05T12:00:00Z");
+        await answer("2026-07-27", "To another coach", "ended");
+        expect(await report("2026-08-05")).toEqual({ weekStart: "2026-07-27", checkin: null });
+      });
+
       it("not before one has ended that reaches the start", async () => {
         await at("2026-08-01T12:00:00Z", { startDate: "2026-07-28" });
         expect(await report("2026-08-01")).toBeNull();
@@ -674,6 +680,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         today,
         openDays: { from: "2026-07-27", to: today },
       });
+    });
+  });
+
+  it("offers the client the days from before the start too", async () => {
+    await at("2026-08-05T12:00:00Z", { startDate: "2026-08-04" });
+    const { openDays, sharedFrom } = await mine.week({ date: "2026-08-05", today: "2026-08-05" });
+    expect({ openDays, sharedFrom }).toEqual({
+      openDays: { from: "2026-07-27", to: "2026-08-05" },
+      sharedFrom: "2026-08-04",
     });
   });
 
@@ -717,6 +732,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       expect(after.summary.weightChangeKg).toBe(-1);
       expect(before).toMatchObject({ days: [], checkin: null, changedAt: null });
       expect(before.summary).toEqual((await own("2026-07-22")).summary);
+    });
+
+    // The weight change of this week looks back at the week of the start.
+    it("does not say that a day from before the start was saved later", async () => {
+      await at("2026-08-12T12:00:00Z", { startDate: "2026-07-30" });
+      await logDays("client", { "2026-07-29": { steps: 1 }, "2026-08-04": { steps: 2 } });
+      await db
+        .update(dailyCheckins)
+        .set({ updatedAt: new Date("2026-08-12T11:00:00Z") })
+        .where(eq(dailyCheckins.localDate, "2026-07-29"));
+      expect((await coachWeek("2026-08-04")).changedAt).toEqual(past);
+      expect((await coachWeek("2026-07-30")).changedAt).toBeNull();
     });
 
     it.each([
