@@ -41,8 +41,6 @@ interface ReadinessDependencies {
   sendTestPush(
     input: ReadinessPushPayload
   ): Promise<{ status: "accepted" | "expired" | "rejected" }>;
-  createNonce(): string;
-  createId(): string;
 }
 
 export function createReadinessService(dependencies: ReadinessDependencies) {
@@ -55,11 +53,11 @@ export function createReadinessService(dependencies: ReadinessDependencies) {
     }): Promise<ReadinessAttempt> {
       const startedAt = input.now ?? new Date();
       const attempt: ReadinessAttempt = {
-        id: dependencies.createId(),
+        id: crypto.randomUUID(),
         userId: input.userId,
         deviceId: input.deviceId,
         subscriptionId: input.subscriptionId,
-        nonce: dependencies.createNonce(),
+        nonce: crypto.randomUUID(),
         status: "Pending",
         startedAt,
         expiresAt: new Date(startedAt.getTime() + READINESS_WINDOW_MS),

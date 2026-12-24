@@ -51,8 +51,6 @@ export async function acceptWorkerAck(
     if (ack.event === "ShowResolved") {
       const readiness = createReadinessService({
         repository: createReadinessRepository(db),
-        createId: crypto.randomUUID,
-        createNonce: crypto.randomUUID,
         sendTestPush: async () => ({ status: "rejected" }),
       });
       return readiness.acknowledge({

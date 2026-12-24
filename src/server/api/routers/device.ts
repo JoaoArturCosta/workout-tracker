@@ -302,8 +302,6 @@ export const deviceRouter = createTRPCRouter({
       const runtime = createAlertRuntime();
       const readiness = createReadinessService({
         repository: createReadinessRepository(ctx.db),
-        createId: crypto.randomUUID,
-        createNonce: crypto.randomUUID,
         sendTestPush: async (payload) => {
           const result = await runtime.pushSender.send(record, payload);
           await ctx.db.insert(deliveryEvents).values({
@@ -344,8 +342,6 @@ export const deviceRouter = createTRPCRouter({
     .query(async ({ input, ctx }) => {
       const readiness = createReadinessService({
         repository: createReadinessRepository(ctx.db),
-        createId: crypto.randomUUID,
-        createNonce: crypto.randomUUID,
         sendTestPush: async () => ({ status: "rejected" }),
       });
       return {
