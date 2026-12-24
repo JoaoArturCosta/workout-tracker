@@ -32,7 +32,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what a coach reads", () => {
   const { db, pool } = process.env.TEST_DATABASE_URL
     ? createTestDatabase()
     : ({} as ReturnType<typeof createTestDatabase>);
-  const world = createWorld(db, "c5000000");
+  const world = createWorld(db, "c6000000");
   const harness = createHarness(db, world, matrix);
   const disturbance = createDisturbance(db, world, "coachActive");
 
