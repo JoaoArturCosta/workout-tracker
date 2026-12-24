@@ -116,6 +116,11 @@
       "loading": "A carregar o teu check-in…",
       "failed": "Não foi possível carregar o teu check-in."
     },
+    "clientCheckins": {
+      "offline": "Estás offline. Os check-ins de um cliente só abrem com ligação.",
+      "loading": "A carregar os check-ins…",
+      "failed": "Não foi possível carregar estes check-ins."
+    },
     "tryAgain": "Tentar novamente"
   },
   "home": {
@@ -591,7 +596,8 @@
     "unnamed": "Cliente",
     "programme": "Planos",
     "training": "Treinos",
-    "profile": "Perfil"
+    "profile": "Perfil",
+    "checkins": "Check-ins"
   },
   "programme": {
     "intro": "O teu cliente pode começar e copiar os planos criados por ti, mas não os pode alterar. Os planos do cliente só o cliente pode alterar.",
@@ -734,7 +740,10 @@
     "weeklyOver": "Não enviaste o que escreveste aqui. Entretanto, esta semana pode ter fechado.",
     "weeklyNote": "Notas para o teu treinador",
     "sendWeekly": "Enviar check-in semanal",
-    "saveWeekly": "Guardar check-in semanal"
+    "saveWeekly": "Guardar check-in semanal",
+    "todayLogged": "O dia de hoje está registado.",
+    "todayNotLogged": "Ainda não registaste o dia de hoje.",
+    "open": "Abrir check-in"
   },
   "week": {
     "title": "Semana de {range}",
@@ -749,6 +758,16 @@
     "met": "Atingida",
     "notMet": "Não atingida",
     "notLogged": "Não se regista aqui",
-    "countsFrom": "Estes números contam só os dias a partir de {date}, que são os que o teu treinador vê."
+    "countsFrom": "Estes números contam só os dias a partir de {date}, que são os que o teu treinador vê.",
+    "before": "Semana anterior",
+    "after": "Semana seguinte",
+    "changed": "Última alteração a {date} às {time}",
+    "numbers": "Médias e totais",
+    "weekly": "Check-in semanal",
+    "notSent": "Ainda não enviado.",
+    "dayList": "Dias",
+    "day": "Dia",
+    "steps": "Passos",
+    "noDayLogged": "Nenhum dia registado nesta semana."
   }
 }

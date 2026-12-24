@@ -1,6 +1,7 @@
 import { useTranslations } from "use-intl";
 
 import type { DayDraft } from "@/components/checkins/drafts";
+import { DAY_FIELDS } from "@/components/checkins/is-logged";
 import { DraftFields } from "@/components/coaching/draft-fields";
 import { useFieldText } from "@/components/coaching/profile-fields";
 import { useDraftForm } from "@/components/coaching/use-draft-form";
@@ -11,7 +12,6 @@ import { DAY_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
 import type { TargetValues } from "@/lib/coaching/profile";
 import { formatDayName } from "@/lib/i18n/format";
 
-const DAY_NAMES = Object.keys(DAY_LIMITS) as DayField[];
 /** The Daily target of a field. There is none for the weight, and cardio has one for the week. */
 const isTarget = (name: DayField): name is DayField & keyof TargetValues =>
   Object.hasOwn(TARGET_LIMITS, name);
@@ -60,7 +60,7 @@ export function DayForm({
   return (
     <DraftFields
       form={form}
-      names={DAY_NAMES}
+      names={DAY_FIELDS}
       labels={{ steps: t("steps") }}
       hint={hint}
       compact

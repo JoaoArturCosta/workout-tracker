@@ -116,6 +116,11 @@
       "loading": "Loading your check-in…",
       "failed": "Could not load your check-in."
     },
+    "clientCheckins": {
+      "offline": "You are offline. A client's check-ins open only with a connection.",
+      "loading": "Loading the check-ins…",
+      "failed": "Could not load these check-ins."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -591,7 +596,8 @@
     "unnamed": "Client",
     "programme": "Programme",
     "training": "Training",
-    "profile": "Profile"
+    "profile": "Profile",
+    "checkins": "Check-ins"
   },
   "programme": {
     "intro": "Your client can start and copy the templates from you, but not change them. Only they can change their own.",
@@ -734,7 +740,10 @@
     "weeklyOver": "You did not send what you typed here. This week may have closed since then.",
     "weeklyNote": "Notes for your coach",
     "sendWeekly": "Send weekly check-in",
-    "saveWeekly": "Save weekly check-in"
+    "saveWeekly": "Save weekly check-in",
+    "todayLogged": "Today is logged.",
+    "todayNotLogged": "You have not logged today yet.",
+    "open": "Open check-in"
   },
   "week": {
     "title": "Week of {range}",
@@ -749,6 +758,16 @@
     "met": "Met",
     "notMet": "Not met",
     "notLogged": "Not logged here",
-    "countsFrom": "These numbers count only the days from {date}, which your coach sees."
+    "countsFrom": "These numbers count only the days from {date}, which your coach sees.",
+    "before": "Week before",
+    "after": "Week after",
+    "changed": "Last changed on {date} at {time}",
+    "numbers": "Averages and totals",
+    "weekly": "Weekly check-in",
+    "notSent": "Not sent yet.",
+    "dayList": "Days",
+    "day": "Day",
+    "steps": "Steps",
+    "noDayLogged": "No day is logged in this week."
   }
 }

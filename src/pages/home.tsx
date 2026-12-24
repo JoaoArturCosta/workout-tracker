@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CheckinCard } from "@/components/checkins/checkin-card";
 import { CoachCard } from "@/components/coaching/coach-card";
 import { ReadStatus } from "@/components/read-status";
 import { StoredWorkouts } from "@/components/sessions/stored-workouts";
@@ -214,6 +215,7 @@ export default function HomePage() {
       </div>
 
       <StoredWorkouts />
+      <CheckinCard />
       <CoachCard userId={session.user.id} />
 
       {/* Quick Stats */}

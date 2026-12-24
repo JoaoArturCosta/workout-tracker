@@ -4,6 +4,7 @@ import { useTranslations } from "use-intl";
 import { DayForm } from "@/components/checkins/day-form";
 import { DayStrip } from "@/components/checkins/day-strip";
 import { useCheckinDrafts } from "@/components/checkins/drafts";
+import { isLogged } from "@/components/checkins/is-logged";
 import { WeekForm } from "@/components/checkins/week-form";
 import { WeekNumbers } from "@/components/checkins/week-numbers";
 import { useLocaleChoice } from "@/components/locale-provider";
@@ -15,8 +16,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { useDeviceDate } from "@/hooks/use-device-date";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import type { DayField } from "@/lib/checkins/summary";
-import { DAY_LIMITS } from "@/lib/coaching/limits";
 import { addDays, weekdayOf, weekStartOf } from "@/lib/coaching/weeks";
 import { formatDayName, formatPlainDate, formatPlainRange } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
@@ -24,14 +23,8 @@ import { api, type RouterOutputs } from "@/lib/trpc";
 
 type OwnWeek = RouterOutputs["checkin"]["week"];
 
-const DAY_FIELDS = Object.keys(DAY_LIMITS) as DayField[];
-
 /** The coach can change the targets. Health data does not stay after the page is left. */
 const FRESH = { staleTime: 0, gcTime: 0 } as const;
-
-/** A row whose values were all cleared is not one. */
-const isLogged = (row: OwnWeek["days"][number]) =>
-  DAY_FIELDS.some((field) => row[field] !== null);
 
 /** What a client logs for their coach. */
 export default function CheckInPage() {
