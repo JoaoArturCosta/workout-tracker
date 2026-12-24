@@ -197,18 +197,20 @@ Preconditions:
   $V expect "select count(*) from daily_checkins where local_date = '$(on -16)'" 0
   ```
 
-- **Release a new version while something is typed.** The new version takes over, and its server no longer has the scripts of the old one. `Templates`, which was not opened yet, still opens in the same document, and the value is there afterwards. Once it is cleared, the next page loads the new version.
+- **Release a new version while something is typed.** The new version changes `Templates`, which was not opened yet, takes over, and its server no longer has the old script of that page. The browser drops its copy of it too. The page still opens in the same document, and the value is there afterwards. Once it is cleared, the next page loads the new version.
 
   ```bash
+  release() { client eval "String(window.release)" | grep -q "$1"; }
   client open $BASE/check-in; client wait --text "Save $(on 0 en)"; client eval "navigator.serviceWorker.ready.then(() => true)"; client wait --fn "navigator.serviceWorker.controller !== null"
-  client eval "window.first = navigator.serviceWorker.controller; true"; client find label "Steps" fill "9999"
-  printf 'import { createFileRoute } from "@tanstack/react-router";\n\nexport const Route = createFileRoute("/new-page")({ ssr: false, component: () => <p>Second version</p> });\n' > src/routes/new-page.tsx
-  $V update | tail -1; rm src/routes/new-page.tsx; git checkout src/routeTree.gen.ts
+  client eval "window.first = navigator.serviceWorker.controller; window.release = 'first'"
+  client eval "caches.keys().then(async (names) => { for (const name of names) for (const { url } of await (await caches.open(name)).keys()) if (url.includes('/assets/templates-')) window.script = url.split('?')[0]; return window.script; })" | grep -q templates-; client find label "Steps" fill "9999"
+  cp src/pages/templates.tsx "$EVIDENCE/templates.tsx.txt"; printf '\nObject.assign(globalThis, { release: "second" });\n' >> src/pages/templates.tsx
+  $V update | tail -1; cp "$EVIDENCE/templates.tsx.txt" src/pages/templates.tsx
   client eval "navigator.serviceWorker.getRegistration().then((registration) => registration.update()).then(() => true)"; client wait --fn "navigator.serviceWorker.controller !== window.first"
-  tab() { client click "nav a[href='$1']"; client wait --url "**$1"; client wait 700; } # path
-  tab /templates; client wait --text "Create template"; client eval "window.first !== undefined" | grep -q true
-  client eval "history.go(-1)"; client wait --text "Save $(on 0 en)"; values | grep -q 9999; shoot client checkin-release-en
-  client find label "Steps" fill "9450"; client wait 300; tab /templates; client wait --text "Create template"; client eval "window.first === undefined" | grep -q true
+  client eval "fetch(window.script, { cache: 'reload' }).then(({ status }) => status)" | grep -q 404
+  templates() { client click "nav a[href='/templates']"; client wait --url "**/templates"; client wait --text "Create template"; client wait 700; }
+  templates; release first; client eval "history.go(-1)"; client wait --text "Save $(on 0 en)"; values | grep -q 9999; shoot client checkin-release-en
+  client find label "Steps" fill "9450"; client wait 300; templates; release second
   ```
 
 - **Open it without a connection.** The page comes from the service worker and says what it needs. The device keeps no answer.
