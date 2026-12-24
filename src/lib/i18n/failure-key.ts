@@ -1,4 +1,5 @@
 import { TRPCClientError } from "@trpc/client";
+import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
 import { ZodError } from "zod";
 
 import {
@@ -11,14 +12,35 @@ import {
   type WorkoutTransitionErrorCode,
 } from "@/lib/workouts/state-machine";
 import type en from "@/messages/en.json";
+import type { WorkoutCommandErrorCode } from "@/server/workouts/command-service";
+import type { ControllerErrorCode } from "@/server/workouts/controller-service";
+import type { StartWorkoutErrorCode } from "@/server/workouts/start-workout";
 
 /** A message in the `failure` namespace. */
 export type FailureKey = keyof typeof en.failure;
 
-const LOCAL_CODES: Record<
-  LocalErrorCode | WorkoutTransitionErrorCode,
-  FailureKey
-> = {
+/** The template router has no type for its codes yet. */
+type TemplateErrorCode = "TEMPLATE_NOT_FOUND";
+
+/**
+ * Every `domainErrorCode` of the server. Add a module's own type here, so that
+ * a code without a sentence does not compile. server-codes.test.ts finds the
+ * codes that no type covers.
+ */
+type ServerErrorCode =
+  | StartWorkoutErrorCode
+  | ControllerErrorCode
+  | WorkoutCommandErrorCode
+  | TemplateErrorCode;
+
+type DeviceErrorCode = LocalErrorCode | WorkoutTransitionErrorCode;
+
+/** Another sentence for a code that means something else to one caller. */
+export type FailureOverrides = Partial<
+  Record<ServerErrorCode | DeviceErrorCode | TRPC_ERROR_CODE_KEY, FailureKey>
+>;
+
+const LOCAL_CODES: Record<DeviceErrorCode, FailureKey> = {
   NOT_LOADED: "notLoaded",
   BLOCKED: "readOnly",
   NOT_CONTROLLING: "otherDevice",
@@ -33,13 +55,13 @@ const LOCAL_CODES: Record<
   FINISH_REQUIRES_FINAL_SET: "changeRefused",
 };
 
-/** The `domainErrorCode`s of the server that a person can act on. */
-const SERVER_CODES: Record<string, FailureKey> = {
+export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   WORKOUT_NOT_FOUND: "workoutNotFound",
   WORKOUT_ENDED: "workoutEnded",
   STALE_REVISION: "workoutChanged",
   STALE_CONTROLLER: "otherDevice",
   INVALID_TRANSITION: "changeRefused",
+  START_FAILED: "startFailed",
   TEMPLATE_NOT_FOUND: "templateUnavailable",
   TEMPLATE_ARCHIVED: "templateArchived",
   EMPTY_TEMPLATE: "templateEmpty",
@@ -51,7 +73,16 @@ const SERVER_CODES: Record<string, FailureKey> = {
 };
 
 /** Phones hold blocks written by older versions, so no code may leave. */
-const BLOCK_CODES: Record<string, FailureKey> = {
+const BLOCK_CODES: Partial<
+  Record<
+    | ServerErrorCode
+    | TRPC_ERROR_CODE_KEY
+    | "VALIDATION_ERROR"
+    | "NETWORK_ERROR"
+    | "UNKNOWN_ERROR",
+    FailureKey
+  >
+> = {
   WORKOUT_NOT_FOUND: "blockedNotFound",
   NOT_FOUND: "blockedNotFound",
   INVALID_TRANSITION: "blockedInvalid",
@@ -67,11 +98,10 @@ const lookUp = (
   code: string | null | undefined
 ) => (code && Object.hasOwn(keys, code) ? keys[code] : undefined);
 
-interface FailureOptions {
+export interface FailureOptions {
   /** Shown when nothing better is known. */
   fallback?: FailureKey;
-  /** By domain code or tRPC code, where it means something else here. */
-  overrides?: Record<string, FailureKey>;
+  overrides?: FailureOverrides;
 }
 
 /** `data` is set only when our own API answered. */
@@ -103,7 +133,7 @@ function describe(error: unknown) {
 
 function explain(
   error: unknown,
-  overrides: Record<string, FailureKey>
+  overrides: FailureOverrides
 ): FailureKey | undefined {
   if (
     error instanceof LocalWorkoutError ||
