@@ -316,6 +316,39 @@ describe("SetChecklistRow", () => {
     expect(onComplete).toHaveBeenCalledWith({ externalLoadKg: 0, actualReps: 8, rpe: null });
   });
 
+  it("completes a timed set with the typed load, seconds and RPE", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn(async () => true);
+    render(<SetChecklistRow {...baseProps} mode="Duration" targetSeconds={60} selected prior={{ externalLoadKg: 10, actualReps: null, actualSeconds: 30, rpe: 7 }} onComplete={onComplete} />);
+    expect(screen.getByLabelText("Seconds")).toHaveValue(30);
+
+    await user.click(screen.getByLabelText("Weight"));
+    await user.keyboard("12,25");
+    await user.click(screen.getByLabelText("Seconds"));
+    await user.keyboard("45");
+    await user.click(screen.getByLabelText("RPE"));
+    await user.keyboard("9");
+    await user.click(screen.getByRole("checkbox", { name: "Complete Squat set 1" }));
+
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({ externalLoadKg: 12.25, actualSeconds: 45, rpe: 9 });
+  });
+
+  it.each([
+    ["Weight", "12,25", { externalLoadKg: 12.25, actualSeconds: 30, rpe: 7 }],
+    ["Seconds", "45", { externalLoadKg: 10, actualSeconds: 45, rpe: 7 }],
+    ["RPE", "9", { externalLoadKg: 10, actualSeconds: 30, rpe: 9 }],
+  ])("saves the %s typed in a completed timed set, and keeps the rest", async (label, text, saved) => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => true);
+    render(<SetChecklistRow {...baseProps} mode="Duration" targetSeconds={60} status="Completed" current={false} selected externalLoadKg={10} actualSeconds={30} rpe={7} onSave={onSave} />);
+
+    await user.click(screen.getByLabelText(label));
+    await user.keyboard(text);
+    await user.tab();
+
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(saved);
+  });
+
   it("disables inline controls without disabling the summary state", () => {
     render(<SetChecklistRow {...baseProps} selected disabled />);
 
