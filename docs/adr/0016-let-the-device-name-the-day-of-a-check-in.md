@@ -20,7 +20,7 @@ A daily check-in is about a day where the client is, and only their device knows
 - The latest week whose last day has come. On the Check-in day that is the week that ended the day before. The server names it in `report`, and the form shows its dates.
 - On the last day of a week, the week before it comes first if it was not sent.
 - `week_start` is a Check-in day, so a feature that changes the Check-in day must move `weekly_checkins` with `daily_targets`.
-- A weekly check-in is saved whole. A day is saved field by field, so a page left open on another device does not undo a newer value.
+- A save carries only the values that changed, for a day and for a week, so a page left open on another device does not undo a newer one. The first save of a week needs all six scores. The server decides whether it is the first, and refuses with `CHECKIN_WEEK_INCOMPLETE`.
 
 ## What the numbers mean
 

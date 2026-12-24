@@ -36,13 +36,11 @@ export function WeekForm({
   const { locale } = useLocaleChoice();
   const form = useDraftForm<Weekly>({
     limits: WEEKLY_LIMITS,
-    schema: SaveWeekSchema,
+    schema: SaveWeekSchema.innerType(),
     saved,
     typed,
     setTyped,
-    // The server replaces the whole answer. The form refuses a missing score.
-    save: (changes) =>
-      save(SaveWeekSchema.parse({ weekStart, summary: null, ...saved, ...changes })),
+    save: (changes) => save(SaveWeekSchema.parse({ weekStart, ...changes })),
   });
   return (
     <Card>

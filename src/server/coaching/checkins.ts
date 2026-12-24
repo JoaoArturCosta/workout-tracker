@@ -1,7 +1,12 @@
 import { and, asc, count, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
-import type { DayToSave, OwnWeekToRead, WeekToSave } from "@/lib/checkins/input";
+import {
+  hasEveryScore,
+  type DayToSave,
+  type OwnWeekToRead,
+  type WeekToSave,
+} from "@/lib/checkins/input";
 import { summarizeWeek } from "@/lib/checkins/summary";
 import {
   isDayOpen,
@@ -171,7 +176,7 @@ export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values
     return ok;
   });
 
-/** Replaces the whole answer about one Coaching week. */
+/** Changes only the answers that were sent. The first time, every score must be. */
 export const saveWeek = (
   { membership }: LockedAthlete,
   { weekStart, ...answers }: WeekToSave
@@ -188,14 +193,29 @@ export const saveWeek = (
       return yield* refuse("CHECKIN_WEEK_NOT_OPEN");
     }
     const changes = { ...answers, updatedAt };
-    yield* tx.run((q) =>
+    if (hasEveryScore(answers)) {
+      yield* tx.run((q) =>
+        q
+          .insert(weeklyCheckins)
+          .values({ relationshipId, weekStart, ...changes })
+          .onConflictDoUpdate({
+            target: [weeklyCheckins.relationshipId, weeklyCheckins.weekStart],
+            set: changes,
+          })
+      );
+      return ok;
+    }
+    const corrected = yield* tx.run((q) =>
       q
-        .insert(weeklyCheckins)
-        .values({ relationshipId, weekStart, ...changes })
-        .onConflictDoUpdate({
-          target: [weeklyCheckins.relationshipId, weeklyCheckins.weekStart],
-          set: changes,
-        })
+        .update(weeklyCheckins)
+        .set(changes)
+        .where(
+          and(
+            eq(weeklyCheckins.relationshipId, relationshipId),
+            eq(weeklyCheckins.weekStart, weekStart)
+          )
+        )
+        .returning({ id: weeklyCheckins.id })
     );
-    return ok;
+    return corrected.length > 0 ? ok : yield* refuse("CHECKIN_WEEK_INCOMPLETE");
   });

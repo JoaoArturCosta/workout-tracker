@@ -37,10 +37,8 @@ export type DayToSave = z.infer<typeof SaveDaySchema>;
 const score = ({ min, max }: (typeof SCORE_LIMITS)[keyof typeof SCORE_LIMITS]) =>
   z.number().int().min(min).max(max);
 
-/** Saved whole. Every score is needed, and only the text can be empty. */
-export const SaveWeekSchema = z
+const AnswersSchema = z
   .object({
-    weekStart: CheckinDateSchema,
     adherence: score(SCORE_LIMITS.adherence),
     hunger: score(SCORE_LIMITS.hunger),
     sleepQuality: score(SCORE_LIMITS.sleepQuality),
@@ -49,8 +47,23 @@ export const SaveWeekSchema = z
     drive: score(SCORE_LIMITS.drive),
     summary: text(WEEKLY_NOTE_LIMIT),
   })
-  .strict();
+  .partial();
+/**
+ * An answer that is absent stays as it is. The first time every score is needed, and
+ * only the server knows whether it is the first. A score cannot be cleared.
+ */
+export const SaveWeekSchema = AnswersSchema.extend({ weekStart: CheckinDateSchema })
+  .strict()
+  .refine(
+    (week) => AnswersSchema.keyof().options.some((name) => week[name] !== undefined),
+    "Send at least one answer"
+  );
 export type WeekToSave = z.infer<typeof SaveWeekSchema>;
+
+export const hasEveryScore = (answers: z.infer<typeof AnswersSchema>) =>
+  (Object.keys(SCORE_LIMITS) as (keyof typeof SCORE_LIMITS)[]).every(
+    (name) => answers[name] !== undefined
+  );
 
 /** `date` is any day of the week to show. `today` is the date on the device. */
 export const OwnWeekSchema = z

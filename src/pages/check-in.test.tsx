@@ -294,7 +294,7 @@ describe("the weekly form", () => {
     expect(sent(view, "checkin.saveWeek")).toEqual([]);
   });
 
-  it("can be corrected once it is sent, and keeps the rest", async () => {
+  it("sends only what was corrected once it is sent, and keeps the rest", async () => {
     itIs("2027-02-08T09:00");
     const server = checkinServer();
     const answers = { adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9, summary: "Boa" };
@@ -306,9 +306,18 @@ describe("the weekly form", () => {
     await user.click(await screen.findByRole("button", { name: "Save weekly check-in" }));
     await waitFor(() =>
       expect(sent(view, "checkin.saveWeek")).toEqual([
-        { weekStart: "2027-02-01", ...answers, hunger: 5 },
+        { weekStart: "2027-02-01", hunger: 5 },
       ])
     );
+    await user.clear(await field("Notes for your coach"));
+    await user.click(await screen.findByRole("button", { name: "Save weekly check-in" }));
+    await waitFor(() =>
+      expect(server.weeklies.get("2027-02-01")).toEqual({ ...answers, hunger: 5, summary: null })
+    );
+    expect(sent(view, "checkin.saveWeek").at(-1)).toEqual({
+      weekStart: "2027-02-01",
+      summary: null,
+    });
   });
 
   it("is about the earlier week until that one is sent", async () => {

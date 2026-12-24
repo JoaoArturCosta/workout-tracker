@@ -44,7 +44,7 @@ export const checkinRouter = createTRPCRouter({
       )
     ),
 
-  /** A week that has ended. `week` names it in `report`. */
+  /** Send only the answers that changed. `week` names the week in `report`. */
   saveWeek: protectedProcedure
     .input(SaveWeekSchema)
     .output(OkOutput)

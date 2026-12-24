@@ -323,7 +323,54 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         (row) => row.relationshipId === relationship[name] && row.weekStart === weekStart
       );
 
-    it("is saved whole, and again when it is corrected", async () => {
+    it("changed from an old page keeps a newer note and score", async () => {
+      await mine.saveWeek({ weekStart, ...WEEK });
+      // One page read that answer. Then another device corrected it.
+      await mine.saveWeek({ weekStart, energy: 2, summary: "A newer note" });
+      await mine.saveWeek({ weekStart, hunger: 9 });
+      expect(await weekOf("active", weekStart)).toMatchObject([
+        { ...WEEK, hunger: 9, energy: 2, summary: "A newer note" },
+      ]);
+      await mine.saveWeek({ weekStart, summary: null });
+      expect(await weekOf("active", weekStart)).toMatchObject([
+        { ...WEEK, hunger: 9, energy: 2, summary: null },
+      ]);
+    });
+
+    it("needs every score the first time, whatever another coach was sent", async () => {
+      await answer(weekStart, "To another coach", "ended");
+      const before = await stored();
+      for (const missing of Object.keys(SCORES)) {
+        const some = { ...WEEK, [missing]: undefined };
+        expect({ missing, answer: await refusal(mine.saveWeek({ weekStart, ...some })) }).toEqual({
+          missing,
+          answer: "CHECKIN_WEEK_INCOMPLETE",
+        });
+      }
+      expect(await refusal(mine.saveWeek({ weekStart, summary: "Only a note" }))).toBe(
+        "CHECKIN_WEEK_INCOMPLETE"
+      );
+      expect(await stored()).toEqual(before);
+      await mine.saveWeek({ weekStart, ...SCORES });
+      expect(await weekOf("active", weekStart)).toMatchObject([{ ...SCORES, summary: null }]);
+    });
+
+    it("keeps each change when several devices correct it at once", async () => {
+      await mine.saveWeek({ weekStart, ...WEEK });
+      for (let round = 0; round < ROUNDS; round++) {
+        const hunger = round % 11;
+        await Promise.all([
+          mine.saveWeek({ weekStart, hunger }),
+          mine.saveWeek({ weekStart, energy: 10 - hunger }),
+          mine.saveWeek({ weekStart, summary: `Note ${round}` }),
+        ]);
+        expect(await weekOf("active", weekStart)).toMatchObject([
+          { ...WEEK, hunger, energy: 10 - hunger, summary: `Note ${round}` },
+        ]);
+      }
+    });
+
+    it("is stored for one relationship, and changes nothing else", async () => {
       const others = async () => {
         const { days, weeks } = await stored();
         return { days, weeks: weeks.filter((row) => row.weekStart !== weekStart) };
@@ -927,9 +974,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
           expect(written()).toBe(before + 1);
         }
         const before = { rows: await stored(), written: written() };
-        // The table takes a week without a score. The form does not.
+        // The table takes a week without a score. The input does not.
         const more = field === "summary" ? ["a\0b", 1] : [null, 0.5, "1"];
-        for (const value of [...outside, ...more, undefined]) {
+        for (const value of [...outside, ...more]) {
           expect({ field, value, status: await save({ [field]: value }) }).toEqual({
             field,
             value,
@@ -947,6 +994,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       ]) {
         expect({ more, status: await save(more) }).toEqual({ more, status: 400 });
       }
+      const nothing = await post("client", "checkin.saveWeek", { weekStart: week.weekStart });
+      expect(nothing.status).toBe(400);
     });
 
     it.each([

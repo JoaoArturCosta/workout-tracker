@@ -1,4 +1,5 @@
 import { refuse } from "@/test/api";
+import type { WeekToSave } from "@/lib/checkins/input";
 import { summarizeWeek, type DayValues } from "@/lib/checkins/summary";
 import { offeredDays, weeksToReport } from "@/lib/checkins/window";
 import type { TargetValues } from "@/lib/coaching/profile";
@@ -28,6 +29,15 @@ export const NO_TARGETS: TargetValues = {
   cardioMinutesWeek: null,
   workoutsWeek: null,
   waterL: null,
+};
+
+const NO_SCORES = {
+  adherence: null,
+  hunger: null,
+  sleepQuality: null,
+  energy: null,
+  stress: null,
+  drive: null,
 };
 
 /** The check-ins of one client whose Check-in day is Monday, as the server keeps them. */
@@ -88,9 +98,10 @@ export function checkinServer({
           days.set(date, { ...NO_DAY, ...days.get(date), ...values });
           return { ok: true };
         },
-        "checkin.saveWeek": ({ weekStart, ...answers }: { weekStart: string } & Weekly) => {
+        "checkin.saveWeek": ({ weekStart, ...answers }: WeekToSave) => {
           this.broken.save?.();
-          weeklies.set(weekStart, answers);
+          const now = weeklies.get(weekStart) ?? { ...NO_SCORES, summary: null };
+          weeklies.set(weekStart, { ...now, ...answers });
           return { ok: true };
         },
       };
