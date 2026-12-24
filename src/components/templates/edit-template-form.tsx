@@ -2,7 +2,6 @@ import { ReadStatus } from "@/components/read-status";
 import { TemplateForm } from "@/components/templates/template-form";
 import { toast } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { failureKey } from "@/lib/i18n/failure-key";
 import { api } from "@/lib/trpc";
 
 export function EditTemplateForm({
@@ -23,7 +22,7 @@ export function EditTemplateForm({
       toast.success("Template updated");
       onSuccess();
     },
-    onError: (error) => report(failureKey(error)),
+    onError: (error) => report(error),
   });
 
   if (!query.data) return <ReadStatus what="template" query={query} />;

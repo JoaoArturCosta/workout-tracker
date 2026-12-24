@@ -24,8 +24,8 @@ import { ControllerControls } from "@/components/sessions/controller-controls";
 import { exportLocalCopy } from "@/components/sessions/export-local-copy";
 import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
 import { useOnline } from "@/hooks/use-online";
+import { useLatest } from "@/hooks/use-latest";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { failureKey } from "@/lib/i18n/failure-key";
 import { ArrowLeft, Download, LogIn } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
@@ -42,6 +42,7 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const report = useReportFailure();
   const t = useTranslations("workout");
   const tSync = useTranslations("sync");
+  const latestSync = useLatest(tSync);
   const tControl = useTranslations("deviceControl");
   const tFailure = useTranslations("failure");
   const deviceId = useDeviceId();
@@ -74,7 +75,7 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const priorQueryEnabled = isAuthenticated && !!workout?.templateId && !!selected && selected.status !== "Completed";
   const priorQuery = api.session.getPriorSetValues.useQuery(priorQueryInput, { enabled: priorQueryEnabled });
 
-  const exportArchive = local?.archived && <Button variant="outline" size="sm" onClick={() => void exportLocalCopy(sessionId).catch((error: unknown) => report(failureKey(error, { fallback: "storage" })))}><Download />{t("exportRecovery")}</Button>;
+  const exportArchive = local?.archived && <Button variant="outline" size="sm" onClick={() => void exportLocalCopy(sessionId).catch((error: unknown) => report(error, { fallback: "storage" }))}><Download />{t("exportRecovery")}</Button>;
 
   if (view.type === "loading") return <div className="container mx-auto p-6">{t("loading")}</div>;
   if (view.type === "signed-out") return <SignInRequired>{t("signIn")}</SignInRequired>;
@@ -106,7 +107,7 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   };
   const useServer = async () => {
     if (await takeServerVersion()) return;
-    toast.info(tSync("serverGone"));
+    toast.info(latestSync.current("serverGone"));
   };
 
   const ended = view.type === "ended";

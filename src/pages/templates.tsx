@@ -14,7 +14,6 @@ import { EditTemplateForm } from "@/components/templates/edit-template-form";
 import { Clock, Copy, Edit, Plus, Archive, RotateCcw, Dumbbell } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { failureKey } from "@/lib/i18n/failure-key";
 import { TEMPLATE_NAME_MAX } from "@/lib/schemas";
 
 // Legacy and expanded template rows coexist until the contract migration.
@@ -42,7 +41,7 @@ export default function TemplatesPage() {
   const refreshTemplates = () => void utils.template.getAll.invalidate();
   const templates = ((query.data ?? []) as AnyRecord[]);
   const report = useReportFailure();
-  const onError = (error: unknown) => report(failureKey(error, { overrides: { NOT_FOUND: "templateUnavailable" } }));
+  const onError = (error: unknown) => report(error, { overrides: { NOT_FOUND: "templateUnavailable" } });
   const duplicate = templateApi.duplicate.useMutation({ onSuccess: () => { toast.success(t("duplicated")); refreshTemplates(); }, onError });
   const archive = templateApi.archive.useMutation({ onSuccess: () => { toast.success(t("archived")); refreshTemplates(); }, onError });
   const restore = templateApi.restore.useMutation({ onSuccess: () => { toast.success(t("restored")); refreshTemplates(); }, onError });

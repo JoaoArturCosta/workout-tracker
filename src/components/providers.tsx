@@ -8,7 +8,6 @@ import { ServiceWorkerRegistration } from "@/components/service-worker-registrat
 import { useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { failureKey } from "@/lib/i18n/failure-key";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -82,7 +81,7 @@ function QueryProvider({ children }: ProvidersProps) {
           mutations: {
             retry: false,
             // For mutations that have no onError of their own.
-            onError: (error: unknown) => report(failureKey(error)),
+            onError: (error: unknown) => report(error),
           },
         },
       })

@@ -1,9 +1,9 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithApi } from "@/test/api";
-import { English, Marked, Portuguese, untranslatedText } from "@/test/locale";
+import { English, Marked, Portuguese, speak, Switching, untranslatedText } from "@/test/locale";
 import TemplatesPage from "./templates";
 
 const mocks = vi.hoisted(() => ({ auth: "authenticated" }));
@@ -84,5 +84,18 @@ describe("the template list", () => {
     open(English);
     expect(await card("Push")).toBe("PushDay 12 exercises4 sets210 sec restBench8-12 repsExercise45 sec");
     expect(await card("Old")).toBe("OldDay 11 exercisesArchived1 sets30 sec restExercise45 sec");
+  });
+
+  it("confirms in the language of that moment", async () => {
+    let answer: (value: object) => void = () => {};
+    const { request } = renderWithApi(<TemplatesPage />, {
+      "template.getAll": () => [push],
+      "template.archive": () => new Promise<object>((resolve) => { answer = resolve; }),
+    }, { wrapper: Switching });
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith("template.archive", { id: "p" }));
+    act(() => speak("pt-PT"));
+    answer(push);
+    expect(await screen.findByText("Plano arquivado")).toBeVisible();
   });
 });

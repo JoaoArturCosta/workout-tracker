@@ -7,8 +7,8 @@ import { toast } from "@/components/ui/toast";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
 import { useDeviceId } from "@/hooks/use-device-id";
+import { useLatest } from "@/hooks/use-latest";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { failureKey } from "@/lib/i18n/failure-key";
 import {
   adoptServer,
   ANY_ACCOUNT,
@@ -25,7 +25,7 @@ type State =
 
 /** Start a workout from a template on this device, then open it. */
 export function useStartWorkout() {
-  const t = useTranslations("startWorkout");
+  const t = useLatest(useTranslations("startWorkout"));
   const navigate = useNavigate();
   const confirm = useConfirm();
   const report = useReportFailure();
@@ -57,14 +57,14 @@ export function useStartWorkout() {
           if (!unsynced.some(({ sessionId }) => sessionId === current.id)) {
             return false;
           }
-          toast.error(t("notSynced", { name }));
+          toast.error(t.current("notSynced", { name }));
           return true;
         };
         if (await hasUnsynced()) return;
         const replace = await confirm({
-          title: t("replaceTitle", { name }),
-          description: t("replaceBody"),
-          confirmLabel: t("replaceConfirm"),
+          title: t.current("replaceTitle", { name }),
+          description: t.current("replaceBody"),
+          confirmLabel: t.current("replaceConfirm"),
         });
         if (!replace) return;
         // Another tab may have changed it while the question was open.
@@ -81,14 +81,14 @@ export function useStartWorkout() {
       await adoptServer(session)
         .then(() => dropReplacedWorkouts(session.userId, session.id, Date.now()))
         .catch(() => undefined);
-      toast.success(t("started"));
+      toast.success(t.current("started"));
       refreshWorkoutReads(utils);
       void navigate({
         to: "/sessions/$sessionId",
         params: { sessionId: session.id },
       });
     } catch (error) {
-      report(failureKey(error, { fallback: "startFailed" }));
+      report(error, { fallback: "startFailed" });
     } finally {
       setState({ type: "idle" });
     }

@@ -1,10 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { refuse, renderWithApi } from "@/test/api";
-import { Marked, untranslatedText } from "@/test/locale";
+import { Marked, speak, Switching, untranslatedText } from "@/test/locale";
 import { useStartWorkout } from "./use-start-workout";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
@@ -25,8 +25,8 @@ function Starter() {
   return <button data-testid="start" onClick={() => void startWorkout("template")} />;
 }
 
-async function start(handlers: Parameters<typeof renderWithApi>[1]) {
-  const view = renderWithApi(<Starter />, handlers, { wrapper: Marked });
+async function start(handlers: Parameters<typeof renderWithApi>[1], wrapper = Marked) {
+  const view = renderWithApi(<Starter />, handlers, { wrapper });
   await userEvent.click(screen.getByTestId("start"));
   return view;
 }
@@ -82,4 +82,17 @@ it.each([
   });
   expect(await screen.findByText(`⟦${sentence}⟧`)).toBeVisible();
   expect(untranslatedText()).toEqual([]);
+});
+
+// Last: its toast stays, and would be untranslated text to the others.
+it("says so in the language of that moment", async () => {
+  let answer: (value: object) => void = () => {};
+  const { request } = await start({
+    "session.getCurrent": () => null,
+    "session.start": () => new Promise<object>((resolve) => { answer = resolve; }),
+  }, Switching);
+  await waitFor(() => expect(request).toHaveBeenCalledWith("session.start", expect.anything()));
+  act(() => speak("pt-PT"));
+  answer({ id: "new", userId: "me" });
+  expect(await screen.findByText("Treino iniciado")).toBeVisible();
 });
