@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq, and, ilike } from "drizzle-orm";
+import { eq, and, ilike, isNull, sql } from "drizzle-orm";
 import {
   createTRPCRouter,
   publicProcedure,
@@ -9,19 +9,26 @@ import { exercises } from "@/lib/db/schema";
 import {
   CreateExerciseSchema,
   ExerciseFilterSchema,
-  MuscleGroupEnum,
 } from "@/lib/schemas";
 import { Db } from "@/server/effect/db";
 import { runProcedure } from "@/server/effect/trpc";
 import { deleteExercise, updateExercise } from "@/server/exercises/service";
 
 export const exerciseRouter = createTRPCRouter({
-  // Get all exercises (public - includes default exercises)
+  // Get all exercises (public - signed out, only the shared library)
   getAll: publicProcedure
     .input(ExerciseFilterSchema)
     .query(async ({ input, ctx }) => {
       // Build where conditions
       const conditions = [];
+
+      if (!ctx.session?.user) {
+        // is_custom is nullable, and an unmarked row belongs to the library.
+        conditions.push(
+          isNull(exercises.userId),
+          sql`${exercises.isCustom} is not true`
+        );
+      }
 
       if (input.muscleGroup) {
         conditions.push(eq(exercises.muscleGroup, input.muscleGroup));
@@ -44,48 +51,6 @@ export const exerciseRouter = createTRPCRouter({
               .where(and(...conditions))
               .orderBy(exercises.name)
           : await ctx.db.select().from(exercises).orderBy(exercises.name);
-
-      return result;
-    }),
-
-  // Get user's custom exercises (protected)
-  getCustom: protectedProcedure.query(async ({ ctx }) => {
-    const result = await ctx.db
-      .select()
-      .from(exercises)
-      .where(
-        and(
-          eq(exercises.userId, ctx.session.user.id),
-          eq(exercises.isCustom, true)
-        )
-      )
-      .orderBy(exercises.name);
-
-    return result;
-  }),
-
-  // Get exercise by ID
-  getById: publicProcedure
-    .input(z.object({ id: z.string().uuid() }))
-    .query(async ({ input, ctx }) => {
-      const result = await ctx.db
-        .select()
-        .from(exercises)
-        .where(eq(exercises.id, input.id))
-        .limit(1);
-
-      return result[0] || null;
-    }),
-
-  // Get exercises by muscle group
-  getByMuscleGroup: publicProcedure
-    .input(z.object({ muscleGroup: MuscleGroupEnum }))
-    .query(async ({ input, ctx }) => {
-      const result = await ctx.db
-        .select()
-        .from(exercises)
-        .where(eq(exercises.muscleGroup, input.muscleGroup))
-        .orderBy(exercises.name);
 
       return result;
     }),
@@ -132,34 +97,4 @@ export const exerciseRouter = createTRPCRouter({
         Db.use((db) => db.transaction(deleteExercise(ctx.session.user.id, input.id)))
       )
     ),
-
-  // Search exercises
-  search: publicProcedure
-    .input(
-      z.object({
-        query: z.string().min(1),
-        muscleGroup: MuscleGroupEnum.optional(),
-        includeCustom: z.boolean().default(true),
-      })
-    )
-    .query(async ({ input, ctx }) => {
-      const conditions = [ilike(exercises.name, `%${input.query}%`)];
-
-      if (input.muscleGroup) {
-        conditions.push(eq(exercises.muscleGroup, input.muscleGroup));
-      }
-
-      if (!input.includeCustom) {
-        conditions.push(eq(exercises.isCustom, false));
-      }
-
-      const result = await ctx.db
-        .select()
-        .from(exercises)
-        .where(and(...conditions))
-        .orderBy(exercises.name)
-        .limit(20);
-
-      return result;
-    }),
 });
