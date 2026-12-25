@@ -519,33 +519,78 @@ describe("the check-in page", () => {
     expect(screen.queryByLabelText("Steps")).toBeNull();
   });
 
-  it("keeps what was typed when the coaching ends, and cannot save it", async () => {
-    itIs("2027-02-08T09:00");
-    const server = checkinServer();
-    open(server);
-    await user.type(await field("Notes for your coach"), "Boa semana");
-    await user.type(await field("Steps"), "9000");
-    // The server still takes today, as the client's own day, and refuses the week.
-    server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
-    await user.click(await save("Monday, February 8"));
-    const ended = /^You have no coach right now, so nothing here can be saved/;
-    expect(await screen.findByText(ended)).toBeVisible();
-    expect(server.days.get("2027-02-08")).toMatchObject({ steps: 9000 });
-    expect(await field("Steps")).toHaveValue("9000");
-    expect(await field("Notes for your coach")).toHaveValue("Boa semana");
-    expect(await save("Monday, February 8")).toBeDisabled();
-    expect(await screen.findByRole("button", { name: "Send weekly check-in" })).toBeDisabled();
-    // Also when it is another day by now.
-    itIs("2027-02-09T00:10");
-    comeBack();
-    await act(async () => {});
-    expect(await field("Steps")).toHaveValue("9000");
-    expect(screen.getByText(ended)).toBeVisible();
-    await user.clear(await field("Steps"));
-    expect(await field("Notes for your coach")).toHaveValue("Boa semana");
-    await user.clear(await field("Notes for your coach"));
-    expect(await screen.findByText(/so there is no check-in to fill in/)).toBeVisible();
-    expect(screen.queryByLabelText("Steps")).toBeNull();
+  describe("when the coaching ends while someone types", () => {
+    const ended =
+      "You have no coach right now, so your check-in is closed. You can log today's weight on Progress. What you typed here and did not save stays until you leave this page, so you can copy it.";
+
+    it("saves today, and keeps only what was not sent", async () => {
+      itIs("2027-02-08T09:00");
+      const server = checkinServer();
+      open(server);
+      await user.type(await field("Notes for your coach"), "Boa semana");
+      await user.type(await field("Weight (kg)"), "72,9");
+      // The server still takes today, as the client's own day, and refuses the week.
+      server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
+      await user.click(await save("Monday, February 8"));
+      expect(await screen.findByText(ended)).toBeVisible();
+      expect(screen.getByText("Saved")).toBeVisible();
+      expect(server.days.get("2027-02-08")).toMatchObject({ weightKg: 72.9 });
+      // It shows what was stored, and nothing says that it is unsaved.
+      expect(await day("Monday, February 8, logged")).toBeVisible();
+      expect(await field("Weight (kg)")).toHaveValue("72.9");
+      expect(await save("Monday, February 8")).toBeDisabled();
+      expect(await field("Notes for your coach")).toHaveValue("Boa semana");
+      expect(await screen.findByRole("button", { name: "Send weekly check-in" })).toBeDisabled();
+      // Also when it is another day by now.
+      itIs("2027-02-09T00:10");
+      comeBack();
+      await act(async () => {});
+      expect(await field("Weight (kg)")).toHaveValue("72.9");
+      expect(screen.getByText(ended)).toBeVisible();
+      await user.clear(await field("Notes for your coach"));
+      expect(await screen.findByText(/so there is no check-in to fill in/)).toBeVisible();
+      expect(screen.queryByLabelText("Steps")).toBeNull();
+    });
+
+    it("has nothing left to keep once everything was saved", async () => {
+      const server = checkinServer();
+      open(server);
+      await user.type(await field("Steps"), "9000");
+      server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
+      await user.click(await save("Wednesday, February 3"));
+      expect(await screen.findByText(/so there is no check-in to fill in/)).toBeVisible();
+      expect(screen.getByText("Saved")).toBeVisible();
+      expect(server.days.get("2027-02-03")).toMatchObject({ steps: 9000 });
+      expect(screen.queryByLabelText("Steps")).toBeNull();
+    });
+
+    it("keeps what the server refused", async () => {
+      const server = checkinServer();
+      open(server);
+      await user.click(await day("Monday, February 1"));
+      await user.type(await field("Steps"), "9000");
+      server.broken.save = refused("CHECKIN_DAY_NOT_OPEN");
+      server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
+      await user.click(await save("Monday, February 1"));
+      expect(await screen.findByText(ended)).toBeVisible();
+      expect(await field("Steps")).toHaveValue("9000");
+      expect(await day("Monday, February 1, not saved")).toBeVisible();
+      expect(await save("Monday, February 1")).toBeDisabled();
+    });
+
+    it("says so in Portuguese", async () => {
+      const server = checkinServer();
+      open(server, { wrapper: Portuguese });
+      await user.type(await field("Peso (kg)"), "72,9");
+      server.broken.save = refused("CHECKIN_DAY_NOT_OPEN");
+      server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
+      await user.click(screen.getByRole("button", { name: "Guardar quarta-feira, 3 de fevereiro" }));
+      expect(
+        await screen.findByText(
+          "Neste momento não tens treinador, por isso o teu check-in está fechado. Podes registar o peso de hoje em Progresso. O que escreveste aqui e não guardaste fica até saíres desta página, para o poderes copiar."
+        )
+      ).toBeVisible();
+    });
   });
 
   it("asks to sign in", () => {
