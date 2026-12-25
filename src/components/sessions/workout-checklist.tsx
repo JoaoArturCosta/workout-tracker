@@ -55,8 +55,8 @@ function getPreferredSetId(exercise: ChecklistExercise) {
 
 export function WorkoutChecklist({ exercises, prior, selectedSetId, onSelectSet, readOnly = false, disabled = false, onCompleteSet, onUncompleteSet, onSkipSet, onSaveSet }: WorkoutChecklistProps) {
   const rows = exercises.flatMap((exercise) => exercise.sets.map((set) => ({ exercise, set })));
-  // Any pending row can be completed directly; the Current set follows the
-  // most recently completed exercise occurrence.
+  // Any pending row can be completed once it is selected; the Current set
+  // follows the most recently completed exercise occurrence.
   const candidates = rows.map(({ exercise, set }) => ({ id: set.id, exerciseOccurrenceId: exercise.id, status: set.status, completedAt: set.completedAt }));
   const currentId = findCurrentSet(candidates)?.id;
   const selectedId = resolveSelection(candidates, selectedSetId)?.id;

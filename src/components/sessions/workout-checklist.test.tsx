@@ -1,6 +1,8 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+
+import { render } from "@/test/locale";
 
 import { useState } from "react";
 
@@ -228,6 +230,29 @@ describe("WorkoutChecklist", () => {
     expect(screen.getByLabelText("Weight")).toHaveFocus();
   });
 
+  it("opens a set on the first tick and completes it, with the values on screen, on the second", async () => {
+    const user = userEvent.setup();
+    const onCompleteSet = vi.fn(async () => true);
+    render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Pending", "Pending"])]} prior={{ externalLoadKg: 50, actualReps: 8, actualSeconds: null, rpe: 7 }} onCompleteSet={onCompleteSet} />);
+    const second = within(screen.getByTestId("set-row-2"));
+    const tick = () => user.click(second.getByRole("checkbox", { name: "Complete Squat set 2" }));
+
+    await user.click(second.getByRole("button", { name: /Set 2 Reps/ }));
+    await user.clear(second.getByLabelText("Reps"));
+    await user.type(second.getByLabelText("Reps"), "9");
+    await user.click(within(screen.getByTestId("set-row-1")).getByRole("button", { name: /Set 1 Reps/ }));
+
+    await tick();
+    expect(onCompleteSet).not.toHaveBeenCalled();
+    expect(screen.getByTestId("set-row-2")).toHaveAttribute("data-selected", "true");
+    expect(second.getByLabelText("Weight")).toHaveValue("50");
+    expect(second.getByLabelText("Reps")).toHaveValue(9);
+    await vi.waitFor(() => expect(second.getByLabelText("Weight")).toHaveFocus());
+
+    await tick();
+    expect(onCompleteSet).toHaveBeenCalledExactlyOnceWith("squat-set-2", { externalLoadKg: 50, actualReps: 9, rpe: 7 });
+  });
+
   it("stays on the set when completion is cancelled", async () => {
     const user = userEvent.setup();
     const onCompleteSet = vi.fn(async () => false);
@@ -269,5 +294,25 @@ describe("WorkoutChecklist", () => {
     await user.click(checkbox);
 
     expect(onUncompleteSet).toHaveBeenCalledWith("squat-set-1");
+  });
+
+  it("keeps a completed set open beside the selected one while its edit is refused", async () => {
+    const user = userEvent.setup();
+    const onSaveSet = vi.fn(async () => true);
+    render(<WorkoutChecklist exercises={[exercise("squat", "Squat", ["Completed", "Pending"])]} onSaveSet={onSaveSet} />);
+    const first = within(screen.getByTestId("set-row-1"));
+
+    await user.click(first.getByRole("button", { name: /Set 1 Reps/ }));
+    await user.clear(first.getByLabelText("Weight"));
+    await user.click(within(screen.getByTestId("set-row-2")).getByRole("button", { name: /Set 2 Reps/ }));
+    expect(screen.getByTestId("set-row-2")).toHaveAttribute("data-selected", "true");
+    expect(first.getByLabelText("Weight")).toHaveValue("");
+    expect(first.getByLabelText("Weight")).toHaveAccessibleDescription(/^Enter a weight/);
+
+    await user.click(first.getByLabelText("Weight"));
+    expect(screen.getByTestId("set-row-1")).toHaveAttribute("data-selected", "true");
+    await user.keyboard("52,5");
+    await user.tab();
+    expect(onSaveSet).toHaveBeenCalledExactlyOnceWith("squat-set-1", { externalLoadKg: 52.5, actualReps: 8, rpe: null });
   });
 });

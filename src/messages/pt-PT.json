@@ -167,5 +167,11 @@
       "sendFailed": "Não foi possível enviar o alerta de teste.",
       "unknown": "Não foi possível configurar os alertas em segundo plano."
     }
+  },
+  "setRow": {
+    "loadRefused": "Escreve um peso de 0 a 1000 kg, com duas casas decimais no máximo.",
+    "repsRefused": "Escreve um número inteiro de 1 a 100.",
+    "secondsRefused": "Escreve um número inteiro de 1 a 3600.",
+    "rpeRefused": "Escreve um número inteiro de 6 a 10 ou deixa em branco."
   }
 }

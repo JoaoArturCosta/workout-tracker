@@ -189,7 +189,9 @@ export const createWorkoutTransaction = (
           rpe: result?.rpe ?? null,
           completedAt: set.completedAt,
           completed: set.status === "Completed",
-          weight: String(result?.externalLoadKg ?? 0),
+          // Nothing reads this old column. It holds less than 1000, and a load
+          // of 1000 overflowed it and blocked every change queued behind it.
+          weight: String(Math.min(result?.externalLoadKg ?? 0, 999.99)),
           reps:
             result?.mode === "Reps" ? result.actualReps : 0,
         })
