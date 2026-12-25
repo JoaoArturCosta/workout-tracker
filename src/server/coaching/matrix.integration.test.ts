@@ -37,6 +37,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
   const seedAll = async () => {
     await world.seed();
     await world.seedAthletes();
+    await world.sendLastWeek();
     return storedRows();
   };
 

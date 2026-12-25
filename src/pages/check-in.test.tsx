@@ -41,6 +41,10 @@ const open = (
 const sent = ({ request }: ReturnType<typeof open>, path = "checkin.saveDay") =>
   request.mock.calls.filter(([called]) => called === path).map(([, input]) => input);
 
+/** What a save names of the page: the coaching, and that nothing was sent yet. */
+const FIRST = { relationshipId: "00000000-0000-4000-8000-000000000001", updatedAt: null };
+const NEXT_COACH = "00000000-0000-4000-8000-000000000002";
+
 const field = (name: string) => screen.findByLabelText(name);
 const day = (name: string | RegExp) => screen.findByRole("button", { name });
 const save = (date: string) => screen.findByRole("button", { name: `Save ${date}` });
@@ -306,6 +310,14 @@ describe("the weekly form", () => {
       ).toBe(`Weekly check-in: ${text}`)
     );
 
+  const NEWER =
+    "This check-in was saved again after you started typing. If you save, what you typed replaces what is saved now.";
+  const EARLIER =
+    "You typed this for an earlier coaching, and it was not sent. Your coach now does not see it. You can copy it from here.";
+  /** The card of a weekly form, by the text under its title. */
+  const cardWith = async (text: string) =>
+    (await screen.findByText(text)).closest<HTMLElement>("[data-slot=card]")!;
+
   it("is sent whole, for the week that ended the day before the Check-in day", async () => {
     itIs("2027-02-08T09:00");
     const view = open(checkinServer());
@@ -324,6 +336,7 @@ describe("the weekly form", () => {
         stress: 10,
         drive: 9,
         summary: "Boa semana",
+        ...FIRST,
       },
     ]);
   });
@@ -351,18 +364,28 @@ describe("the weekly form", () => {
     await user.click(await screen.findByRole("button", { name: "Save weekly check-in" }));
     await waitFor(() =>
       expect(sent(view, "checkin.saveWeek")).toEqual([
-        { weekStart: "2027-02-01", hunger: 5 },
+        { ...FIRST, weekStart: "2027-02-01", hunger: 5, updatedAt: expect.any(String) },
       ])
     );
+    const read = () => {
+      const { checkin } = server.handlers()["checkin.week"]({ date: "2027-02-01", today: "2027-02-08" });
+      return checkin!.updatedAt;
+    };
+    const updatedAt = read();
     await user.clear(await field("Notes for your coach"));
     await user.click(await screen.findByRole("button", { name: "Save weekly check-in" }));
     await waitFor(() =>
       expect(server.weeklies.get("2027-02-01")).toEqual({ ...answers, hunger: 5, summary: null })
     );
     expect(sent(view, "checkin.saveWeek").at(-1)).toEqual({
+      ...FIRST,
       weekStart: "2027-02-01",
       summary: null,
+      updatedAt,
     });
+    // On one device nothing ever says that it was changed elsewhere.
+    expect(screen.queryByText(NEWER)).toBeNull();
+    expect(screen.queryByText(/^Saved now/)).toBeNull();
   });
 
   it("is about the earlier week until that one is sent", async () => {
@@ -430,52 +453,190 @@ describe("the weekly form", () => {
     await user.type(await field("Notes for your coach"), "For the first coach");
     view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
     const first = server;
-    // The same Coaching weeks, from another start.
-    server = checkinServer({ sharedFrom: "2027-02-03" });
+    // The same Coaching weeks, from the same start.
+    server = checkinServer({ relationshipId: NEXT_COACH });
     view.show(page);
-    const note = () => screen.queryByLabelText("Notes for your coach");
-    await waitFor(() => expect(note()).toHaveValue(""));
-    await user.type(await field("Hunger"), "5");
+    const earlier = within(await cardWith(EARLIER));
+    const own = within(
+      await cardWith("Rate the week from 0, the lowest, to 10, the highest. Your coach sees it.")
+    );
+    expect(own.getByLabelText("Notes for your coach")).toHaveValue("");
+    // It is not lost, and it can only be copied or cleared.
+    expect(earlier.getByLabelText("Notes for your coach")).toHaveValue("For the first coach");
+    expect(earlier.getByRole("button")).toBeDisabled();
+    await user.type(own.getByLabelText("Hunger"), "5");
+    expect(earlier.getByLabelText("Hunger")).toHaveValue("");
     view.show(<CheckinDrafts><p>another page</p></CheckinDrafts>);
     server = first;
     view.show(page);
-    await waitFor(() => expect(note()).toHaveValue("For the first coach"));
-    expect(await field("Hunger")).toHaveValue("");
+    const other = async () => within(await cardWith(EARLIER)).getByLabelText("Hunger");
+    await waitFor(async () => expect(await other()).toHaveValue("5"));
+    await user.clear(await other());
+    await waitFor(() => expect(screen.queryByText(EARLIER)).toBeNull());
+    expect(await field("Notes for your coach")).toHaveValue("For the first coach");
   });
 
-  it.fails("does not send to the next coach what was typed for the one before", async () => {
+  it("does not send to the next coach what was typed for the one before", async () => {
     itIs("2027-02-08T09:00");
-    let server = checkinServer({ sharedFrom: "2027-01-04" });
-    open(server, undefined, {
+    let server = checkinServer();
+    const view = open(server, undefined, {
       "checkin.week": (input: never) => server.handlers()["checkin.week"](input),
       "checkin.saveWeek": (input: never) => server.handlers()["checkin.saveWeek"](input),
     });
     await fill();
-    // They accept another coach on another device.
-    server = checkinServer({ sharedFrom: "2027-02-03" });
+    await user.type(await field("Notes for your coach"), "For the first coach");
+    // They accept another coach on another device, from the same day on.
+    server = checkinServer({ relationshipId: NEXT_COACH });
     await user.click(await send());
-    await waitFor(() => expect(document.querySelector(".toast")).toBeVisible());
+    expect(
+      await screen.findByText("This coaching no longer exists or has already ended.")
+    ).toBeVisible();
+    const earlier = within(await cardWith(EARLIER));
+    expect(earlier.getByLabelText("Notes for your coach")).toHaveValue("For the first coach");
+    expect(earlier.getByLabelText("Hunger")).toHaveValue("4");
+    expect(earlier.getByRole("button", { name: "Send weekly check-in" })).toBeDisabled();
+    // Pressing Enter sends nothing either.
+    await user.type(earlier.getByLabelText("Hunger"), "{Enter}");
+    expect(sent(view, "checkin.saveWeek")).toHaveLength(1);
     expect(server.weeklies.size).toBe(0);
+    // The form of the coach they have now is empty, and works.
+    const own = within(
+      await cardWith("Rate the week from 0, the lowest, to 10, the highest. Your coach sees it.")
+    );
+    expect(own.getByLabelText("Hunger")).toHaveValue("");
+    for (const [name, score] of Object.entries(SCORES)) {
+      await user.type(own.getByLabelText(name), score);
+    }
+    await user.click(own.getByRole("button", { name: "Send weekly check-in" }));
+    await waitFor(() =>
+      expect(server.weeklies.get("2027-02-01")).toMatchObject({ hunger: 4, summary: null })
+    );
+    expect(earlier.getByLabelText("Notes for your coach")).toHaveValue("For the first coach");
   });
 
-  it.fails("does not replace, on its first send, what another device sent", async () => {
+  it("does not replace, on its first send, what another device sent", async () => {
     itIs("2027-02-08T09:00");
     const server = checkinServer();
-    open(server);
+    const view = open(server);
     await fill();
+    await user.type(await field("Notes for your coach"), "Mine");
     const newer = {
       adherence: 1,
       hunger: 1,
       sleepQuality: 1,
       energy: 1,
       stress: 1,
-      drive: 1,
+      drive: 9,
       summary: "Newer",
     };
     server.weeklies.set("2027-02-01", newer);
     await user.click(await send());
-    await waitFor(() => expect(document.querySelector(".toast")).toBeVisible());
+    expect(
+      await screen.findByText(
+        "This check-in changed since you opened it, so yours was not sent. Look at what is saved now, then send it again."
+      )
+    ).toBeVisible();
     expect(server.weeklies.get("2027-02-01")).toEqual(newer);
+    // What is stored now, under what they typed.
+    expect(await screen.findByText(NEWER)).toBeVisible();
+    expect(await field("Hunger")).toHaveValue("4");
+    expect(await field("Hunger")).toHaveAccessibleDescription("Saved now: 1");
+    expect(await field("Notes for your coach")).toHaveValue("Mine");
+    expect(await field("Notes for your coach")).toHaveAccessibleDescription("Saved now: Newer");
+    // The same score in both.
+    expect(await field("Drive")).not.toHaveAccessibleDescription();
+    // They keep the newer note, and send the rest.
+    await user.clear(await field("Notes for your coach"));
+    expect(await field("Notes for your coach")).toHaveAccessibleDescription("Saved now: Newer");
+    await user.type(await field("Notes for your coach"), "Newer");
+    await user.click(screen.getByRole("button", { name: "Save weekly check-in" }));
+    await waitFor(() =>
+      expect(server.weeklies.get("2027-02-01")).toMatchObject({ hunger: 4, stress: 10, summary: "Newer" })
+    );
+    expect(sent(view, "checkin.saveWeek")).toHaveLength(2);
+    await waitFor(() => expect(screen.queryByText(NEWER)).toBeNull());
+  });
+
+  it("shows what another device sent before a save, once the page has read it", async () => {
+    itIs("2027-02-08T09:00");
+    const server = checkinServer();
+    open(server);
+    await user.type(await field("Hunger"), "4");
+    const scores = { adherence: 1, hunger: 1, sleepQuality: 1, energy: 1, stress: 1, drive: 1 };
+    server.weeklies.set("2027-02-01", { ...scores, summary: null });
+    comeBack();
+    expect(await screen.findByText(NEWER)).toBeVisible();
+    expect(await field("Hunger")).toHaveValue("4");
+    expect(await field("Hunger")).toHaveAccessibleDescription("Saved now: 1");
+    // Nobody typed in this one, so it follows.
+    expect(await field("Energy")).toHaveValue("1");
+    await user.type(await field("Notes for your coach"), "Mine");
+    expect(await field("Notes for your coach")).toHaveAccessibleDescription("Saved now: nothing");
+    await user.click(screen.getByRole("button", { name: "Save weekly check-in" }));
+    await waitFor(() =>
+      expect(server.weeklies.get("2027-02-01")).toEqual({ ...scores, hunger: 4, summary: "Mine" })
+    );
+    await waitFor(() => expect(screen.queryByText(NEWER)).toBeNull());
+  });
+
+  it("does not take its own save for another device's", async () => {
+    itIs("2027-02-08T09:00");
+    const server = checkinServer();
+    let finish = () => {};
+    const view = open(server, undefined, {
+      "checkin.saveWeek": async (input: never) => {
+        await new Promise<void>((resolve) => { finish = resolve; });
+        return server.handlers()["checkin.saveWeek"](input);
+      },
+    });
+    await fill();
+    await user.click(await send());
+    // Typed while it is being sent, so it is left over.
+    await user.type(await field("Hunger"), "{Backspace}5");
+    await act(async () => finish());
+    const again = await screen.findByRole("button", { name: "Save weekly check-in" });
+    await waitFor(() => expect(again).toBeEnabled());
+    expect(await field("Hunger")).toHaveValue("5");
+    expect(screen.queryByText(NEWER)).toBeNull();
+    await user.click(again);
+    await waitFor(() => expect(sent(view, "checkin.saveWeek")).toHaveLength(2));
+    await act(async () => finish());
+    await waitFor(() => expect(server.weeklies.get("2027-02-01")?.hunger).toBe(5));
+  });
+
+  it("says in Portuguese what is stored now, and what was for an earlier coaching", async () => {
+    itIs("2027-02-08T09:00");
+    let server = checkinServer();
+    open(server, { wrapper: Portuguese }, {
+      "checkin.week": (input: never) => server.handlers()["checkin.week"](input),
+      "checkin.saveWeek": (input: never) => server.handlers()["checkin.saveWeek"](input),
+    });
+    await user.type(await field("Notas para o teu treinador"), "Minha");
+    for (const input of screen.getAllByLabelText(/^(Cumprimento|Fome|Qualidade|Energia|Stress|Motivação)/)) {
+      await user.type(input, "4");
+    }
+    const scores = { adherence: 1, hunger: 1, sleepQuality: 1, energy: 1, stress: 1, drive: 1 };
+    server.weeklies.set("2027-02-01", { ...scores, summary: null });
+    await user.click(await screen.findByRole("button", { name: "Enviar check-in semanal" }));
+    expect(
+      await screen.findByText(
+        "Este check-in mudou desde que o abriste, por isso o teu não foi enviado. Vê o que está guardado agora e envia-o novamente."
+      )
+    ).toBeVisible();
+    expect(
+      await screen.findByText(
+        "Este check-in voltou a ser guardado depois de começares a escrever. Se guardares, o que escreveste substitui o que está guardado agora."
+      )
+    ).toBeVisible();
+    expect(screen.getAllByText("Guardado agora: 1")).toHaveLength(6);
+    expect(screen.getByText("Guardado agora: nada")).toBeVisible();
+    server = checkinServer({ relationshipId: NEXT_COACH });
+    comeBack();
+    expect(
+      await screen.findByText(
+        "Escreveste isto para um acompanhamento anterior e não foi enviado. O teu treinador atual não o vê. Podes copiá-lo daqui."
+      )
+    ).toBeVisible();
   });
 
   it("stays while the answers of a new day are read, and when they can't be", async () => {

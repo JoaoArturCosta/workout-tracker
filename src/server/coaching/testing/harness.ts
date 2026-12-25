@@ -14,6 +14,7 @@ import {
   checkinWeekday,
   COACHES,
   currentWeek,
+  LAST_WEEK_SENT_AT,
   RELATIONSHIPS,
   START_DATE,
   type OwnedMarker,
@@ -82,6 +83,8 @@ export interface Ids extends AthleteIds {
   today: string;
   /** The first day of the caller's last whole Coaching week. */
   lastWeek: string;
+  /** The version of the check-in for `lastWeek`, so a change of it is not refused as old. */
+  sentAt: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = {
@@ -237,7 +240,8 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   const asCoach = isAsCoach(path);
   if (asCoach && !isCoach(caller)) return "NOT_A_COACH";
   if (target.client && !isActivePair(caller, target.client)) return "CLIENT_NOT_FOUND";
-  if (target.relationship) {
+  const isNamed = !target.empty?.some(({ field }) => field === "relationshipId");
+  if (target.relationship && isNamed) {
     const row: Relationship | null =
       target.relationship === "unknown" ? null : RELATIONSHIPS[target.relationship];
     const mine = asCoach
@@ -450,6 +454,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         if (key === "invite") return inviteFor(invite);
         if (key === "date") return target.date ?? START_DATE;
         if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
+        if (key === "sentAt") return LAST_WEEK_SENT_AT.toISOString();
         if (key === "today") return TODAY;
         if (key === "lastWeek") return lastWeekOf(caller);
         if (key === "reviewWeek") return lastWeekOf(client);
@@ -485,6 +490,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
           if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
+          if (key === "sentAt") return LAST_WEEK_SENT_AT.toISOString();
           if (key === "version") return NO_VERSION;
           return DATE_IDS.includes(key) ? PROBE_DATE : unknown;
         },
@@ -545,7 +551,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const vary = (more: Target[]) => {
       targets = targets.flatMap((target) => more.map((one) => ({ ...target, ...one })));
     };
-    for (const key of [...FIXED_DATES, "version"]) used.delete(key);
+    for (const key of [...FIXED_DATES, "version", "sentAt"]) used.delete(key);
     if (used.delete("clientId")) vary(people.map((client) => ({ client })));
     if (used.delete("relationshipId")) {
       vary(

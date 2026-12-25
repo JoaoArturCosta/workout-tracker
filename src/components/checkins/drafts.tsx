@@ -6,7 +6,12 @@ import { holdReload } from "@/lib/app-update";
 import type { WEEKLY_LIMITS } from "@/lib/coaching/limits";
 
 export type DayDraft = Typed<DayField>;
-export type WeekDraft = Typed<keyof typeof WEEKLY_LIMITS>;
+export type WeekTyped = Typed<keyof typeof WEEKLY_LIMITS>;
+export interface WeekDraft {
+  readonly typed: WeekTyped;
+  /** The `updatedAt` of the check-in on the screen when they began. Null: none was sent. */
+  readonly over: string | null;
+}
 
 interface WeekDrafts {
   readonly [weekStart: string]: WeekDraft;
@@ -16,8 +21,8 @@ interface Drafts {
   /** The day to log that someone chose, and the date on which they did. */
   readonly chosen: { readonly date: string; readonly on: string } | null;
   readonly days: { readonly [date: string]: DayDraft };
-  /** By the start date of the coaching, then by the first day of the week. */
-  readonly weeks: { readonly [sharedFrom: string]: WeekDrafts };
+  /** By the relationship, then by the first day of the week. */
+  readonly weeks: { readonly [relationshipId: string]: WeekDrafts };
   /** The forms that are being saved, each with a name of its own. */
   readonly saving: readonly string[];
 }
@@ -70,11 +75,8 @@ export function useCheckinDrafts() {
   const { chosen, days, weeks } = drafts;
   return {
     days,
-    /**
-     * What was typed for one coach is not for the next. The answers name no
-     * relationship, so its start date tells them apart.
-     */
-    weeksOf: (sharedFrom: string): WeekDrafts => weeks[sharedFrom] ?? {},
+    /** By the relationship: what was typed for one coach is not for the next. */
+    weeks,
     shownOn: (today: string) => shownOn(today, drafts),
     holdsDraft: holdsDraft(drafts),
     /** In a form that is on the screen: the chosen day, or a week. */
@@ -104,14 +106,33 @@ export function useCheckinDrafts() {
         chosen: shownOn(today, now) === date ? { date, on: today } : now.chosen,
         days: changed(now.days, date, change),
       })),
+    /** `shown` is the `updatedAt` of the check-in on the screen. */
     typeWeek: (
-      sharedFrom: string,
+      relationshipId: string,
       weekStart: string,
-      change: (now: WeekDraft) => WeekDraft
+      shown: string | null,
+      change: (now: WeekTyped) => WeekTyped
     ) =>
       setDrafts((now) => ({
         ...now,
-        weeks: changed(now.weeks, sharedFrom, (own) => changed(own, weekStart, change)),
+        weeks: changed(now.weeks, relationshipId, (own) => {
+          const { [weekStart]: draft = { typed: {}, over: shown }, ...others } = own;
+          const typed = change(draft.typed);
+          return Object.keys(typed).length > 0
+            ? { ...others, [weekStart]: { ...draft, typed } }
+            : others;
+        }),
       })),
+    /** After a save of their own, what they typed since is over what it stored. */
+    rebaseWeek: (relationshipId: string, weekStart: string, over: string | null) =>
+      setDrafts((now) => {
+        const own = now.weeks[relationshipId];
+        const draft = own?.[weekStart];
+        if (!draft) return now;
+        return {
+          ...now,
+          weeks: { ...now.weeks, [relationshipId]: { ...own, [weekStart]: { ...draft, over } } },
+        };
+      }),
   };
 }

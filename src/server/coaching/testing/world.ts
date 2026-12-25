@@ -95,6 +95,9 @@ export type OwnedMarker = Marker & {
   published?: true;
 };
 
+/** When `sendLastWeek` says that the clients sent it. */
+export const LAST_WEEK_SENT_AT = new Date("2026-12-02T10:00:00Z");
+
 /** The first day of the current Coaching week in a relationship with a client. */
 export const currentWeek = (name: RelationshipName) => {
   const { client }: Relationship = RELATIONSHIPS[name];
@@ -171,6 +174,7 @@ export function createWorld(db: Database, block: string) {
     name === activeBeside(name) ? [0, 1] : [0, 1, 2];
   const weeklyId = (name: RelationshipName, n: Nth) => id(names.indexOf(name) + 501 + 100 * n);
   const weeklyText = (name: RelationshipName, n: Nth) => text(name, `weekly${n}`);
+  const lastWeeklyId = (name: RelationshipName) => id(names.indexOf(name) + 901);
   const weeklyStart = (name: RelationshipName, n: Nth) => {
     // A client's other relationships have the same weeks as the Active one, so a query
     // that forgets the relationship finds their rows.
@@ -241,6 +245,16 @@ export function createWorld(db: Database, block: string) {
           visibility: n === 1 ? ("beforeStart" as const) : ("shared" as const),
           values: [weeklyId(of, n), weeklyText(of, n)],
         })),
+        ...(RELATIONSHIPS[of].status === "Active"
+          ? [
+              {
+                owner: client!,
+                of,
+                visibility: "shared" as const,
+                values: [lastWeeklyId(of), text(of, "last-week")],
+              },
+            ]
+          : []),
         // The client never reads these.
         { owner: coach, of, visibility: "private", values: notes },
         ...NTHS.flatMap((n): OwnedMarker[] => {
@@ -427,6 +441,28 @@ export function createWorld(db: Database, block: string) {
       )
     );
   };
+  /**
+   * The last whole week, which a client can still correct, in every Active
+   * relationship. Not part of `seed`: most tests are about a week that was not sent.
+   */
+  const sendLastWeek = () =>
+    db.insert(weeklyCheckins).values(
+      names
+        .filter((name) => RELATIONSHIPS[name].status === "Active")
+        .map((name) => ({
+          id: lastWeeklyId(name),
+          relationshipId: relationship[name],
+          weekStart: addDays(currentWeek(name), -7),
+          adherence: 8,
+          hunger: 4,
+          sleepQuality: 7,
+          energy: 6,
+          stress: 3,
+          drive: 8,
+          summary: text(name, "last-week"),
+          updatedAt: LAST_WEEK_SENT_AT,
+        }))
+    );
   /** Every athlete's templates, workouts and the rest. */
   const seedAthletes = () =>
     Promise.all(athletes.map(({ insert }) => insert(db)));
@@ -448,6 +484,7 @@ export function createWorld(db: Database, block: string) {
     clean,
     seed,
     seedAthletes,
+    sendLastWeek,
   };
 }
 

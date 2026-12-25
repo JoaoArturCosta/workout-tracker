@@ -329,6 +329,7 @@
     "weekNotEnded": "Esta semana ainda não acabou.",
     "weekChanged": "Os números mudaram desde que abriste esta semana. Revê-os e volta a marcar.",
     "reviewChanged": "Este feedback foi alterado noutro dispositivo.",
+    "checkinWeekChanged": "Este check-in mudou desde que o abriste, por isso o teu não foi enviado. Vê o que está guardado agora e envia-o novamente.",
     "checkinWeekIncomplete": "Esta semana ainda não foi enviada. Preenche todas as pontuações para a enviares.",
     "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
   },
@@ -789,6 +790,10 @@
     "weeklyHelp": "Avalia a semana de 0, o mínimo, a 10, o máximo. O teu treinador vê as respostas.",
     "weeklySent": "Já enviaste este. Ainda o podes corrigir.",
     "weeklyOver": "Não enviaste o que escreveste aqui. Entretanto, esta semana pode ter fechado.",
+    "weeklyEarlier": "Escreveste isto para um acompanhamento anterior e não foi enviado. O teu treinador atual não o vê. Podes copiá-lo daqui.",
+    "weeklyNewer": "Este check-in voltou a ser guardado depois de começares a escrever. Se guardares, o que escreveste substitui o que está guardado agora.",
+    "weeklyStored": "Guardado agora: {value}",
+    "weeklyStoredEmpty": "Guardado agora: nada",
     "weeklyNote": "Notas para o teu treinador",
     "sendWeekly": "Enviar check-in semanal",
     "saveWeekly": "Guardar check-in semanal",

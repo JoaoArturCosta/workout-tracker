@@ -23,7 +23,7 @@ function Typing() {
   const set = (value?: string) =>
     drafts.typeDay(day, day, () => (value === undefined ? {} : { steps: value }));
   const setWeek = (value?: string) =>
-    drafts.typeWeek("2027-01-04", day, () => (value === undefined ? {} : { summary: value }));
+    drafts.typeWeek("the relationship", day, null, () => (value === undefined ? {} : { summary: value }));
   return (
     <>
       <button onClick={() => set("9000")}>type a day</button>

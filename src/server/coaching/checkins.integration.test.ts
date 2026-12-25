@@ -433,16 +433,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
 
     /** Reads the week as a page does, and saves later with all that it learned. */
     const openPage = async () => {
-      const { checkin, ...week }: object & { checkin: object | null } = await mine.week({
-        date: weekStart,
-        today,
-      });
-      const read = "relationshipId" in week && {
-        relationshipId: week.relationshipId,
-        updatedAt: checkin && "updatedAt" in checkin ? checkin.updatedAt : null,
-      };
+      const { relationshipId, checkin } = await mine.week({ date: weekStart, today });
+      const updatedAt = checkin?.updatedAt.toISOString() ?? null;
       return (answers: Partial<typeof WEEK>) =>
-        refusal(mine.saveWeek({ weekStart, ...answers, ...read }));
+        refusal(mine.saveWeek({ weekStart, ...answers, relationshipId, updatedAt }));
     };
     /** The client ends their coaching and accepts another coach, with the same weeks. */
     const changeCoach = async () => {
@@ -462,20 +456,113 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       });
     };
 
-    it.fails("typed for one coach is not sent to the next one", async () => {
+    it("typed for one coach is not sent to the next one", async () => {
       const save = await openPage();
       await changeCoach();
       const before = await stored();
-      await save(WEEK);
+      expect(await save(WEEK)).toBe("RELATIONSHIP_NOT_FOUND");
       expect(await stored()).toEqual(before);
+      expect(await (await openPage())(WEEK)).toBe("accepted");
+      expect(await weekOf("invited", weekStart)).toMatchObject([WEEK]);
+      expect(await weekOf("active", weekStart)).toEqual([]);
     });
 
-    it.fails("first sent from an old page keeps the newer scores", async () => {
+    it("first sent from an old page keeps the newer scores", async () => {
       const save = await openPage();
       const newer = { ...WEEK, hunger: 9, energy: 1, summary: "From another device" };
       await mine.saveWeek({ weekStart, ...newer });
-      await save(WEEK);
+      const before = await stored();
+      expect(await save(WEEK)).toBe("CHECKIN_WEEK_CHANGED");
+      expect(await stored()).toEqual(before);
       expect(await weekOf("active", weekStart)).toMatchObject([newer]);
+      // Read again, it can be sent.
+      expect(await (await openPage())(WEEK)).toBe("accepted");
+      expect(await weekOf("active", weekStart)).toMatchObject([WEEK]);
+    });
+
+    it("corrected from a page that read an older one changes nothing", async () => {
+      await answer(weekStart, "Sent");
+      const [old, other] = [await openPage(), await openPage()];
+      expect(await other({ energy: 2 })).toBe("accepted");
+      const before = await stored();
+      for (const answers of [{ hunger: 9 }, { energy: 3 }, { summary: null! }, WEEK]) {
+        expect({ answers, is: await old(answers) }).toEqual({ answers, is: "CHECKIN_WEEK_CHANGED" });
+      }
+      expect(await stored()).toEqual(before);
+      // One was read, and it is gone.
+      await db
+        .delete(weeklyCheckins)
+        .where(eq(weeklyCheckins.relationshipId, relationship.active));
+      expect(await old(WEEK)).toBe("CHECKIN_WEEK_CHANGED");
+      expect(await weekOf("active", weekStart)).toEqual([]);
+    });
+
+    it("sent again after its answer was lost is taken", async () => {
+      const first = await openPage();
+      expect(await first(WEEK)).toBe("accepted");
+      expect(await first(WEEK)).toBe("accepted");
+      const correct = await openPage();
+      expect(await correct({ hunger: 1, summary: "Corrected" })).toBe("accepted");
+      expect(await correct({ hunger: 1, summary: "Corrected" })).toBe("accepted");
+      expect(await weekOf("active", weekStart)).toMatchObject([
+        { ...WEEK, hunger: 1, summary: "Corrected" },
+      ]);
+    });
+
+    it("first sent from two devices at once is taken from one of them", async () => {
+      for (let round = 0; round < ROUNDS; round++) {
+        await db.delete(weeklyCheckins).where(eq(weeklyCheckins.relationshipId, relationship.active));
+        const pages = [await openPage(), await openPage()];
+        const sent = [1, 2].map((n) => ({ ...WEEK, hunger: n, stress: n }));
+        const answers = await Promise.all(pages.map((save, n) => save(sent[n])));
+        expect([...answers].sort()).toEqual(["CHECKIN_WEEK_CHANGED", "accepted"]);
+        expect(await weekOf("active", weekStart)).toMatchObject([sent[answers.indexOf("accepted")]]);
+      }
+    });
+
+    it("for a relationship that is not their Active one is refused, always in the same words", async () => {
+      await answer(weekStart, "Sent");
+      const before = await stored();
+      const others = {
+        "their own Ended one": relationship.ended,
+        "their own invite": relationship.invited,
+        "another client of the same coach": relationship.sibling,
+        "another person's": relationship.other,
+        "an invite without a client": relationship.open,
+        "one that does not exist": world.unknown,
+      };
+      const bodies = new Set<string>();
+      for (const [whose, relationshipId] of Object.entries(others)) {
+        // Whatever else would be wrong, or right, about the save.
+        for (const more of [{}, { updatedAt: null }, { updatedAt: past }, { weekStart: today }]) {
+          const input = { weekStart, ...WEEK, ...more, relationshipId };
+          const { status, body } = await post("client", "checkin.saveWeek", input);
+          expect({ whose, more, status }).toEqual({ whose, more, status: 404 });
+          bodies.add(body);
+        }
+      }
+      expect(bodies.size).toBe(1);
+      // A coach is the client of nobody here, so their own client's id opens nothing.
+      const { relationshipId } = await mine.week({ date: weekStart, today });
+      expect(relationshipId).toBe(relationship.active);
+      for (const name of ["coachActive", "sibling", "formerClient", "solo"] as const) {
+        const saved = as(name).checkin.saveWeek({ weekStart, ...WEEK, relationshipId });
+        expect({ name, answer: await refusal(saved) }).toEqual({
+          name,
+          answer: "RELATIONSHIP_NOT_FOUND",
+        });
+      }
+      expect(await stored()).toEqual(before);
+    });
+
+    it("from before the start of the relationship that it names is refused", async () => {
+      await at("2026-08-05T12:00:00Z", { startDate: "2026-08-03" });
+      const before = await stored();
+      const input = { weekStart: "2026-07-27", ...WEEK, relationshipId: relationship.active };
+      expect(await refusal(mine.saveWeek({ ...input, updatedAt: null }))).toBe(
+        "CHECKIN_WEEK_NOT_OPEN"
+      );
+      expect(await stored()).toEqual(before);
     });
 
     it("needs every score the first time, whatever another coach was sent", async () => {
@@ -527,7 +614,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       // Their other relationships have the same Coaching weeks in this test.
       expect((await stored()).weeks.filter((row) => row.weekStart === weekStart)).toHaveLength(1);
       expect(await others()).toEqual(before);
-      expect((await mine.week({ date: weekStart, today })).checkin).toEqual(corrected);
+      expect((await mine.week({ date: weekStart, today })).checkin).toEqual({
+        ...corrected,
+        updatedAt: expect.any(Date),
+      });
     });
 
     it("saved several times at once leaves one row, from one of the saves", async () => {
@@ -644,7 +734,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       expect(await mine.week({ date: "2026-08-05", today: "2026-08-05" })).toEqual({
         weekStart: "2026-08-03",
         days: [day("2026-08-03", DAY)],
-        checkin: { ...SCORES, summary: "Invented answer" },
+        checkin: { ...SCORES, summary: "Invented answer", updatedAt: past },
         targets: values,
         summary: {
           averages: {
@@ -671,13 +761,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         },
         ended: false,
         changedAt: past,
+        relationshipId: relationship.active,
         reviewed: false,
         sharedFrom: "2026-07-01",
         today: "2026-08-05",
         openDays: { from: "2026-07-27", to: "2026-08-05" },
         report: {
           weekStart: "2026-07-27",
-          checkin: { ...SCORES, summary: "Invented week" },
+          checkin: { ...SCORES, summary: "Invented week", updatedAt: changedAt },
         },
       });
       const last = await mine.week({ date: "2026-07-27", today: "2026-08-05" });
@@ -869,7 +960,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         await answer("2026-07-27", "Sent too");
         expect(await report("2026-08-02")).toEqual({
           weekStart: "2026-07-27",
-          checkin: { ...SCORES, summary: "Sent too" },
+          checkin: { ...SCORES, summary: "Sent too", updatedAt: past },
         });
       });
 
@@ -1195,7 +1286,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
             status: 200,
           });
           const { checkin } = await mine.week({ date: "2026-07-27", today: "2026-08-05" });
-          expect(checkin).toEqual({ ...WEEK, [field]: value });
+          expect(checkin).toEqual({ ...WEEK, [field]: value, updatedAt: new Date() });
           expect(written()).toBe(before + 1);
         }
         const before = { rows: await stored(), written: written() };
@@ -1212,7 +1303,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       }
       for (const more of [
         { notes: "x" },
-        { relationshipId: relationship.ended },
+        { relationshipId: "x" },
+        { relationshipId: null },
+        { updatedAt: "yesterday" },
         { weekStart: "1999-12-27" },
         { weekStart: "2101-01-03" },
         { weekStart: null },
