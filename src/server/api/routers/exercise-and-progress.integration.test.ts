@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { startWorkout } from "@/server/workouts/start-workout";
 import { removeUsers } from "@/test/remove-users";
-import { createTestContext } from "@/test/server-context";
+import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
 import { createTestDatabase } from "@/test/db";
 import { exerciseRouter } from "./exercise";
 import { progressRouter } from "./progress";
@@ -161,6 +161,68 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("exercise and progress routers",
     // A rename does not reach a workout either: it keeps the name it started with.
     await exercise(me).update({ id: exerciseId, data: { name: "Low row" } });
     expect(await read()).toEqual(before);
+  });
+
+  describe("reading exercises", () => {
+    const rows = {
+      library: { userId: null, isCustom: false },
+      libraryUnmarked: { userId: null, isCustom: null },
+      ownerless: { userId: null, isCustom: true },
+      ownedUnmarked: { userId: them, isCustom: false },
+      mine: { userId: me, isCustom: true },
+      theirs: { userId: them, isCustom: true },
+    };
+    type Row = keyof typeof rows;
+    const all = Object.keys(rows) as Row[];
+    const id = (row: Row) => `60000000-0000-4000-8000-00000000001${all.indexOf(row)}`;
+    const ids = all.map(id);
+    const remove = () => db.delete(exercises).where(inArray(exercises.id, ids));
+
+    beforeEach(async () => {
+      await remove();
+      await db.insert(exercises).values(
+        all.map((row) => ({
+          ...rows[row],
+          id: id(row),
+          name: `Reads fixture ${row}`,
+          muscleGroup: row === "library" || row === "theirs" ? ("legs" as const) : ("core" as const),
+        }))
+      );
+    });
+    afterAll(remove);
+
+    const filters: { input: Parameters<ReturnType<typeof exercise>["getAll"]>[0]; signedOut: Row[]; signedIn: Row[] }[] = [
+      { input: {}, signedOut: ["library", "libraryUnmarked"], signedIn: all },
+      { input: { isCustom: true }, signedOut: [], signedIn: ["ownerless", "mine", "theirs"] },
+      { input: { isCustom: false }, signedOut: ["library"], signedIn: ["library", "ownedUnmarked"] },
+      { input: { search: "reads FIXTURE" }, signedOut: ["library", "libraryUnmarked"], signedIn: all },
+      { input: { muscleGroup: "legs" }, signedOut: ["library"], signedIn: ["library", "theirs"] },
+      {
+        input: { search: "fixture", muscleGroup: "legs", isCustom: true },
+        signedOut: [],
+        signedIn: ["theirs"],
+      },
+    ];
+    const fixtures = (found: { id: string }[]) =>
+      found.map((row) => row.id).filter((found) => ids.includes(found)).sort();
+
+    it.each(filters)("answers a signed-out caller from the library only: $input", async ({ input, signedOut }) => {
+      const found = await exerciseRouter.createCaller(createUnauthenticatedTestContext(db)).getAll(input);
+      expect(found.filter((row) => row.isCustom || row.userId)).toEqual([]);
+      expect(fixtures(found)).toEqual(signedOut.map(id).sort());
+    });
+
+    it.each(filters)("answers a signed-in caller from everyone's exercises: $input", async ({ input, signedIn }) => {
+      expect(fixtures(await exercise(me).getAll(input))).toEqual(signedIn.map(id).sort());
+    });
+
+    it("has no other way to read exercises", () => {
+      const names = Object.keys(exerciseRouter._def.procedures);
+      expect(names).toContain("getAll");
+      for (const removed of ["search", "getById", "getByMuscleGroup", "getCustom"]) {
+        expect(names).not.toContain(removed);
+      }
+    });
   });
 
   it("returns only the workouts of the last seven days when asked for a week", async () => {
