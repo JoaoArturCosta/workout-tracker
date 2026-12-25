@@ -164,6 +164,45 @@ describe("the next week to review", () => {
     expect(view.asked()).toBe(0);
   });
 
+  it("is not offered on a week that was marked in an earlier visit", async () => {
+    const view = open([done("c-ines"), row("c-rui", week(WEEK))]);
+    await mark();
+    await next();
+    view.show(null);
+    view.show(page("c-ines", WEEK));
+    await marked();
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    noNext();
+    expect(view.asked()).toBe(1);
+  });
+
+  it("leaves no client in memory after the page is left", async () => {
+    const view = open([done("c-ines"), row("c-rui", week(WEEK))]);
+    const cached = () =>
+      view.queryClient.getQueryCache().findAll({ queryKey: [["coach", "reviews", "inbox"]] });
+    await mark();
+    await next();
+    expect(cached()).toHaveLength(1);
+    view.show(null);
+    await waitFor(() => expect(cached()).toEqual([]));
+  });
+
+  it("names nobody any more once the server refuses", async () => {
+    let refused = false;
+    const view = open([], {
+      handlers: {
+        "coach.reviews.inbox": () =>
+          refused ? refuse(403, "NOT_A_COACH") : [row("c-rui", week(WEEK))],
+      },
+    });
+    await mark();
+    await next();
+    refused = true;
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(screen.queryByText(/Rui Inventado/)).toBeNull());
+    expect(view.asked()).toBe(2);
+  });
+
   it("goes away while there is a text to publish, and is asked again after it", async () => {
     let rows = [done("c-ines"), row("c-rui", week(WEEK))];
     const view = open([], { handlers: { "coach.reviews.inbox": () => rows } });

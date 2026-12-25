@@ -218,8 +218,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the review inbox", () => {
   it("waits after the coach opened a week again, until the client saved a day", async () => {
     await answered(LAST);
     await mark(LAST);
-    expect(await weeks()).toEqual([`${LAST} reviewed`]);
+    expect((await row()).week).toMatchObject({ status: "reviewed", reopened: false });
     await coach.reviews.reopen({ clientId, weekStart: LAST });
+    expect((await row()).week).toMatchObject({ status: "waiting", reopened: true });
+    // A workout is no answer: it can come from a device that was offline.
+    await train("2026-07-30T18:00:00Z");
     expect((await row()).week).toMatchObject({ status: "waiting", reopened: true });
     // At the same instant nobody can tell which came first. The coach's word stands.
     await mine.saveDay({ date: "2026-07-29", values: { steps: 5 } });
