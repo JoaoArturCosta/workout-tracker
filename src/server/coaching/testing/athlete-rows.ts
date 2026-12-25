@@ -183,12 +183,14 @@ export function athleteRows(
         id: id(n),
         localDate: addDays(START_DATE, offset),
         steps: 50_000 + 10 * index + n,
-        weightKg: 60 + index + n / 100,
+        // Never ends in a zero, which JSON would drop and leave part of another.
+        weightKg: Number(`${60 + index}.${n + 11}`),
         // The coach must not learn from an answer that a hidden day was saved later.
         updatedAt: new Date(`2026-12-0${visibility === "shared" ? 2 : 3}T10:00:00Z`),
       };
-      // As JSON has it. The bare digits could also be part of a time.
-      mark(visibility, row.id, `":${row.steps}`);
+      // The steps as JSON has them, because the bare digits could be part of a time. A
+      // weight cannot: no second is 60 or more.
+      mark(visibility, row.id, `":${row.steps}`, row.weightKg);
       return row;
     });
 
