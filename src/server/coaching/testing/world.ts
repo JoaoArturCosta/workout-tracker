@@ -91,6 +91,8 @@ export type OwnedMarker = Marker & {
   about?: "accountId" | "coachName" | RelationshipName;
   /** The relationship its row belongs to. The owner alone does not decide then. */
   of?: RelationshipName;
+  /** Its owner keeps it, whatever becomes of the relationship. */
+  published?: true;
 };
 
 /** The first day of the current Coaching week in a relationship with a client. */
@@ -243,12 +245,15 @@ export function createWorld(db: Database, block: string) {
         { owner: coach, of, visibility: "private", values: notes },
         ...NTHS.flatMap((n): OwnedMarker[] => {
           const published = isPublished(of, n) ? [feedback(of, n)] : [];
-          // After a later start, neither of them reads the review of an earlier week.
+          // After a later start, the coach does not read the review of an earlier week.
           if (n === 1) {
-            return [{ owner: client!, of, visibility: "secret", values: [...published, draft(of, n)] }];
+            return [
+              { owner: client!, of, visibility: "secret", published: true, values: published },
+              { owner: client!, of, visibility: "secret", values: [draft(of, n)] },
+            ];
           }
           return [
-            { owner: client!, of, visibility: "shared", values: published },
+            { owner: client!, of, visibility: "shared", published: true, values: published },
             { owner: coach, of, visibility: "private", values: [draft(of, n)] },
           ];
         }),

@@ -106,6 +106,13 @@ export function checkinServer({
             report: reports.find(({ checkin }) => !checkin) ?? reports.at(-1) ?? null,
           };
         },
+        // Nothing was published. Tests of the feedback answer this themselves.
+        "checkin.reviews": (): RouterOutputs["checkin"]["reviews"] => ({
+          reviews: [],
+          earlier: null,
+          latest: null,
+          newCount: 0,
+        }),
         "checkin.latestWeight": (): RouterOutputs["checkin"]["latestWeight"] => {
           const [latest] = listed("2000-01-01", "2100-12-31").reverse()
             .flatMap(({ localDate, weightKg }) =>

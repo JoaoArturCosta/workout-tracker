@@ -8,7 +8,7 @@ import { plainDateOf } from "@/lib/i18n/format";
 import type { RouterOutputs } from "@/lib/trpc";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
 import { Marked, Portuguese, untranslatedText } from "@/test/locale";
-import CoachPage from "./coach";
+import ClientsPage from "./clients";
 
 const auth = vi.hoisted(() => ({ session: {} as Record<string, unknown> }));
 vi.mock("@/lib/session-client", () => ({ signIn: vi.fn(), useSession: () => auth.session }));
@@ -72,7 +72,7 @@ const open = (
   options?: Parameters<typeof renderWithApi>[2]
 ) =>
   renderWithApi(
-    <CoachPage />,
+    <ClientsPage />,
     {
       "coaching.status": () => ({ coach: { displayName: "Rui" }, relationship: null }),
       "coach.clients.list": () => rows,
@@ -91,6 +91,7 @@ describe("who may see it", () => {
       "coaching.status": () => ({ coach: null, relationship: null }),
     });
     expect(await screen.findByText("Only a coach can do this.")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Clients$/);
     expect(request).not.toHaveBeenCalledWith("coach.clients.list", undefined);
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -287,7 +288,7 @@ it("shows a payment date that the coach just changed on the client's page", asyn
   await screen.findByText("Next payment on Mar 1, 2027");
   show(
     <>
-      <CoachPage />
+      <ClientsPage />
       <ProfileTab clientId="c-ines" />
     </>
   );

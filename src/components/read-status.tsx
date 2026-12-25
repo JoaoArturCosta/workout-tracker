@@ -13,6 +13,7 @@ interface ReadStatusProps {
     | "alertSettings"
     | "invite"
     | "clients"
+    | "inbox"
     | "client"
     | "coaching"
     | "profile"
@@ -20,6 +21,7 @@ interface ReadStatusProps {
     | "programme"
     | "training"
     | "checkin"
+    | "feedback"
     | "clientCheckins"
     | "review";
   query: {

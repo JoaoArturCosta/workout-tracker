@@ -207,10 +207,16 @@ export function inviteProblem(invite: RelationshipName, caller: Person): string 
   return null;
 }
 
-/** Someone without a coach logs their own day, and reads the weight they logged last. */
+/** What a coach published stays with the person it was written for, after the end too. */
+export const FEEDBACK: ProcedurePath = "checkin.reviews";
+/**
+ * Someone without a coach logs their own day, reads the weight they logged last, and
+ * reads the feedback that they were given.
+ */
 const CHECKIN_WITHOUT_COACH: readonly ProcedurePath[] = [
   "checkin.saveDay",
   "checkin.latestWeight",
+  FEEDBACK,
 ];
 /**
  * What a client asks that needs an Active relationship. A new procedure of `checkin`
@@ -274,6 +280,9 @@ function isBetween(name: RelationshipName, { path, caller, target }: Call) {
 function mayReceive(marker: OwnedMarker, one: Call) {
   const { path, caller, target } = one;
   const { owner, visibility, about } = marker;
+  // The one answer that no Active relationship opens. Of all that belongs to a
+  // relationship, it may hold only what was published to the caller.
+  if (path === FEEDBACK && marker.of) return !!marker.published && owner === caller;
   if (visibility === "secret") return false;
   // Its owner has no right to it either once that relationship has ended.
   if (marker.of) {
@@ -307,6 +316,9 @@ function mayReceive(marker: OwnedMarker, one: Call) {
   }
   if (isAsClient(path)) {
     if (about === "coachName") {
+      if (path === FEEDBACK) {
+        return relationships.some(([, row]) => row.coach === owner && row.client === caller);
+      }
       const invite = target.invite;
       return invite && invite !== "unknown"
         ? RELATIONSHIPS[invite].coach === owner

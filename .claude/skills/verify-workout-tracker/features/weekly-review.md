@@ -64,7 +64,7 @@ Preconditions:
   write "Boa semana, Ines."; coach find role link click --name "Week before"; coach wait --url "**/weeks/$BEFORE"; coach wait --text "Week of"; coach wait 'textarea[aria-label=Feedback]'
   box | grep -q "Guarda uma peça"; $V expect "$(stored "$WEEK")" "Boa semana, Ines. | - | f"; $V sql "$(stored "$BEFORE")" | grep -q -- "- | Boa semana. Guarda"
   coach find role link click --name "Week after"; coach wait --url "**/weeks/$WEEK"; coach wait --text "Draft saved. Your client cannot see it."; [ "$(box)" = "Boa semana, Ines." ]
-  write "Boa semana, Ines. Mais água."; coach find role link click --name "Ines Verify"; coach wait '[role=tab]'; coach find role link click --name "Clients"; coach wait --text "sam@verify.invalid"; coach find role link click --name "Sam Verify"; coach wait '[role=tab]'
+  write "Boa semana, Ines. Mais água."; coach find role link click --name "Ines Verify"; coach wait '[role=tab]'; coach find role link click --name "All clients"; coach wait --text "sam@verify.invalid"; coach find role link click --name "Sam Verify"; coach wait '[role=tab]'
   coach find role tab click --name "Check-ins"; coach wait "a[href$='$SAM/weeks/$WEEK']"; coach click "a[href$='$SAM/weeks/$WEEK']"; coach wait --text "Your client entered nothing in this week."; [ -z "$(box)" ]; shoot coach review-empty-en
   $V expect "$(stored "$WEEK")" "Boa semana, Ines. Mais água. | - | f"; $V expect "select count(*) from weekly_reviews where relationship_id::text like '9%'" 0
   coach open "$BASE/coach/clients/$INES/weeks/$WEEK"; coach wait --text "Draft saved."; [ "$(box)" = "Boa semana, Ines. Mais água." ]; shoot coach review-draft-en

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as CheckInRouteImport } from './routes/check-in'
+import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as SignInRouteImport } from './routes/sign-in'
@@ -25,6 +26,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPushAckRouteImport } from './routes/api/push/ack'
 import { Route as ApiRestAlertsDispatchRouteImport } from './routes/api/rest-alerts/dispatch'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api/trpc/$'
+import { Route as CoachClientsIndexRouteImport } from './routes/coach/clients/index'
 import { Route as CoachClientsClientIdIndexRouteImport } from './routes/coach/clients/$clientId/index'
 import { Route as CoachClientsClientIdWeeksWeekStartRouteImport } from './routes/coach/clients/$clientId/weeks/$weekStart'
 
@@ -41,6 +43,11 @@ const SplatRoute = SplatRouteImport.update({
 const CheckInRoute = CheckInRouteImport.update({
   id: '/check-in',
   path: '/check-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedbackRoute = FeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -108,6 +115,11 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   path: '/api/trpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoachClientsIndexRoute = CoachClientsIndexRouteImport.update({
+  id: '/coach/clients/',
+  path: '/coach/clients/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoachClientsClientIdIndexRoute =
   CoachClientsClientIdIndexRouteImport.update({
     id: '/coach/clients/$clientId/',
@@ -125,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/sign-in': typeof SignInRoute
@@ -138,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients/': typeof CoachClientsIndexRoute
   '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
   '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -145,6 +159,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/sign-in': typeof SignInRoute
@@ -158,6 +173,7 @@ export interface FileRoutesByTo {
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients': typeof CoachClientsIndexRoute
   '/coach/clients/$clientId': typeof CoachClientsClientIdIndexRoute
   '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -166,6 +182,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/sign-in': typeof SignInRoute
@@ -179,6 +196,7 @@ export interface FileRoutesById {
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients/': typeof CoachClientsIndexRoute
   '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
   '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -188,6 +206,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/feedback'
     | '/profile'
     | '/progress'
     | '/sign-in'
@@ -201,6 +220,7 @@ export interface FileRouteTypes {
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients/'
     | '/coach/clients/$clientId/'
     | '/coach/clients/$clientId/weeks/$weekStart'
   fileRoutesByTo: FileRoutesByTo
@@ -208,6 +228,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/feedback'
     | '/profile'
     | '/progress'
     | '/sign-in'
@@ -221,6 +242,7 @@ export interface FileRouteTypes {
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients'
     | '/coach/clients/$clientId'
     | '/coach/clients/$clientId/weeks/$weekStart'
   id:
@@ -228,6 +250,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/feedback'
     | '/profile'
     | '/progress'
     | '/sign-in'
@@ -241,6 +264,7 @@ export interface FileRouteTypes {
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients/'
     | '/coach/clients/$clientId/'
     | '/coach/clients/$clientId/weeks/$weekStart'
   fileRoutesById: FileRoutesById
@@ -249,6 +273,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   CheckInRoute: typeof CheckInRoute
+  FeedbackRoute: typeof FeedbackRoute
   ProfileRoute: typeof ProfileRoute
   ProgressRoute: typeof ProgressRoute
   SignInRoute: typeof SignInRoute
@@ -262,6 +287,7 @@ export interface RootRouteChildren {
   ApiPushAckRoute: typeof ApiPushAckRoute
   ApiRestAlertsDispatchRoute: typeof ApiRestAlertsDispatchRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
+  CoachClientsIndexRoute: typeof CoachClientsIndexRoute
   CoachClientsClientIdIndexRoute: typeof CoachClientsClientIdIndexRoute
   CoachClientsClientIdWeeksWeekStartRoute: typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -287,6 +313,13 @@ declare module '@tanstack/react-router' {
       path: '/check-in'
       fullPath: '/check-in'
       preLoaderRoute: typeof CheckInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feedback': {
+      id: '/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof FeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -380,6 +413,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/coach/clients/': {
+      id: '/coach/clients/'
+      path: '/coach/clients'
+      fullPath: '/coach/clients/'
+      preLoaderRoute: typeof CoachClientsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/coach/clients/$clientId/': {
       id: '/coach/clients/$clientId/'
       path: '/coach/clients/$clientId'
@@ -401,6 +441,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   CheckInRoute: CheckInRoute,
+  FeedbackRoute: FeedbackRoute,
   ProfileRoute: ProfileRoute,
   ProgressRoute: ProgressRoute,
   SignInRoute: SignInRoute,
@@ -414,6 +455,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushAckRoute: ApiPushAckRoute,
   ApiRestAlertsDispatchRoute: ApiRestAlertsDispatchRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
+  CoachClientsIndexRoute: CoachClientsIndexRoute,
   CoachClientsClientIdIndexRoute: CoachClientsClientIdIndexRoute,
   CoachClientsClientIdWeeksWeekStartRoute:
     CoachClientsClientIdWeeksWeekStartRoute,

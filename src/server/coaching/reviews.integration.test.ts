@@ -228,6 +228,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       expect((await seen()).version !== version).toBe(isOther);
     });
 
+    // The inbox reads the rows of all clients at once, and may not come to another answer.
+    it.each(CHANGES)("after %s, the inbox says of a marked week: %s", async (_, isOther, change) => {
+      await mark();
+      await change();
+      const row = (await coach.reviews.inbox()).find((one) => one.clientId === clientId)!;
+      // The week before was sent and not marked, so the row leaves this one out if it is done.
+      const listed = [row.week, ...row.older].find((one) => one?.weekStart === WEEK);
+      expect(listed?.status ?? "reviewed").toBe(isOther ? "changed" : "reviewed");
+      expect((await seen()).review.changedSince).toBe(isOther);
+    });
+
     it("is another one after a set of a workout changed", async () => {
       const sessionId = await train("2026-08-01T18:00:00Z");
       const [exercise] = await db
@@ -882,7 +893,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
   });
 
   describe("what the client reads", () => {
-    const read = (date: string | null = null) => mine.reviews({ date });
+    // The other coaches of the test world published something too.
+    beforeEach(async () => {
+      const others = [relationship.ended, relationship.invited];
+      await db.delete(weeklyReviews).where(inArray(weeklyReviews.relationshipId, others));
+    });
+    const read = async (date: string | null = null) => (await mine.reviews({ date })).reviews;
     const marks = (weeks: string[], more: object = {}, name: RelationshipName = "active") =>
       db.insert(weeklyReviews).values(
         weeks.map((weekStart) => ({
@@ -898,15 +914,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
 
     it("is the feedback of a week that was marked, also while it is open again", async () => {
       await mark("Final");
-      const published = [{ weekStart: WEEK, feedback: "Final", reviewedAt: new Date(TUESDAY) }];
-      expect(await read()).toEqual(published);
+      const published = {
+        weekStart: WEEK,
+        feedback: "Final",
+        reviewedAt: new Date(TUESDAY),
+        coachName: "cf000000-coachActive-display",
+        canChange: false,
+        isNew: true,
+      };
+      expect(await read()).toEqual([published]);
       vi.setSystemTime(new Date("2026-08-05T10:00:00Z"));
       await reopen();
       await draft("Melhor", "Final");
-      expect(await read()).toEqual(published);
+      expect(await read()).toEqual([{ ...published, canChange: true }]);
       await mark("Melhor", "Melhor");
       expect(await read()).toEqual([
-        { weekStart: WEEK, feedback: "Melhor", reviewedAt: new Date("2026-08-05T10:00:00Z") },
+        { ...published, feedback: "Melhor", reviewedAt: new Date("2026-08-05T10:00:00Z") },
       ]);
       // A week can be reviewed without a word.
       await mark("", "Melhor");
@@ -929,9 +952,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
         const client = as("client");
         const answers = [];
         for (const ask of [
-          () => read(),
-          () => read(WEEK),
-          () => read(BEFORE),
+          () => mine.reviews({ date: null }),
+          () => mine.reviews({ date: WEEK }),
+          () => mine.reviews({ date: BEFORE }),
           () => mine.week({ date: WEEK, today: "2026-08-04" }),
           () => mine.week({ date: CURRENT, today: "2026-08-04" }),
           () => mine.saveDay({ date: "2026-08-02", values: { steps: 9000 } }),
@@ -973,20 +996,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       expect(await starts(addDays(START, -1))).toEqual([]);
     });
 
-    it("comes from their coach of now, from the start date on", async () => {
+    it("comes from each coach of theirs, and stays after a later start and after the end", async () => {
       await marks([START, WEEK]);
       await marks([BEFORE], {}, "ended");
       await marks([BEFORE], {}, "sibling");
-      expect((await read()).map(({ weekStart }) => weekStart)).toEqual([WEEK, START]);
-      await at(TUESDAY, { startDate: "2026-08-02" });
-      expect((await read()).map(({ weekStart }) => weekStart)).toEqual([WEEK]);
+      const texts = async () => (await read()).map(({ feedback }) => feedback);
+      const all = [`active ${WEEK}`, `ended ${BEFORE}`, `active ${START}`];
+      expect(await texts()).toEqual(all);
       await at(TUESDAY, { startDate: CURRENT });
-      expect(await read()).toEqual([]);
+      expect(await texts()).toEqual(all);
 
       // The relationship was accepted now, so it cannot end in the test's August.
       vi.useRealTimers();
       await coach.clients.end({ clientId });
-      expect(await refusal(read())).toBe("RELATIONSHIP_NOT_FOUND");
+      expect(await texts()).toEqual(all);
       expect(await refusal(seen())).toBe("CLIENT_NOT_FOUND");
       const writes = [mark("x", "x", CURRENT), draft("x"), reopen()];
       expect(await Promise.all(writes.map(refusal))).toEqual(Array(3).fill("CLIENT_NOT_FOUND"));

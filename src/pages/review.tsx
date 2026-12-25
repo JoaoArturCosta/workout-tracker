@@ -22,6 +22,7 @@ import { SignInRequired } from "@/components/sign-in-required";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { addDays } from "@/lib/coaching/weeks";
+import { FRESH } from "@/lib/fresh";
 import {
   formatDate,
   formatHourAndMinute,
@@ -30,9 +31,6 @@ import {
 } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
-
-/** The client logs all the time. Health data does not stay after the page is left. */
-const FRESH = { staleTime: 0, gcTime: 0, refetchOnWindowFocus: true } as const;
 
 interface ReviewPageProps {
   clientId: string;

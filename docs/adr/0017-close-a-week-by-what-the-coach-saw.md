@@ -44,5 +44,5 @@ A coach reads one Coaching week, writes about it and marks it as reviewed. The c
 
 ## After the end
 
-- A former coach reads and writes nothing. The client does not read a former coach's feedback either.
-- If the same two people start again, a week that ended before the new start stays hidden from both.
+- A former coach reads and writes nothing. The client keeps the feedback that was published to them ([ADR 0018](0018-read-the-inbox-from-the-weeks-themselves.md)).
+- If the same two people start again, a week that ended before the new start stays hidden from the coach.

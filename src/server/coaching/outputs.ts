@@ -316,12 +316,73 @@ export const ReviewWeekOutput = z.object({
   version: z.string(),
 });
 
-/** The client reads this. Nothing in it may come from a draft. */
-export const OwnReviewsOutput = z.array(
+const InboxWeekOutput = z.object({
+  weekStart: z.string(),
+  /**
+   * - `ready`: never marked, or opened again. The client answered, or cannot any more.
+   * - `waiting`: the client can still answer. Only the last week that ended.
+   * - `changed`: marked, and something of it is not what the coach marked. Only of the
+   *   last eight weeks that ended.
+   * - `unpublished`: marked, and the coach typed another text since.
+   * - `reviewed`: marked. Only the last week that ended.
+   */
+  status: z.enum(["ready", "waiting", "changed", "unpublished", "reviewed"]),
+  /** Whether the weekly check-in was sent. */
+  checkin: z.boolean(),
+  /** The days that hold something. Null: too old to count. */
+  daysLogged: z.number().nullable(),
+  /**
+   * The text box holds something that was not published. It can be true of any status but
+   * `reviewed`, and it is false for a text that was cleared.
+   */
+  draft: z.boolean(),
+  /** The coach opened it again, and did not mark it since. */
+  reopened: z.boolean(),
+});
+export type InboxWeek = z.infer<typeof InboxWeekOutput>;
+/** One row for each Active client, in the order of their names. Only the coach reads it. */
+export const InboxOutput = z.array(
   z.object({
-    weekStart: z.string(),
-    /** Null: the coach marked the week without a word. */
-    feedback: z.string().nullable(),
-    reviewedAt: z.date(),
+    clientId: z.string(),
+    /** The name of the account, or else what the coach calls them. */
+    name: z.string(),
+    /** The last day of the first week, while there is no week to show. */
+    firstWeekEnds: z.string().nullable(),
+    /**
+     * The newest week that needs a look. Without one, the last week that ended. Its
+     * status is the group of the client.
+     */
+    week: InboxWeekOutput.nullable(),
+    /** The older weeks that need a look too, the newest first. */
+    older: z.array(InboxWeekOutput),
+    /** The last week that ended, while it waits for the client and `week` is older. */
+    newer: InboxWeekOutput.nullable(),
   })
 );
+
+const OwnReviewOutput = z.object({
+  weekStart: z.string(),
+  /** Null: the coach marked the week without a word. */
+  feedback: z.string().nullable(),
+  /** When it was marked last. */
+  reviewedAt: z.date(),
+  /** Also of someone who is not their coach any more. */
+  coachName: z.string(),
+  /** Their coach opened the week again, and their check-in still offers it. */
+  canChange: z.boolean(),
+  /** Marked in the last seven days. Nothing stores whether it was read. */
+  isNew: z.boolean(),
+});
+export type OwnReview = z.infer<typeof OwnReviewOutput>;
+/** A client or a former one reads this. Nothing in it may come from a draft. */
+export const OwnReviewsOutput = z.object({
+  /** The newest week first, at most twelve. */
+  reviews: z.array(OwnReviewOutput),
+  /** The date to ask the weeks before these with. Null: there are none. */
+  earlier: z.string().nullable(),
+  /** The last mark that has a text, or else the last one. It can be of an older week. */
+  latest: OwnReviewOutput.nullable(),
+  /** How many marks are new, of any week, with a text or without. */
+  newCount: z.number(),
+});
+export type OwnReviewsOutput = z.infer<typeof OwnReviewsOutput>;

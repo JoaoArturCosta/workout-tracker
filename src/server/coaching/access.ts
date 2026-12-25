@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 
 import type { Database } from "@/lib/db";
-import { coachingRelationships, coachProfiles } from "@/lib/db/schema";
+import { coachingRelationships, coachProfiles, users } from "@/lib/db/schema";
 import type { Session } from "@/server/auth/session-cookie";
 import { Tx } from "@/server/effect/db";
 import { DatabaseFailure, DomainError } from "@/server/effect/errors";
@@ -142,6 +142,27 @@ class Membership {
   }
 }
 
+/**
+ * One relationship in which the person who is signed in is or was the client, whatever
+ * became of it. Good only for what its coach published to them.
+ */
+class Received {
+  private declare readonly received: true;
+  readonly relationshipId: string;
+  readonly isActive: boolean;
+  readonly since: string;
+  readonly timeZone: string;
+  readonly checkinWeekday: number;
+  constructor(row: ActiveRelationship, isActive: boolean) {
+    this.relationshipId = row.relationshipId;
+    this.isActive = isActive;
+    this.since = row.since;
+    this.timeZone = row.timeZone;
+    this.checkinWeekday = row.checkinWeekday;
+    Object.freeze(this);
+  }
+}
+
 /** A `Membership` that stays Active until the transaction ends. */
 class LockedMembership extends Membership {
   private declare readonly lockedMembership: true;
@@ -165,6 +186,7 @@ export type {
   LockedMembership,
   LockedSubject,
   Membership,
+  Received,
   SignedInUserId,
   Subject,
   UncheckedClientId,
@@ -218,6 +240,42 @@ export const findSubject = async (
   const { athleteId, query } = selectActive(db, coach, clientId);
   const [row] = await query;
   return row ? new Subject(athleteId, coach, row) : null;
+};
+
+/** As a person sorts. The order of the database is not the same on every machine. */
+const byName = new Intl.Collator("pt").compare;
+
+/**
+ * Every Active client of this coach, each with their own terms, in the order of the
+ * names it gives. For a read of all of them at once. As with `findSubject`, check again
+ * in every request.
+ */
+export const listSubjects = async (db: ReadDatabase, coach: Coach) => {
+  const rows = await db
+    .select({
+      ...relationshipColumns,
+      athleteId: users.id,
+      name: users.name,
+      label: coachingRelationships.clientLabel,
+      // The state check of the table: an Active row has one.
+      acceptedAt: coachingRelationships.acceptedAt,
+    })
+    .from(coachingRelationships)
+    .innerJoin(users, eq(users.id, coachingRelationships.clientId))
+    .where(
+      and(
+        eq(coachingRelationships.coachId, coach.id),
+        eq(coachingRelationships.status, "Active")
+      )
+    )
+    .orderBy(asc(coachingRelationships.id));
+  return rows
+    .map(({ athleteId, name, label, acceptedAt, ...row }) => ({
+      subject: new Subject(athleteId, coach, row),
+      name: name ?? label,
+      acceptedAt: acceptedAt!,
+    }))
+    .sort((a, b) => byName(a.name, b.name));
 };
 
 /**
@@ -300,6 +358,15 @@ export const findMembership = async (
   const own = (await selectOwn(db, userId)).find(({ status }) => status === "Active");
   return own ? new Membership(userId, own) : null;
 };
+
+/**
+ * One for each coach that the person who is signed in has or had. An open invite names
+ * no client, so it is not among them.
+ */
+export const findReceived = async (db: ReadDatabase, self: SignedInUserId) =>
+  (await selectOwn(db, openSignedIn(self))).map(
+    (row) => new Received(row, row.status === "Active")
+  );
 
 /**
  * Every write of a client whose rule depends on their coach goes through here. It

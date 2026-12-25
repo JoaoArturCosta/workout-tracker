@@ -49,11 +49,11 @@ Preconditions:
   row() { echo "select concat_ws(' ', coalesce(weight_kg::text, '-'), coalesce(calories_kcal::text, '-'), coalesce(protein_g::text, '-'), coalesce(carbs_g::text, '-'), coalesce(fat_g::text, '-'), coalesce(sleep_hours::text, '-'), coalesce(steps::text, '-'), coalesce(cardio_minutes::text, '-')) from daily_checkins where local_date = '$(on "$1")'"; } # days from today
   call() { "$1" eval "fetch('/api/trpc/$2', $3).then((answer) => answer.text())"; } # person procedure options
   $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines
-  coach open $BASE/coach; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
+  coach open $BASE/coach/clients; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
   coach find label "Name" fill "Ines from the gym"; pick coach "$(on -4)"; coach find role combobox click --name "Check-in day"; coach wait 500; coach find role option click --name "$(on 0 en | cut -d, -f1)" --exact; coach wait 300
   coach find role button click --name "Create link"; coach wait --text "Invite link for Ines from the gym"; LINK=$(coach get value 'input[readonly]')
   client open "$LINK"; client wait '[role=checkbox]'; client find role checkbox click --name "I agree to share this"; client wait 300; client find role button click --name "Accept invite"; client wait --url "**/profile"
-  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; profile; coach wait --text "Your client has not filled"; CLIENT=$(coach get url)
+  coach open $BASE/coach/clients; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; profile; coach wait --text "Your client has not filled"; CLIENT=$(coach get url)
   coach find label "Steps per day" fill "9000"; coach find label "Calories (kcal)" fill "2150"; coach find label "Sleep (h)" fill "7,5"; coach find label "Protein (g)" fill "140"; coach find label "Cardio per week" fill "150"; coach find label "Water" fill "2,5"; save coach "Daily targets"; coach wait --text "Set on"
   client open $BASE/; client wait --text "You have not logged today yet."; shoot client checkin-home-empty
   ```
@@ -163,7 +163,7 @@ Preconditions:
 
   ```bash
   $V sql "insert into coach_profiles (user_id, display_name) values ('11111111-1111-4111-8111-111111111111', 'Vera Fictícia')"
-  $V login "$AB_SESSION-visitor" vera; visitor open $BASE/coach; visitor wait --text "Invite your first client"
+  $V login "$AB_SESSION-visitor" vera; visitor open $BASE/coach/clients; visitor wait --text "Invite your first client"
   visitor open "$CLIENT"; visitor wait --text "This person is not your client, or the coaching has ended."
   ASK="coach.reviews.week?input=$(node -p "encodeURIComponent(JSON.stringify({ clientId: '${CLIENT##*/}', date: null }))")"
   call coach "$ASK" | grep -q weightKg; call visitor "$ASK" | grep -q CLIENT_NOT_FOUND
@@ -234,7 +234,7 @@ Preconditions:
 
   ```bash
   client open $BASE/check-in; client wait --text "Save $(on 0 en)"; client find label "Steps" fill "9999"; client find label "Notes for your coach" fill "Boa semana"
-  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role button click --name "End coaching"; coach wait '[role=alertdialog]'; coach wait 300; coach click 'xpath=//*[@role="alertdialog"]//button[text()="End coaching"]'; $V expect "select count(*) from coaching_relationships where ended_at is null" 0
+  coach open $BASE/coach/clients; coach wait --text "ines@verify.invalid"; coach find role button click --name "End coaching"; coach wait '[role=alertdialog]'; coach wait 300; coach click 'xpath=//*[@role="alertdialog"]//button[text()="End coaching"]'; $V expect "select count(*) from coaching_relationships where ended_at is null" 0
   button client "Save $(on 0 en)"; client wait --text "You have no coach right now, so your check-in is closed."; values | grep -q 9999; [ "$(client get count "button[aria-pressed][aria-label$='not saved']")" = 0 ]; [ "$(client get value textarea)" = "Boa semana" ]
   [ "$(client get count 'button[type=submit]:not([disabled])')" = 0 ]; shoot client checkin-ended-en; $V expect "$(row 0)" "72.40 2080 138 231 68 7.5 9999 35"; $V expect "select count(*) from weekly_checkins where summary = 'Boa semana'" 0
   client wait --fn "!document.querySelector('.toast')"; language client Account "Português"; client wait --text "o teu check-in está fechado"; shoot client checkin-ended-pt; language client Conta "English"

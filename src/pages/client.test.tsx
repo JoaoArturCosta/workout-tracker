@@ -80,7 +80,7 @@ describe("the page of a client", () => {
     expect(question).toHaveTextContent("End coaching Ines Fictícia?");
     expect(request).not.toHaveBeenCalledWith("coach.clients.end", expect.anything());
     await user.click(within(question).getByRole("button", { name: "End coaching" }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/coach", replace: true }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/coach/clients", replace: true }));
     expect(request).toHaveBeenCalledWith("coach.clients.end", { clientId: "c-ines" });
   });
 
@@ -100,7 +100,7 @@ describe("the page of a client", () => {
     // The client ended it first. Nothing of theirs stays on the screen.
     await waitFor(() => expect(screen.queryByText("ines@people.invalid")).toBeNull());
     expect(navigate).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach");
+    expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach/clients");
   });
 });
 
@@ -193,7 +193,7 @@ describe("a person who may not see it", () => {
   ])("%s gets one sentence and the way back", async (_, status, code, sentence) => {
     open({ "coach.clients.get": () => refuse(status, code) });
     expect(await screen.findByText(sentence)).toBeVisible();
-    expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach");
+    expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach/clients");
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
   });

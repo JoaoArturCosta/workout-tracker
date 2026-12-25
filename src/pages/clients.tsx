@@ -3,13 +3,13 @@ import { Link } from "@tanstack/react-router";
 import { UserPlus, Users } from "lucide-react";
 import { useTranslations } from "use-intl";
 
+import { CoachOnly } from "@/components/coaching/coach-only";
 import { EndClient } from "@/components/coaching/end-client";
 import { InviteForm, type InviteValues } from "@/components/coaching/invite-form";
 import { Terms } from "@/components/coaching/terms";
 import { CopyLink } from "@/components/copy-link";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { ReadStatus } from "@/components/read-status";
-import { SignInRequired } from "@/components/sign-in-required";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
@@ -19,11 +19,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useCoachingStatus } from "@/hooks/use-coaching-status";
 import { useOnline } from "@/hooks/use-online";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import { formatDate, formatPlainDate } from "@/lib/i18n/format";
-import { useSession } from "@/lib/session-client";
 import { api, type RouterOutputs } from "@/lib/trpc";
 
 type Client = RouterOutputs["coach"]["clients"]["list"][number];
@@ -35,30 +33,12 @@ const GROUPS = [
   { status: "Ended", title: "ended" },
 ] as const;
 
-export default function CoachPage() {
+export default function ClientsPage() {
   const t = useTranslations("clients");
-  const failure = useTranslations("failure");
-  const session = useSession();
-  const status = useCoachingStatus();
-
-  if (session.status === "unauthenticated") {
-    return <SignInRequired>{t("signIn")}</SignInRequired>;
-  }
   return (
-    <div className="container mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      {status.data?.coach ? (
-        <Clients />
-      ) : (
-        <>
-          <h1 className="text-3xl font-bold">{t("title")}</h1>
-          {status.data ? (
-            <p>{failure("notACoach")}</p>
-          ) : (
-            <ReadStatus what="clients" query={status} />
-          )}
-        </>
-      )}
-    </div>
+    <CoachOnly title={t("title")}>
+      <Clients />
+    </CoachOnly>
   );
 }
 

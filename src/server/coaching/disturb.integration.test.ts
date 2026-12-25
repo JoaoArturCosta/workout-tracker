@@ -6,6 +6,7 @@ import { createTestDatabase } from "@/test/db";
 import { createDisturbance, type Side } from "./testing/disturb";
 import {
   createHarness,
+  FEEDBACK,
   isAsClient,
   requiredRefusal,
   WRITES,
@@ -33,6 +34,10 @@ const PROTECTED = [
   "readable coaching_relationships.invite_token_hash",
   "readable coaching_relationships.ended_at",
   "readable coaching_relationships.invite_expires_at",
+  // Always null while someone is invited again, and one reader has no other relationship.
+  "readable coaching_relationships.consent_version",
+  "readable coaching_relationships.consented_at",
+  "readable coaching_relationships.accepted_at",
 ];
 
 /** Every id of the world of this file starts with it, so every hidden row does. */
@@ -110,10 +115,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       side: "client" as const,
       clients: [client],
       calls: harness.paths
-        .filter((path) => isAsClient(path) && !harness.isMutation(path))
+        .filter((path) => isAsClient(path) && path !== FEEDBACK && !harness.isMutation(path))
         .flatMap((path) =>
           harness.targetsOf(path).map((target): Call => ({ path, caller: client, target }))
         ),
+    })),
+    ...(["client", "sibling", "formerClient", "returningClient"] as const).map((client) => ({
+      name: `what ${client} reads of their feedback`,
+      reader: client,
+      side: "feedback" as const,
+      clients: [client],
+      calls: harness
+        .targetsOf(FEEDBACK)
+        .map((target): Call => ({ path: FEEDBACK, caller: client, target })),
     })),
     // Everyone's templates, so that a refusal depends on nothing hidden either.
     ...clients.map((client) => ({
@@ -175,6 +189,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     expect(read("coachActive", "coach")).toEqual([started, current]);
     expect(read("client", "client")).toEqual([started]);
     expect(read("client", "athlete")).toEqual([]);
+    // Every one that was published, by each coach. Only the draft of now is hidden.
+    const published = (["ended", "invited", "active"] as const).flatMap((name) =>
+      ([0, 1, 2] as const).map((n) => world.reviewId(name, n))
+    );
+    expect(read("client", "feedback")).toEqual(
+      published.filter((id) => id !== current).sort()
+    );
   });
 
   it.each(scopes)("$name comes from nothing hidden", async ({ reader, side, clients, calls }) => {

@@ -81,6 +81,11 @@
       "loading": "Loading your clients…",
       "failed": "Could not load your clients."
     },
+    "inbox": {
+      "offline": "You are offline. The weeks to review open only with a connection.",
+      "loading": "Loading the weeks to review…",
+      "failed": "Could not load the weeks to review."
+    },
     "client": {
       "offline": "You are offline. A client opens only with a connection.",
       "loading": "Loading the client…",
@@ -115,6 +120,11 @@
       "offline": "You are offline. Your check-in opens only with a connection.",
       "loading": "Loading your check-in…",
       "failed": "Could not load your check-in."
+    },
+    "feedback": {
+      "offline": "You are offline. Your feedback opens only with a connection.",
+      "loading": "Loading your feedback…",
+      "failed": "Could not load your feedback."
     },
     "clientCheckins": {
       "offline": "You are offline. A client's check-ins open only with a connection.",
@@ -564,7 +574,7 @@
     "logs": "your daily entries dated {date} or later, including any you already made: body weight, calories and macros, sleep, steps and cardio;",
     "checkins": "your weekly check-ins from the week of {date}: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
     "writes": "They can write your programme, your daily targets and a weekly review. They also keep private notes about you, a plan name and a payment date, which you do not see.",
-    "ending": "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
+    "ending": "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account. You keep the feedback they published to you.",
     "returning": "You worked with {coach} before. Your earlier profile becomes visible to them again, and your check-ins and their reviews from {date}. The templates they wrote for you become theirs to edit again.",
     "agree": "I agree to share this, including health information, with {coach}."
   },
@@ -593,6 +603,27 @@
     "linkDone": "Done",
     "linkReplaced": "The link you sent before no longer works.",
     "nextPayment": "Next payment on {date}"
+  },
+  "inbox": {
+    "title": "Weeks to review",
+    "allClients": "All clients and invites",
+    "ready": "Ready for review",
+    "waiting": "Waiting for the client",
+    "upToDate": "Up to date",
+    "nothing": "No week is waiting for you.",
+    "nothingBody": "When a week of a client ends, it appears here for you to review.",
+    "openInvites": "{count, plural, one {# invite is open. Nobody has accepted it yet.} other {# invites are open. Nobody has accepted them yet.}}",
+    "firstWeek": "First week",
+    "firstWeekEnds": "Ends on {date}",
+    "checkinNotSent": "Weekly check-in not sent",
+    "daysLogged": "{count} of 7 days logged",
+    "changed": "Changed since you reviewed it",
+    "unpublished": "Newer text not published",
+    "reviewed": "Reviewed",
+    "reopened": "You opened this week again.",
+    "reopenedNoChange": "You opened this week again. No change yet.",
+    "newer": "Waiting for the client: {range}",
+    "older": "{count, plural, one {and # older week} other {and # older weeks}}"
   },
   "inviteForm": {
     "createTitle": "Invite a client",
@@ -765,6 +796,21 @@
     "todayNotLogged": "You have not logged today yet.",
     "open": "Open check-in"
   },
+  "ownFeedback": {
+    "signIn": "Sign in to read your feedback.",
+    "title": "Feedback",
+    "help": "What your coaches told you about your weeks.",
+    "from": "Feedback from {coach}",
+    "week": "Week of {range}",
+    "new": "New",
+    "noComment": "Your coach reviewed this week and left no comment.",
+    "reopened": "Your coach opened this week again. You can correct it in your check-in.",
+    "reopenedWeek": "Your coach opened the week of {range} again. You can correct it in your check-in.",
+    "read": "Read feedback",
+    "readNew": "Read feedback ({count} new)",
+    "fromYourCoach": "Feedback from your coach",
+    "empty": "You have no feedback from a coach yet."
+  },
   "week": {
     "title": "Week of {range}",
     "help": "Each average counts only the days that have a value.",
@@ -833,6 +879,7 @@
     "markedOn": "You marked this week on {date}.",
     "changedSince": "Something in this week or the one before has changed since you marked it.",
     "mark": "Mark as reviewed",
+    "next": "Next: {name}",
     "notEnded": "This week ends on {date}. You can mark it after that day.",
     "targetsFrom": "Targets from {date}",
     "programme": "Programme",

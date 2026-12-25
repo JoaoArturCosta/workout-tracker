@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CheckinCard } from "@/components/checkins/checkin-card";
+import { FeedbackCard } from "@/components/checkins/feedback-card";
 import { CoachCard } from "@/components/coaching/coach-card";
 import { useFieldText } from "@/components/coaching/profile-fields";
 import { ReadStatus } from "@/components/read-status";
@@ -220,6 +221,7 @@ export default function HomePage() {
       </div>
 
       <StoredWorkouts />
+      <FeedbackCard userId={session.user.id} />
       <CheckinCard />
       <CoachCard userId={session.user.id} />
 

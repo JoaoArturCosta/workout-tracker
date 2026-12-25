@@ -59,7 +59,7 @@ export default function ClientPage({
           <EndClient
             clientId={clientId}
             name={name}
-            onEnded={() => void navigate({ to: "/coach", replace: true })}
+            onEnded={() => void navigate({ to: "/coach/clients", replace: true })}
           />
         </header>
         <Terms startDate={client.startDate} checkinWeekday={client.checkinWeekday} />
@@ -71,7 +71,7 @@ export default function ClientPage({
   return (
     <div className="container mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
       <Link
-        to="/coach"
+        to="/coach/clients"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />

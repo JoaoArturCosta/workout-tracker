@@ -5,11 +5,13 @@ import { addDays, localDateIn, weekIndexOf, weekStartOf } from "@/lib/coaching/w
 import type { Database } from "@/lib/db";
 import { sessionExercises, sessionSets, workoutSessions } from "@/lib/db/schema";
 import type { Subject } from "./access";
+import { anyOf } from "./any-of";
 import type { TrainingLogOutput } from "./outputs";
 import { sinceInstant } from "./since";
 
 type ReadDatabase = Pick<Database, "select">;
 type TrainingLog = z.infer<typeof TrainingLogOutput>;
+type Workout = TrainingLog["workouts"][number];
 
 /** How many Coaching weeks one answer holds, if the caller does not say. */
 const LOG_WEEKS = 8;
@@ -22,9 +24,10 @@ const NOTHING: TrainingLog = { weeks: [], hasEarlier: false, workouts: [] };
  */
 export const getTrainingLog = async (
   db: ReadDatabase,
-  { athleteId, since, timeZone, checkinWeekday }: Subject,
+  subject: Subject,
   { until, now, weekCount = LOG_WEEKS }: { until: string | null; now: Date; weekCount?: number }
 ): Promise<TrainingLog> => {
+  const { athleteId, since, timeZone, checkinWeekday } = subject;
   const firstWeek = weekStartOf(since, checkinWeekday);
   const today = localDateIn(timeZone, now);
   const latest = until !== null && until < today ? until : today;
@@ -38,11 +41,22 @@ export const getTrainingLog = async (
     weeks.push({ weekStart, index: weekIndexOf(weekStart, since, checkinWeekday) });
   }
 
-  // The first week may have begun before the start date.
-  const begin = sinceInstant({ since: from > since ? from : since, timeZone });
-  const end = sinceInstant({ since: addDays(lastWeek, 7), timeZone });
+  const workouts = await listWorkouts(db, [{ subject, from, to: addDays(lastWeek, 6) }]);
+  return { weeks, hasEarlier: from > firstWeek, workouts: workouts.get(athleteId) ?? [] };
+};
+
+/**
+ * What each of these clients trained between two dates of their own calendar, both
+ * included, by athlete and the newest first. Nothing is from before their start date,
+ * whatever `from` says: a first week may have begun before it.
+ */
+export const listWorkouts = async (
+  db: ReadDatabase,
+  spans: { subject: Subject; from: string; to: string }[]
+) => {
   const rows = await db
     .select({
+      athleteId: workoutSessions.userId,
       workout: {
         id: workoutSessions.id,
         templateId: workoutSessions.templateId,
@@ -76,10 +90,19 @@ export const getTrainingLog = async (
     )
     .where(
       and(
-        eq(workoutSessions.userId, athleteId),
         inArray(workoutSessions.status, ["Completed", "Partial"]),
-        gte(workoutSessions.startTime, begin),
-        lt(workoutSessions.startTime, end)
+        anyOf(
+          spans.map(({ subject: { athleteId, since, timeZone }, from, to }) =>
+            and(
+              eq(workoutSessions.userId, athleteId),
+              gte(
+                workoutSessions.startTime,
+                sinceInstant({ since: from > since ? from : since, timeZone })
+              ),
+              lt(workoutSessions.startTime, sinceInstant({ since: addDays(to, 1), timeZone }))
+            )
+          )
+        )
       )
     )
     .orderBy(
@@ -89,18 +112,19 @@ export const getTrainingLog = async (
       asc(sessionSets.setNumber)
     );
 
-  const workouts = new Map<string, TrainingLog["workouts"][number]>();
-  const occurrences = new Map<
-    string,
-    TrainingLog["workouts"][number]["exercises"][number]
-  >();
-  for (const { workout, startTime, occurrence, set } of rows) {
+  const subjects = new Map(spans.map(({ subject }) => [subject.athleteId, subject]));
+  const byAthlete = new Map(spans.map(({ subject }) => [subject.athleteId, [] as Workout[]]));
+  const workouts = new Map<string, Workout>();
+  const occurrences = new Map<string, Workout["exercises"][number]>();
+  for (const { athleteId, workout, startTime, occurrence, set } of rows) {
     let entry = workouts.get(workout.id);
     if (!entry) {
+      const { timeZone, checkinWeekday } = subjects.get(athleteId)!;
       const localDate = localDateIn(timeZone, startTime);
       const weekStart = weekStartOf(localDate, checkinWeekday);
       entry = { ...workout, localDate, weekStart, exercises: [] };
       workouts.set(workout.id, entry);
+      byAthlete.get(athleteId)!.push(entry);
     }
     // Without a completed set there is nothing to say about the exercise.
     if (!occurrence || !set) continue;
@@ -113,5 +137,5 @@ export const getTrainingLog = async (
     }
     exercise.sets.push(set);
   }
-  return { weeks, hasEarlier: from > firstWeek, workouts: [...workouts.values()] };
+  return byAthlete;
 };

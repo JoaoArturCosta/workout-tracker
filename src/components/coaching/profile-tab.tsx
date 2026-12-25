@@ -62,6 +62,7 @@ export function ProfileTab({
       report(error);
       // The client may have ended the coaching, or a new week has started.
       void coach.clients.invalidate();
+      void coach.reviews.inbox.invalidate();
     },
   } as const;
   const setTargets = api.coach.clients.setTargets.useMutation(options);

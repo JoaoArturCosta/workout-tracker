@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, desc, eq, gte, isNotNull, lte } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import { DAY_LIMITS, SCORE_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
@@ -9,7 +9,8 @@ import type { Database } from "@/lib/db";
 import { weeklyReviews } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { inTurn, type ReadOrder } from "@/server/effect/reads";
-import type { LockedSubject, Membership, Subject } from "./access";
+import type { LockedSubject, Subject } from "./access";
+import { anyOf } from "./any-of";
 import { readWeeks, type WeekRead } from "./checkins";
 import { relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
@@ -22,13 +23,12 @@ type ReadDatabase = Pick<Database, "select">;
 type Review = typeof weeklyReviews.$inferSelect;
 type Workouts = Awaited<ReturnType<typeof getTrainingLog>>["workouts"];
 
-const TREND_WEEKS = 8;
-/** How many weeks of feedback one answer to the client holds. */
-const FEEDBACK_WEEKS = 12;
+/** The week under review and those before it. The inbox reads as many. */
+export const TREND_WEEKS = 8;
 
 /** Names what goes into the digest. Change it with `versionOf`. */
 const VERSION_PREFIX = "1-";
-const isComparable = (version: string) => version.startsWith(VERSION_PREFIX);
+export const isComparable = (version: string) => version.startsWith(VERSION_PREFIX);
 
 /** The filled fields, by name. A column that is added later changes no old digest. */
 const filled = (values: object | null, fields: object) => {
@@ -39,7 +39,17 @@ const filled = (values: object | null, fields: object) => {
     .filter(([, value]) => value !== null);
 };
 
-const daysOf = (week: WeekRead | undefined) =>
+/** What is stored for a week. None of it is computed. */
+export interface StoredWeek extends Pick<WeekRead, "weekStart" | "days" | "targets"> {
+  /** The digest takes a value that was not read for an empty one, so each is required. */
+  checkin: Pick<
+    NonNullable<WeekRead["checkin"]>,
+    keyof typeof SCORE_LIMITS | "summary" | "updatedAt"
+  > | null;
+}
+
+/** The days that hold something. One that was cleared does not. */
+export const daysOf = (week: StoredWeek | undefined) =>
   (week?.days ?? [])
     .map((day) => [day.localDate, filled(day, DAY_LIMITS)])
     .filter(([, values]) => values.length > 0);
@@ -52,7 +62,7 @@ const daysOf = (week: WeekRead | undefined) =>
  */
 export const versionOf = (
   { relationshipId, since }: { relationshipId: string; since: string },
-  { week, before, workouts }: { week: WeekRead; before?: WeekRead; workouts: Workouts }
+  { week, before, workouts }: { week: StoredWeek; before?: StoredWeek; workouts: Workouts }
 ) => {
   const seen = [
     relationshipId,
@@ -109,8 +119,27 @@ const listReviews = (
       )
     );
 
+/** Every review of several clients that their coach sees, of any week, without a text. */
+export const listAllReviews = (db: ReadDatabase, subjects: Subject[]) =>
+  db
+    .select({
+      relationshipId: weeklyReviews.relationshipId,
+      weekStart: weeklyReviews.weekStart,
+      /** Null as in the table. False: the coach cleared the text. */
+      draft: sql<boolean | null>`${weeklyReviews.draft} <> ''`,
+      reviewedAt: weeklyReviews.reviewedAt,
+      reopenedAt: weeklyReviews.reopenedAt,
+      reviewedVersion: weeklyReviews.reviewedVersion,
+    })
+    .from(weeklyReviews)
+    .where(anyOf(subjects.map(ofRelationship)));
+
 type ReviewState = "none" | "draft" | "reviewed" | "reopened";
-const stateOf = (review: Review | undefined): ReviewState => {
+export const stateOf = (
+  review:
+    | (Pick<Review, "reviewedAt" | "reopenedAt"> & { draft: Review["draft"] | boolean })
+    | undefined
+): ReviewState => {
   // A draft that was typed and cleared leaves a row that says nothing.
   if (!review?.reviewedAt) return review?.draft ? "draft" : "none";
   return review.reopenedAt ? "reopened" : "reviewed";
@@ -119,7 +148,7 @@ const stateOf = (review: Review | undefined): ReviewState => {
 const textOf = (review: Review | undefined) => review?.draft ?? review?.feedback ?? "";
 
 /** The first day of the current week, and of the first one that the coach sees. */
-const weeksOf = ({ timeZone, checkinWeekday, since }: Subject, now: Date) => ({
+export const weeksOf = ({ timeZone, checkinWeekday, since }: Subject, now: Date) => ({
   current: weekStartOf(localDateIn(timeZone, now), checkinWeekday),
   first: weekStartOf(since, checkinWeekday),
 });
@@ -290,31 +319,3 @@ export const reopenWeek = (subject: LockedSubject, weekStart: string) =>
     );
     return ok;
   });
-
-/**
- * What the client reads of the week that holds `date`, or of now, and of those before
- * it. No condition here may depend on a draft: not even that there is one may show.
- */
-export const listOwnReviews = async (
-  db: ReadDatabase,
-  own: Membership,
-  date: string | null
-) => {
-  const rows = await db
-    .select({
-      weekStart: weeklyReviews.weekStart,
-      feedback: weeklyReviews.feedback,
-      reviewedAt: weeklyReviews.reviewedAt,
-    })
-    .from(weeklyReviews)
-    .where(
-      and(
-        ofRelationship(own),
-        isNotNull(weeklyReviews.reviewedAt),
-        date === null ? undefined : lte(weeklyReviews.weekStart, date)
-      )
-    )
-    .orderBy(desc(weeklyReviews.weekStart))
-    .limit(FEEDBACK_WEEKS);
-  return rows.flatMap(({ reviewedAt, ...row }) => (reviewedAt ? [{ ...row, reviewedAt }] : []));
-};
