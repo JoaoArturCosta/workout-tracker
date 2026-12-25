@@ -1,0 +1,184 @@
+import { createHash } from "node:crypto";
+
+import { and, eq, gte, lte } from "drizzle-orm";
+
+import { DAY_LIMITS, SCORE_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
+import { addDays, localDateIn, weekIndexOf, weekStartOf } from "@/lib/coaching/weeks";
+import type { Database } from "@/lib/db";
+import { weeklyReviews } from "@/lib/db/schema";
+import type { ReadOrder } from "@/server/effect/reads";
+import type { Subject } from "./access";
+import { readWeeks, type WeekRead } from "./checkins";
+import { relationshipOf, type Reader } from "./profiles";
+import { getTrainingLog } from "./training";
+
+// A coach looks at one Coaching week, writes about it and marks it as reviewed. From
+// then on the client reads the feedback and cannot change the week. See ADR 0017.
+
+type ReadDatabase = Pick<Database, "select">;
+type Review = typeof weeklyReviews.$inferSelect;
+type Workouts = Awaited<ReturnType<typeof getTrainingLog>>["workouts"];
+
+const TREND_WEEKS = 8;
+
+/** Names what goes into the digest. Change it with `versionOf`. */
+const VERSION_PREFIX = "1-";
+const isComparable = (version: string) => version.startsWith(VERSION_PREFIX);
+
+/** The filled fields, by name. A column that is added later changes no old digest. */
+const filled = (values: object | null, fields: object) => {
+  const given = (values ?? {}) as Record<string, unknown>;
+  return Object.keys(fields)
+    .sort()
+    .map((name) => [name, given[name] ?? null])
+    .filter(([, value]) => value !== null);
+};
+
+const daysOf = (week: WeekRead | undefined) =>
+  (week?.days ?? [])
+    .map((day) => [day.localDate, filled(day, DAY_LIMITS)])
+    .filter(([, values]) => values.length > 0);
+
+/**
+ * A digest of what is stored for the two weeks that the coach compares. It holds no
+ * number that this code computes, so a release that computes another way changes none.
+ * Nothing in it is hidden from the coach. The time of a save is not in it either: the
+ * same values saved again are no change.
+ */
+const versionOf = (
+  { relationshipId, since }: { relationshipId: string; since: string },
+  { week, before, workouts }: { week: WeekRead; before?: WeekRead; workouts: Workouts }
+) => {
+  const seen = [
+    relationshipId,
+    week.weekStart,
+    since > week.weekStart ? since : null,
+    daysOf(week),
+    [filled(week.checkin, SCORE_LIMITS), week.checkin?.summary ?? null],
+    filled(week.targets, TARGET_LIMITS),
+    daysOf(before),
+    workouts.map(({ id, status, localDate, exercises }) => [
+      id,
+      status,
+      localDate,
+      exercises.map(({ exerciseId, mode, sets }) => [
+        exerciseId,
+        mode,
+        sets.map(({ setNumber, externalLoadKg, actualReps, actualSeconds, rpe }) => [
+          setNumber,
+          externalLoadKg,
+          actualReps,
+          actualSeconds,
+          rpe,
+        ]),
+      ]),
+    ]),
+  ];
+  const digest = createHash("sha256").update(JSON.stringify(seen)).digest("base64url");
+  return VERSION_PREFIX + digest;
+};
+
+/** After a later start, the review of a week that ended before it is hidden again. */
+const ofRelationship = (reader: Reader) =>
+  and(
+    eq(weeklyReviews.relationshipId, relationshipOf(reader)),
+    gte(weeklyReviews.weekStart, addDays(reader.since, -6))
+  );
+
+/** `first` and `last` are first days of weeks. */
+const listReviews = (
+  db: ReadDatabase,
+  subject: Subject,
+  { first, last }: { first: string; last: string }
+) =>
+  db
+    .select()
+    .from(weeklyReviews)
+    .where(
+      and(
+        ofRelationship(subject),
+        gte(weeklyReviews.weekStart, first),
+        lte(weeklyReviews.weekStart, last)
+      )
+    );
+
+type ReviewState = "none" | "draft" | "reviewed" | "reopened";
+const stateOf = (review: Review | undefined): ReviewState => {
+  // A draft that was typed and cleared leaves a row that says nothing.
+  if (!review?.reviewedAt) return review?.draft ? "draft" : "none";
+  return review.reopenedAt ? "reopened" : "reviewed";
+};
+/** What the coach's text box holds. */
+const textOf = (review: Review | undefined) => review?.draft ?? review?.feedback ?? "";
+
+/** The first day of the current week, and of the first one that the coach sees. */
+const weeksOf = ({ timeZone, checkinWeekday, since }: Subject, now: Date) => ({
+  current: weekStartOf(localDateIn(timeZone, now), checkinWeekday),
+  first: weekStartOf(since, checkinWeekday),
+});
+
+interface SeenWeek {
+  weekStart: string;
+  now: Date;
+  inOrder: ReadOrder;
+}
+
+const readSeen = async (
+  db: ReadDatabase,
+  subject: Subject,
+  { weekStart, now, inOrder }: SeenWeek
+) => {
+  const { current, first } = weeksOf(subject, now);
+  const oldest = addDays(weekStart, -7 * (TREND_WEEKS - 1));
+  const shown = { first: oldest > first ? oldest : first, last: weekStart };
+  const [weeks, training, reviews] = await inOrder(
+    () => readWeeks(db, subject, shown, now, inOrder),
+    () => getTrainingLog(db, subject, { until: addDays(weekStart, 6), now, weekCount: 2 }),
+    () => listReviews(db, subject, shown)
+  );
+  const reviewOf = (start: string) => reviews.find((row) => row.weekStart === start);
+  const review = reviewOf(weekStart);
+  const reviewedVersion = review?.reviewedVersion ?? null;
+  const week = weeks[weeks.length - 1];
+  const version = versionOf(
+    { relationshipId: relationshipOf(subject), since: subject.since },
+    { week, before: weeks.at(-2), workouts: training.workouts }
+  );
+  return {
+    current,
+    first,
+    week,
+    trend: weeks.map(({ weekStart: start, checkin, targets, summary }) => ({
+      weekStart: start,
+      index: weekIndexOf(start, subject.since, subject.checkinWeekday),
+      checkin,
+      targets,
+      summary,
+      review: stateOf(reviewOf(start)),
+    })),
+    training,
+    review: {
+      state: stateOf(review),
+      text: textOf(review),
+      published: review?.feedback ?? null,
+      reviewedAt: review?.reviewedAt ?? null,
+      changedSince:
+        reviewedVersion !== null && isComparable(reviewedVersion)
+          ? reviewedVersion !== version
+          : null,
+    },
+    version,
+  };
+};
+
+/** The week that holds `date`, or the current one. Null: the coach may not see it. */
+export const readReviewWeek = async (
+  db: ReadDatabase,
+  subject: Subject,
+  { date, now, inOrder }: { date: string | null; now: Date; inOrder: ReadOrder }
+) => {
+  const { current, first } = weeksOf(subject, now);
+  const weekStart = date === null ? current : weekStartOf(date, subject.checkinWeekday);
+  if (weekStart < first || weekStart > current) return null;
+  return readSeen(db, subject, { weekStart, now, inOrder });
+};

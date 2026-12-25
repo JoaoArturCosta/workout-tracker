@@ -82,6 +82,8 @@ export const matrix: Matrix = {
 
   "coach.checkins.week": ({ clientId, date }) => ({ clientId, date }),
 
+  "coach.reviews.week": ({ clientId, date }) => ({ clientId, date }),
+
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({
     relationshipId,

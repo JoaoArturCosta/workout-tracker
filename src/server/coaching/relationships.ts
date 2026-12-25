@@ -27,6 +27,7 @@ export class CoachingError extends DomainError("CoachingError", {
   CHECKIN_DAY_NOT_OPEN: "CONFLICT",
   CHECKIN_WEEK_NOT_OPEN: "CONFLICT",
   CHECKIN_WEEK_INCOMPLETE: "CONFLICT",
+  WEEK_NOT_THEIRS: "CONFLICT",
 }) {}
 
 export const refuse = (code: CoachingError["code"]) =>

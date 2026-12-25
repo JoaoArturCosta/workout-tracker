@@ -269,3 +269,42 @@ export const OwnWeekOutput = ClientWeekOutput.extend({
   /** What the weekly form is about, with what they sent. Null: no week has ended yet. */
   report: z.object({ weekStart: z.string(), checkin: WeeklyOutput.nullable() }).nullable(),
 });
+
+const ReviewStateOutput = z.enum(["none", "draft", "reviewed", "reopened"]);
+/** Only the coach reads this. */
+export const ReviewWeekOutput = z.object({
+  /** The first days of the current week, and of the first one that the coach sees. */
+  current: z.string(),
+  first: z.string(),
+  week: ClientWeekOutput,
+  /** Up to eight weeks, the oldest first. The last is `week`. */
+  trend: z.array(
+    ClientWeekOutput.pick({
+      weekStart: true,
+      checkin: true,
+      targets: true,
+      summary: true,
+    }).extend({
+      /** The week of the start date has index 1. */
+      index: z.number(),
+      review: ReviewStateOutput,
+    })
+  ),
+  /** This week and the one before it. */
+  training: TrainingLogOutput,
+  review: z.object({
+    state: ReviewStateOutput,
+    /** What the text box holds: the draft, or else what the client reads. */
+    text: z.string(),
+    published: z.string().nullable(),
+    /** When it was last marked, also after it was opened again. */
+    reviewedAt: z.date().nullable(),
+    /**
+     * Whether something of the two weeks is not what the coach marked, such as a workout
+     * that was offline. Null: never marked, or marked with an older release.
+     */
+    changedSince: z.boolean().nullable(),
+  }),
+  /** Names what this answer shows. Marking the week sends it back. */
+  version: z.string(),
+});

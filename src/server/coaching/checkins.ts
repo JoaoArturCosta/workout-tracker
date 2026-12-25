@@ -21,6 +21,7 @@ import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { dailyCheckins, weeklyCheckins, workoutSessions } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
+import { inTurn, type ReadOrder } from "@/server/effect/reads";
 import { isOwn, type LockedAthlete, type Membership, type SignedInUserId, type Subject } from "./access";
 import { listTargets, relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
@@ -100,18 +101,21 @@ export const readWeeks = async (
   db: ReadDatabase,
   reader: Reader,
   { first, last }: { first: string; last: string },
-  now: Date
+  now: Date,
+  inOrder: ReadOrder = inTurn
 ) => {
   const { since } = reader;
   const today = localDateIn(reader.timeZone, now);
   const end = addDays(last, 6);
   const starts: string[] = [];
   for (let start = first; start <= last; start = addDays(start, 7)) starts.push(start);
-  // With the week before, for the weight change.
-  const rows = await listDays(db, reader, laterOf(addDays(first, -7), since), end);
-  const checkins = await listWeeklies(db, reader, starts);
-  const allTargets = await listTargets(db, reader);
-  const workouts = await countWorkouts(db, reader, laterOf(first, since), end);
+  const [rows, checkins, allTargets, workouts] = await inOrder(
+    // With the week before, for the weight change.
+    () => listDays(db, reader, laterOf(addDays(first, -7), since), end),
+    () => listWeeklies(db, reader, starts),
+    () => listTargets(db, reader),
+    () => countWorkouts(db, reader, laterOf(first, since), end)
+  );
 
   const daysOf = (start: string) =>
     rows.filter(({ localDate }) => start <= localDate && localDate < addDays(start, 7));

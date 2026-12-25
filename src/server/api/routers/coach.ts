@@ -29,6 +29,7 @@ import {
   OkOutput,
   ProgrammeExerciseOutput,
   ProgrammeTemplateOutput,
+  ReviewWeekOutput,
   TemplateIdOutput,
   TrainingLogOutput,
 } from "@/server/coaching/outputs";
@@ -47,12 +48,15 @@ import {
   cancelInvite,
   createInvite,
   endAsCoach,
+  refuse,
   reinvite,
   renewInvite,
   updateInvite,
 } from "@/server/coaching/relationships";
+import { readReviewWeek } from "@/server/coaching/reviews";
 import { getTrainingLog } from "@/server/coaching/training";
 import { Db } from "@/server/effect/db";
+import { atOnce } from "@/server/effect/reads";
 import { runProcedure } from "@/server/effect/trpc";
 import {
   archiveTemplate,
@@ -300,6 +304,26 @@ const checkinsRouter = createTRPCRouter({
     ),
 });
 
+const reviewsRouter = createTRPCRouter({
+  /** One Coaching week beside the seven before it. Without a date it is the current one. */
+  week: coachClientProcedure
+    .input(ClientWeekSchema)
+    .output(ReviewWeekOutput)
+    .query(({ ctx, input: { date } }) =>
+      runProcedure(
+        ctx.runtime,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          const now = yield* DateTime.nowAsDate;
+          const read = yield* db.run((q) =>
+            readReviewWeek(q, ctx.subject, { date, now, inOrder: atOnce })
+          );
+          return read ?? (yield* refuse("WEEK_NOT_THEIRS"));
+        })
+      )
+    ),
+});
+
 const InviteTermsSchema = z.object({
   label: ClientLabelSchema,
   startDate: StartDateSchema,
@@ -367,5 +391,6 @@ export const coachRouter = createTRPCRouter({
   programme: programmeRouter,
   training: trainingRouter,
   checkins: checkinsRouter,
+  reviews: reviewsRouter,
   invites: invitesRouter,
 });
