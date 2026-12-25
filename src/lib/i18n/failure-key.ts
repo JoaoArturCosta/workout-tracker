@@ -13,6 +13,7 @@ import {
   type WorkoutTransitionErrorCode,
 } from "@/lib/workouts/state-machine";
 import type en from "@/messages/en.json";
+import type { AccountDeletedError } from "@/server/account/session-check";
 import type { AccessError } from "@/server/coaching/access";
 import type { CoachingError } from "@/server/coaching/relationships";
 import type { ExerciseError } from "@/server/exercises/service";
@@ -36,7 +37,8 @@ type ServerErrorCode =
   | TemplateError["code"]
   | ExerciseError["code"]
   | AccessError["code"]
-  | CoachingError["code"];
+  | CoachingError["code"]
+  | AccountDeletedError["code"];
 
 type DeviceErrorCode = LocalErrorCode | WorkoutTransitionErrorCode;
 
@@ -84,6 +86,8 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   PENDING_OPERATIONS: "pendingChanges",
   DATA_LOSS_CONFIRMATION_REQUIRED: "confirmDataLoss",
   WRITE_BUSY: "writeBusy",
+  COACH_HAS_CLIENTS: "coachHasClients",
+  ACCOUNT_DELETED: "accountDeleted",
   NOT_A_COACH: "notACoach",
   CLIENT_NOT_FOUND: "clientNotFound",
   OWN_INVITE: "ownInvite",

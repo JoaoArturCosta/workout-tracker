@@ -6,8 +6,11 @@ import {
   type ReactNode,
 } from "react";
 
+import { postToAuth, SEND_LIMIT_MS } from "@/lib/auth-request";
+import { clearDeletedNotice, finishForgetting, forgetAccount } from "@/lib/deleted-account";
 import { withPendingLocale } from "@/lib/i18n/pending-locale";
-import type { Session } from "@/server/auth/session-cookie";
+import { stopAlerts } from "@/lib/stop-alerts";
+import type { DeletedSession, Session } from "@/server/auth/session-cookie";
 
 export type SessionState =
   | { status: "loading"; data: null }
@@ -24,7 +27,9 @@ const SessionContext = createContext<SessionState>(LOADING);
 
 export const useSession = () => useContext(SessionContext);
 
-type Answer = { reached: true; session: Session | null } | { reached: false };
+type Answer =
+  | { reached: true; session: Session | null; /** The device leaves by itself. */ deleted?: true }
+  | { reached: false };
 
 /**
  * Every session answer renews the cookie. One that arrives after signing out
@@ -33,9 +38,8 @@ type Answer = { reached: true; session: Session | null } | { reached: false };
 const asking = new Map<Promise<Answer>, AbortController>();
 let leaving: Promise<boolean> | undefined;
 
-/** Signing out must end, or say that it failed, on a bad connection too. */
+/** Signing out waits for these no longer than this. */
 const CHECK_LIMIT_MS = 3_000;
-const SEND_LIMIT_MS = 10_000;
 
 async function askServer(): Promise<Answer> {
   if (leaving) await leaving;
@@ -54,8 +58,17 @@ async function fetchSession(signal: AbortSignal): Promise<Answer> {
       signal,
     });
     if (!response.ok) return { reached: false };
-    const session = (await response.json()) as Session | null;
-    return { reached: true, session: session?.user ? session : null };
+    const answer = (await response.json()) as Session | DeletedSession | null;
+    if (answer && "user" in answer && answer.user) {
+      clearDeletedNotice();
+      return { reached: true, session: answer };
+    }
+    // Nothing but this code lets the device remove data.
+    if (answer && "code" in answer && answer.code === "ACCOUNT_DELETED" && answer.accountId) {
+      void forgetAccount(answer.accountId);
+      return { reached: true, session: null, deleted: true };
+    }
+    return { reached: true, session: null };
   } catch {
     return { reached: false };
   }
@@ -105,6 +118,18 @@ export async function signOut(): Promise<boolean> {
   return true;
 }
 
+/**
+ * After this device deleted the account. It asks for the session and so hears of it like
+ * every other device, which removes the data and then signs out. Without that answer the
+ * next page asks again.
+ */
+export async function leaveDeletedAccount(): Promise<void> {
+  const asked = askServer();
+  await finishAsking(SEND_LIMIT_MS);
+  const answer = await asked;
+  if (!answer.reached || !answer.deleted) window.location.replace("/");
+}
+
 /** Drops the running session checks that take too long to answer. */
 async function finishAsking(limitMs: number) {
   const stop = setTimeout(() => {
@@ -123,31 +148,6 @@ async function endSession(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Auth.js answers in JSON, `{ url }`, instead of opening its own pages. */
-async function postToAuth(action: string, values: Record<string, string> = {}) {
-  const signal = AbortSignal.timeout(SEND_LIMIT_MS);
-  const response = await fetch("/api/auth/csrf", { cache: "no-store", signal });
-  const { csrfToken } = (await response.json()) as { csrfToken: string };
-  return fetch(`/api/auth/${action}`, {
-    method: "POST",
-    headers: { "X-Auth-Return-Redirect": "1" },
-    body: new URLSearchParams({ csrfToken, ...values }),
-    signal,
-  });
-}
-
-/**
- * This device must not alert for an account that left it, and another account
- * can only set up alerts here with a subscription of its own.
- */
-async function stopAlerts() {
-  try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = await registration?.pushManager.getSubscription();
-    await subscription?.unsubscribe();
-  } catch {}
 }
 
 /**
@@ -178,10 +178,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let latest = 0;
+    let finished = false;
     const refresh = async () => {
       const request = ++latest;
       const answer = await askServer();
       if (request !== latest) return;
+      // The device that hears of a deletion now leaves the page, and the next one finishes.
+      if (answer.reached && !answer.deleted && !finished) {
+        finished = true;
+        void finishForgetting(answer.session?.user.id ?? null);
+      }
       setState((previous) => {
         if (!answer.reached) {
           // A lost connection does not sign anyone out.

@@ -146,6 +146,61 @@ const listQueued = () =>
     }));
   });
 
+const ownerOfEntries = (entries: OutboxEntry[]): string | null =>
+  entries.find(({ envelope }) => envelope?.accountId)?.envelope.accountId ?? null;
+
+const ownerOfArchive = (archive: RecoveryArchive): string | null => {
+  for (const { snapshot, outbox } of [archive, ...(archive.later ?? [])]) {
+    const owner = ownerOf(snapshot) ?? ownerOfEntries(outbox);
+    if (owner) return owner;
+  }
+  return null;
+};
+
+/**
+ * Removes everything stored of one account, unsynced work included, because the account
+ * was deleted. Rows that do not say whose they are go with the workout they belong to. A
+ * workout that nobody claimed stays: it can be someone else's.
+ */
+export async function removeWorkoutsOf(userId: string): Promise<void> {
+  const removed = await transact([...WORKOUT_STORES, "timers"], async (tx) => {
+    const [snapshots, entries, archives, metadata, timers] = await Promise.all([
+      tx.objectStore("snapshots").getAll(),
+      tx.objectStore("outbox").getAll(),
+      tx.objectStore("recovery").getAll(),
+      tx.objectStore("syncMetadata").getAll(),
+      tx.objectStore("timers").getAll(),
+    ]);
+    const owners = new Map<string, string>();
+    const claim = (sessionId: string, owner: string | null) => {
+      if (owner && !owners.has(sessionId)) owners.set(sessionId, owner);
+    };
+    for (const snapshot of snapshots) claim(snapshot.sessionId, ownerOf(snapshot));
+    for (const entry of entries) claim(entry.sessionId, ownerOfEntries([entry]));
+    for (const archive of archives) claim(archive.sessionId, ownerOfArchive(archive));
+    const theirs = ({ sessionId }: { sessionId: string }) =>
+      owners.get(sessionId) === userId;
+
+    await Promise.all([
+      ...snapshots
+        .filter(theirs)
+        .map(({ sessionId }) => tx.objectStore("snapshots").delete(sessionId)),
+      ...entries
+        .filter(theirs)
+        .map(({ operationId }) => tx.objectStore("outbox").delete(operationId)),
+      ...archives
+        .filter(theirs)
+        .map(({ sessionId }) => tx.objectStore("recovery").delete(sessionId)),
+      ...metadata
+        .filter(theirs)
+        .map(({ sessionId }) => tx.objectStore("syncMetadata").delete(sessionId)),
+      ...timers.filter(theirs).map(({ id }) => tx.objectStore("timers").delete(id)),
+    ]);
+    return [...owners.keys()].filter((sessionId) => theirs({ sessionId }));
+  });
+  removed.forEach(announceChange);
+}
+
 /** This account's workouts with commands the server has not acknowledged. */
 export async function listUnsyncedWorkouts(
   userId: string | null

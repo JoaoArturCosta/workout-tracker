@@ -20,8 +20,10 @@ import {
   listSubjects,
   writeAsClient,
   writeAsCoach,
+  writeAsLeaving,
   type clientIdInput,
   type Coach,
+  type LeavingUser,
   type LockedAthlete,
   type LockedMembership,
   type LockedSubject,
@@ -244,6 +246,24 @@ export const clientLockTakenAlong = [
   () => writeAsClient(self, ({ membership }) => Effect.succeed({ membership })),
   // @ts-expect-error Nor in a list.
   () => writeAsClient(self, (athlete) => Effect.succeed([athlete])),
+];
+
+declare const remove: (leaving: LeavingUser) => Effect.Effect<void, never, Tx>;
+
+export const leaving = [
+  () => Db.use((db) => db.transaction(writeAsLeaving(self, remove))),
+  // @ts-expect-error An id does not say that they may leave.
+  () => remove({ userId: "a" }),
+  // @ts-expect-error Nor does the lock of an ordinary write.
+  () => writeAsClient(self, (athlete) => remove(athlete)),
+  // @ts-expect-error Nobody deletes the account that an input names.
+  () => writeAsLeaving("a", remove),
+  // @ts-expect-error Nor a coach the one of their client.
+  () => writeAsLeaving(clientId, remove),
+  // @ts-expect-error The lock needs the transaction of the write.
+  () => run(writeAsLeaving(self, remove)),
+  // @ts-expect-error And ends with it.
+  () => writeAsLeaving(self, (leaving) => Effect.succeed({ leaving })),
 ];
 
 type Example = { from?: string; sets: { reps?: number | null }[] };

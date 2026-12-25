@@ -43,6 +43,12 @@ const envSchema = z.object({
     })
     .optional(),
 
+  // Turns off that devices are told of a deleted account and remove its data. Any value but "on" does, so that a slip in a hurry cannot leave it on.
+  DELETED_ACCOUNT_WIPE: z
+    .string()
+    .optional()
+    .transform((value) => !value || value === "on"),
+
   // Node Environment
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -87,6 +93,7 @@ const processEnv = {
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   VAPID_SUBJECT: process.env.VAPID_SUBJECT,
   APP_URL: process.env.APP_URL,
+  DELETED_ACCOUNT_WIPE: process.env.DELETED_ACCOUNT_WIPE,
   NODE_ENV: process.env.NODE_ENV,
 };
 

@@ -357,5 +357,5 @@ export function athleteRows(
     );
   };
 
-  return { ids, markers, insert, deliveryEventId: id(8) };
+  return { ids, markers, insert };
 }

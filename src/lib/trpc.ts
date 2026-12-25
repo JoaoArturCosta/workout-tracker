@@ -1,8 +1,16 @@
 import { createTRPCReact } from "@trpc/react-query";
-import { httpBatchLink, httpLink, loggerLink, splitLink } from "@trpc/client";
+import {
+  httpBatchLink,
+  httpLink,
+  loggerLink,
+  splitLink,
+  type TRPCLink,
+} from "@trpc/client";
 import { type inferRouterInputs, type inferRouterOutputs } from "@trpc/server";
+import { tap } from "@trpc/server/observable";
 
 import { ACCOUNT_HEADER } from "@/lib/account-header";
+import { forgetAccount } from "@/lib/deleted-account";
 import { fetchAnswer } from "@/lib/no-answer";
 import { type AppRouter } from "@/server/api/root";
 
@@ -19,6 +27,18 @@ const linkOptions = {
   headers: () => (account ? { [ACCOUNT_HEADER]: account } : {}),
 };
 
+/** Any request can be the first to hear that the account was deleted on another device. */
+const forgetDeletedAccount: TRPCLink<AppRouter> = () => ({ op, next }) =>
+  next(op).pipe(
+    tap({
+      error: ({ data }) => {
+        if (data?.domainErrorCode === "ACCOUNT_DELETED" && data.deletedAccountId) {
+          void forgetAccount(data.deletedAccountId);
+        }
+      },
+    })
+  );
+
 /** A set of type-safe react-query hooks for your tRPC API. */
 export const api = createTRPCReact<AppRouter>();
 
@@ -26,6 +46,7 @@ export const trpcClient = api.createClient({
   links: [
     // Prints inputs and answers, which are health data.
     ...(import.meta.env.DEV ? [loggerLink()] : []),
+    forgetDeletedAccount,
     // Queued workout commands go alone, so a slow query can't hold them up.
     splitLink({
       condition: (op) => op.context.skipBatch === true,

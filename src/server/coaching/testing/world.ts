@@ -11,7 +11,7 @@ import {
   coachNotes,
   coachProfiles,
   dailyTargets,
-  deliveryEvents,
+  deletedAccounts,
   exercises,
   users,
   workoutTemplates,
@@ -271,13 +271,6 @@ export function createWorld(db: Database, block: string) {
 
   const clean = async () => {
     const everyone = Object.values(person);
-    // Nothing deletes these with their athlete.
-    await db.delete(deliveryEvents).where(
-      inArray(
-        deliveryEvents.id,
-        athletes.map(({ deliveryEventId }) => deliveryEventId)
-      )
-    );
     // A template keeps the relationship it was written in.
     await db.delete(workoutTemplates).where(inArray(workoutTemplates.userId, everyone));
     await db
@@ -285,6 +278,7 @@ export function createWorld(db: Database, block: string) {
       .where(inArray(coachingRelationships.coachId, everyone));
     await db.delete(coachProfiles).where(inArray(coachProfiles.userId, everyone));
     await removeUsers(db, everyone);
+    await db.delete(deletedAccounts).where(inArray(deletedAccounts.userId, everyone));
     // Of an account that a test deleted, so they have no owner by now.
     await db.delete(exercises).where(
       inArray(

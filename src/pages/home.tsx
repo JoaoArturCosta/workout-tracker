@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { AccountDeletedNotice } from "@/components/account-deleted-notice";
 import { CheckinCard } from "@/components/checkins/checkin-card";
 import { FeedbackCard } from "@/components/checkins/feedback-card";
 import { CoachCard } from "@/components/coaching/coach-card";
@@ -130,7 +131,7 @@ export default function HomePage() {
   if (auth.status === "unauthenticated" && auth.reason === "unreachable") {
     return (
       <>
-        <div className="container mx-auto space-y-6 px-4 pt-4 empty:hidden sm:px-6 sm:pt-6"><StoredWorkouts /></div>
+        <div className="container mx-auto space-y-6 px-4 pt-4 empty:hidden sm:px-6 sm:pt-6"><AccountDeletedNotice /><StoredWorkouts /></div>
         <SignInRequired>{t("signInPrompt")}</SignInRequired>
       </>
     );
@@ -139,7 +140,7 @@ export default function HomePage() {
   if (!session) {
     return (
       <>
-      <div className="container mx-auto space-y-6 px-4 pt-4 empty:hidden sm:px-6 sm:pt-6"><StoredWorkouts /></div>
+      <div className="container mx-auto space-y-6 px-4 pt-4 empty:hidden sm:px-6 sm:pt-6"><AccountDeletedNotice /><StoredWorkouts /></div>
       <div className="min-h-[90vh] flex items-center justify-center">
         <div className="text-center space-y-6 max-w-2xl mx-auto p-6">
           <div className="space-y-4">

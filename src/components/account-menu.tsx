@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { CircleUserRound } from "lucide-react";
 import { useTranslations } from "use-intl";
 
@@ -42,6 +43,8 @@ export function AccountMenu() {
 
 function SignedInMenu({ user: { id, name, email } }: { user: Session["user"] }) {
   const t = useTranslations("account");
+  const tDelete = useTranslations("deleteAccount");
+  const navigate = useNavigate();
   const confirm = useConfirm();
   const deviceId = useDeviceId();
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -86,6 +89,9 @@ function SignedInMenu({ user: { id, name, email } }: { user: Session["user"] }) 
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void leave()}>
             {t("signOut")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void navigate({ to: "/delete-account" })}>
+            {tDelete("menu")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -1,6 +1,6 @@
 # Account menu
 
-A signed-in athlete sets up rest alerts for this device, or signs out.
+A signed-in athlete sets up rest alerts for this device, or signs out. `Delete account` is in the same menu, and [account-deletion.md](./account-deletion.md) covers it.
 
 ## Sub-features
 

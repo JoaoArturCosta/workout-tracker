@@ -45,3 +45,20 @@ it("still needs the other settings on a preview", async () => {
   vi.stubEnv("DATABASE_URL", undefined);
   await expect(import("./env.mjs")).rejects.toThrow("DATABASE_URL");
 });
+
+// docs/runbooks/account-deletion.md tells an operator the same.
+it.each([
+  [undefined, true],
+  ["", true],
+  ["on", true],
+  ["off", false],
+  ["Off", false],
+  ["ON", false],
+  ["false", false],
+  [" on", false],
+])("reads DELETED_ACCOUNT_WIPE as %j to be %s", async (value, on) => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("DELETED_ACCOUNT_WIPE", value);
+  const { env } = await import("./env.mjs");
+  expect(env.DELETED_ACCOUNT_WIPE).toBe(on);
+});

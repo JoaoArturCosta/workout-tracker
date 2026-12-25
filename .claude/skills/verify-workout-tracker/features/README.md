@@ -34,6 +34,7 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Workout templates](./templates.md): create, edit, reorder, duplicate, archive, a save that fails, a template archived elsewhere.
 - [Offline and device control](./offline-and-devices.md): offline changes, read-only second device, takeover, hand-off, sync conflicts.
 - [Account menu](./account.md): rest alert setup, signing out.
+- [Account deletion](./account-deletion.md): the page, a refused coach, a second device, another person in the same browser. Needs `$V seed coaching`.
 - [Language](./language.md): switch, other devices, offline start, time zone, a whole workout in Portuguese.
 - [Coaching](./coaching.md): invite, consent, sign-in, the client list, ending, inviting again, a person without a coach.
 - [Coached programme](./coaching-programme.md): a coach's templates for a client, the badge, the training log by week, refused saves. Needs `$V seed coaching`.

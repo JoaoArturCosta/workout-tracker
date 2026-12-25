@@ -5,6 +5,7 @@ import { ZodError, z } from "zod";
 import { env } from "@/env.mjs";
 import { ACCOUNT_HEADER, sessionFor } from "@/lib/account-header";
 import { db, type Database } from "@/lib/db";
+import { AccountDeletedError, checkSession } from "@/server/account/session-check";
 import { readSession, type Session } from "@/server/auth/session-cookie";
 import {
   clientIdInput,
@@ -60,13 +61,22 @@ export const createInnerTRPCContext = (
  * @see https://trpc.io/docs/context
  */
 export const createTRPCContext = async (headers: Headers) => {
-  const session = await readSession(headers, {
+  const cookie = await readSession(headers, {
     secret: env.NEXTAUTH_SECRET,
     url: env.NEXTAUTH_URL,
   });
-  return createInnerTRPCContext({
-    session: sessionFor(session, headers.get(ACCOUNT_HEADER) ?? undefined),
-  });
+  // Only then the check: nobody may hear about an account they did not ask for.
+  const session = sessionFor(cookie, headers.get(ACCOUNT_HEADER) ?? undefined);
+  const check = session ? await checkSession(session.user.id) : "gone";
+  if (session && check === "deleted") {
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: "This account was deleted",
+      cause: new AccountDeletedError(session.user.id),
+    });
+  }
+  if (check === "unknown") throw new TRPCError({ code: "SERVICE_UNAVAILABLE" });
+  return createInnerTRPCContext({ session: check === "valid" ? session : null });
 };
 
 /**
@@ -106,6 +116,10 @@ const t = initTRPC.context<TRPCContext>().create({
             ? error.cause.flatten()
             : null,
         domainErrorCode,
+        // Whose data a device has to forget.
+        ...(error.cause instanceof AccountDeletedError && {
+          deletedAccountId: error.cause.accountId,
+        }),
       },
     };
   },

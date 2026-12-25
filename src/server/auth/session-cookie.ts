@@ -15,7 +15,6 @@ export const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60;
 
 export interface SessionToken extends JWTPayload {
   userId?: string;
-  accessToken?: string;
   name?: string | null;
   email?: string | null;
   picture?: string | null;
@@ -30,6 +29,12 @@ export interface Session {
     image?: string | null;
   };
   expires: string;
+}
+
+/** What `/api/auth/session` returns instead when a deletion record names the account. */
+export interface DeletedSession {
+  code: "ACCOUNT_DELETED";
+  accountId: string;
 }
 
 /** The origin people see. Vercel's proxy knows it; elsewhere it is set. */
@@ -78,22 +83,37 @@ export async function decodeSessionToken(
   return payload;
 }
 
-/** A long token is split over `name.0`, `name.1` and so on. */
-function readCookie(header: string | null, name: string): string | null {
-  const chunks: Array<{ index: number; value: string }> = [];
+/** The session cookie of a request. A long one is split over `name.0`, `name.1`, … */
+function cookieParts(header: string | null, name: string) {
+  const parts: Array<{ key: string; index: number; value: string }> = [];
   for (const part of (header ?? "").split(";")) {
     const split = part.indexOf("=");
     if (split < 0) continue;
     const key = part.slice(0, split).trim();
     const value = part.slice(split + 1).trim();
-    if (key === name) return value || null;
     const suffix = key.startsWith(`${name}.`) && key.slice(name.length + 1);
-    if (suffix && /^\d+$/.test(suffix)) {
-      chunks.push({ index: Number(suffix), value });
+    if (key === name) parts.push({ key, index: -1, value });
+    else if (suffix && /^\d+$/.test(suffix)) {
+      parts.push({ key, index: Number(suffix), value });
     }
   }
-  chunks.sort((left, right) => left.index - right.index);
-  return chunks.map(({ value }) => value).join("") || null;
+  return parts;
+}
+
+function readCookie(header: string | null, name: string): string | null {
+  const parts = cookieParts(header, name);
+  const whole = parts.find(({ index }) => index < 0);
+  if (whole) return whole.value || null;
+  parts.sort((left, right) => left.index - right.index);
+  return parts.map(({ value }) => value).join("") || null;
+}
+
+/** The `set-cookie` headers that remove every part of the session a request sent. */
+export function clearedSessionCookies(headers: Headers, origin: string): string[] {
+  const secure = usesSecureCookies(origin) ? "; Secure" : "";
+  return cookieParts(headers.get("cookie"), sessionCookieName(origin)).map(
+    ({ key }) => `${key}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax${secure}`
+  );
 }
 
 /** Who sent the request, or null when signed out. Never changes the cookie. */

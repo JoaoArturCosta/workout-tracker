@@ -1,6 +1,7 @@
 import { SessionProvider, useSession } from "@/lib/session-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readLastAccount, writeLastAccount } from "@/hooks/use-account";
+import { forgetAccount, onAccountForgotten } from "@/lib/deleted-account";
 import { CheckinDrafts } from "@/components/checkins/drafts";
 import { FeedbackDrafts } from "@/components/reviews/feedback-drafts";
 import { api, setRequestAccount, trpcClient } from "@/lib/trpc";
@@ -49,6 +50,14 @@ export function AccountScope({ children }: ProvidersProps) {
   useEffect(() => {
     if (userId) writeLastAccount(userId);
   }, [userId]);
+  // Another tab heard that this account was deleted, and only one tab gets that answer.
+  useEffect(
+    () =>
+      onAccountForgotten((deleted) => {
+        if (deleted === scope.userId) void forgetAccount(deleted);
+      }),
+    [scope.userId]
+  );
   return (
     <QueryProvider key={scope.key}>
       <CheckinDrafts>

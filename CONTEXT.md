@@ -130,6 +130,18 @@ _Avoid_: Customer, member
 The one link between a Coach and a Client. It is Invited, Active or Ended. Only an Active one lets the Coach see or change anything, and either side can end it at once. An athlete has at most one Active relationship. Inviting a former client again reopens the same relationship.
 _Avoid_: Subscription, contract, coaching
 
+**Account deletion**:
+A person removes themself and everything about them at once, also what their Coaches wrote about them. Nobody can undo it. Exercises of theirs that other people use stay as custom exercises without an owner. A Coach with Clients, or with former clients who still have an account, cannot do it, because the data of those people hangs on it.
+_Avoid_: Deactivation, closing an account
+
+**Deletion record**:
+The id of a deleted account and the time, and nothing else. The person's other devices learn of the deletion from it the next time the app opens there, and only then remove what they store about that person and sign out. Only this proves that an account was deleted: that an account is not found can also mean a wrong address or a restored backup.
+_Avoid_: Tombstone, audit log
+
+**Removed coach**:
+A Coach with former Clients whose own training, check-ins, name and address a script removed at their request. The empty account stays, because the Clients' data hangs on it, and it is marked as removed. Nobody can be signed in to it.
+_Avoid_: Deleted coach, inactive coach
+
 **Invite**:
 A link that a Coach sends to one person. It works once, for 14 days, and the app shows it only right after making it. A new link replaces the earlier one. The invite of a former client can be accepted only by that client's account.
 _Avoid_: Invitation code, referral

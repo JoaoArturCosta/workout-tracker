@@ -181,6 +181,7 @@ export const WRITES: Partial<Record<ProcedurePath, string>> = {
  * answer of these is only checked for whole values and by the tests its reason names.
  */
 export const NOT_IN_WRITES: Partial<Record<ProcedurePath, string>> = {
+  "account.delete": "Removes every row of the caller. `delete.integration.test.ts` compares all.",
   "coach.clients.end": "Ends the relationship, and answers `OkOutput`.",
   "coach.invites.create": "Adds a row without a client. The answer is the link.",
   "coach.invites.update": "Changes the invite. The answer is the coach's own row.",
@@ -231,6 +232,10 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   if (caller === "signedOut" && !PUBLIC.includes(path)) return "UNAUTHORIZED";
   if (target.invite === "unknown") return "INVITE_NOT_VALID";
   if (caller === "signedOut") return null;
+  if (path === "account.delete") {
+    const hasClients = relationships.some(([, row]) => row.coach === caller && row.client);
+    return hasClients ? "COACH_HAS_CLIENTS" : null;
+  }
   const asCoach = isAsCoach(path);
   if (asCoach && !isCoach(caller)) return "NOT_A_COACH";
   if (target.client && !isActivePair(caller, target.client)) return "CLIENT_NOT_FOUND";
@@ -627,10 +632,25 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   const leaksIn = (one: Call, { body }: Answer) =>
     forbiddenIn(body, (marker) => mayReceive(marker, one));
 
+  /** Whether this row goes when this person does. Nobody here is anyone's coach then. */
+  const isRowOf = (one: Person, row: StoredRow["row"]) => {
+    if ([row.user_id, row.id, row.client_id].includes(person[one])) return true;
+    const of = relationships.find(([name]) =>
+      [row.relationship_id, row.id].includes(relationship[name])
+    );
+    if (of) return of[1].client === one;
+    // The rest leads to them through other rows, and each has a marker.
+    const values = markers.filter((marker) =>
+      marker.values.some((value) => JSON.stringify(row).includes(value))
+    );
+    return values.length > 0 && values.every(({ owner }) => owner === one);
+  };
+
   /** Whether an allowed call may have changed this row. */
   const mayChange = (one: Call, { table, row }: StoredRow) => {
     const { caller, target } = one;
     if (caller === "signedOut") return false;
+    if (one.path === "account.delete") return isRowOf(caller, row);
     if (one.path in WRITES || Object.values(WRITES).includes(table)) {
       if (WRITES[one.path] !== table) return false;
       // Only the day and the week that the matrix sends.
