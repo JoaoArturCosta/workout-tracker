@@ -400,9 +400,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       await db.delete(dailyCheckins).where(eq(dailyCheckins.userId, person.client));
       await logDays("client", { [early]: { weightKg: 79.65 } });
       expect(await mine.latestWeight()).toEqual({ date: early, weightKg: 79.65 });
-      const week = await as("coachActive").coach.checkins.week({
+      const { week } = await as("coachActive").coach.reviews.week({
         clientId: person.client,
-        date: early,
+        date: START_DATE,
       });
       expect(week.days).toEqual([]);
       expect(week.summary.averages.weightKg).toEqual({ average: null, days: 0 });
@@ -647,8 +647,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       await setTargets({ "2026-07-06": { steps: 9000 } });
       await logDays("client", { "2026-08-03": { steps: 12_000 } });
       const own = await mine.week({ date: "2026-08-03", today: device });
-      const coach = as("coachActive").coach.checkins;
-      const theirs = await coach.week({ clientId: person.client, date: "2026-08-03" });
+      const coach = as("coachActive").coach.reviews;
+      const { week: theirs } = await coach.week({ clientId: person.client, date: "2026-08-03" });
       for (const week of [own, theirs]) {
         expect(week.ended).toBe(ended);
         expect(week.summary.met.steps).toBe(ended ? true : null);
@@ -778,7 +778,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         );
         const counted: number[] = [];
         for (const date of weeks) {
-          counted.push((await coach.checkins.week({ clientId, date })).summary.workouts);
+          counted.push((await coach.reviews.week({ clientId, date })).week.summary.workouts);
         }
         expect(counted).toEqual([2, 3, 1]);
         expect(listed).toEqual(counted);
@@ -869,8 +869,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
 
   describe("the coach's week", () => {
     const clientId = person.client;
-    const coachWeek = (date: string | null, name: Person = "coachActive") =>
-      as(name).coach.checkins.week({ clientId, date });
+    const coachWeek = async (date: string | null, name: Person = "coachActive") =>
+      (await as(name).coach.reviews.week({ clientId, date })).week;
 
     it("has the client's numbers, and nothing from before the start", async () => {
       // The start is a Thursday.
@@ -903,10 +903,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       expect(coach).toEqual({ ...same, days: [client.days[1]] });
       expect(coach.checkin?.summary).toBe("The week of the start");
 
-      const [after, before] = [await coachWeek("2026-08-03"), await coachWeek("2026-07-22")];
-      expect(after.summary.weightChangeKg).toBe(-1);
-      expect(before).toMatchObject({ days: [], checkin: null, changedAt: null });
-      expect(before.summary).toEqual((await own("2026-07-22")).summary);
+      expect((await coachWeek("2026-08-03")).summary.weightChangeKg).toBe(-1);
+      expect(await refusal(coachWeek("2026-07-22"))).toBe("WEEK_NOT_THEIRS");
+      expect((await own("2026-07-22")).summary.averages.weightKg).toEqual({ average: null, days: 0 });
     });
 
     // The weight change of this week looks back at the week of the start.
@@ -984,11 +983,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
     it("of a client who came back starts at the new date", async () => {
       const coach = as("coachActive").coach;
       const startDate = addDays(START_DATE, 7);
-      const seen = async () => {
-        const { days, checkin } = await coachWeek(START_DATE);
-        return { days: days.length, sent: checkin !== null };
-      };
-      expect(await seen()).toEqual({ days: 1, sent: true });
+      const before = await coachWeek(START_DATE);
+      expect(before.days).toHaveLength(1);
+      expect(before.checkin).not.toBeNull();
       await coach.clients.end({ clientId });
       expect(await refusal(coachWeek(START_DATE))).toBe("CLIENT_NOT_FOUND");
       const { token } = await coach.invites.reinvite({
@@ -1004,7 +1001,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         locale: "pt-PT",
         timeZone: "Europe/Lisbon",
       });
-      expect(await seen()).toEqual({ days: 0, sent: false });
+      expect(await refusal(coachWeek(START_DATE))).toBe("WEEK_NOT_THEIRS");
+      expect(await coachWeek(startDate)).toMatchObject({ days: [], checkin: null });
     });
 
     it("of another coach has the days from their start, and no answer to the first", async () => {

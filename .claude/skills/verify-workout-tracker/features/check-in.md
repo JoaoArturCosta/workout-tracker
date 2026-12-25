@@ -21,7 +21,7 @@ A client logs weight, food, sleep, steps and cardio for a day, and answers six s
 ## How to get to it (user POV)
 
 - A client: `Open check-in` on the `Your check-in` card of Home, which only a person with a coach has.
-- A coach: `Clients` in the nav, the name of a client, then the `Check-ins` tab.
+- A coach: `Clients` in the nav, the name of a client, then the `Check-ins` tab, and a week of the list.
 
 ## Driving it with agent-browser
 
@@ -141,19 +141,22 @@ Preconditions:
   $V expect "select week_start || ' ' || concat_ws(' ', adherence, hunger, sleep_quality, energy, stress, drive, summary) from weekly_checkins" "$(on -7) 8 4 6 5 5 9 Dormi pior na quarta, melhor no domingo"
   ```
 
-- **Read it as the coach.** Carla sees the numbers that Ines sees, for both weeks, and no field to change. The day before the start is not there. What she typed in the Profile tab waits for her.
+- **Read it as the coach.** Carla gets a list of weeks and opens each one. She sees the averages and totals that Ines sees, and no field to change a day. The day before the start is not there. What she typed in the Profile tab waits for her while she looks at the list.
 
   ```bash
   numbers() { "$1" eval "[...document.querySelectorAll('dl')].find((list) => list.innerText.includes('Weight change')).innerText"; } # person
+  own() { client eval "[...document.querySelectorAll('dl > div')].filter((row) => !/^(Weight change|Water)/.test(row.innerText)).map((row) => row.querySelector('dd').innerText.split(' ')[0]).join(' ')"; }
+  seen() { coach eval "[...document.querySelectorAll('table[aria-label=\"This week\"] tbody tr')].map((row) => row.querySelector('td').innerText).join(' ')"; }
   coach open "$CLIENT"; profile; coach wait --text "Private notes"; coach find label "Private notes" fill "Ligar na sexta"
-  coach find role tab click --name "Check-ins"; coach wait --text "Last changed on"
-  choose 0; client wait 500; numbers client > "$EVIDENCE/week-now-client.txt"; numbers coach > "$EVIDENCE/week-now-coach.txt"; diff "$EVIDENCE/week-now-client.txt" "$EVIDENCE/week-now-coach.txt"
-  choose -1; client wait 500; button coach "Week before"; coach wait --text "Dormi pior na quarta"; numbers client > "$EVIDENCE/week-last-client.txt"; numbers coach > "$EVIDENCE/week-last-coach.txt"; diff "$EVIDENCE/week-last-client.txt" "$EVIDENCE/week-last-coach.txt"
-  grep -q "73.12 kg" "$EVIDENCE/week-last-coach.txt"; client get text body | grep -q "These numbers count only the days from"
-  coach get text body > "$EVIDENCE/week-last-coach-page.txt"; [ "$(grep -c "99.9\|$(on -6 en)" "$EVIDENCE/week-last-coach-page.txt")" = 0 ]
-  coach eval "[...document.querySelectorAll('button')].find((button) => button.innerText === 'Week before').disabled" | grep -q true; [ "$(coach get count '[role=tabpanel]:not([hidden]) :is(input, textarea)')" = 0 ]
-  shoot coach checkin-coach-en
+  coach find role tab click --name "Check-ins"; coach wait 'table[aria-label=Weeks]'; [ "$(coach get count 'table[aria-label=Weeks] tbody tr')" = 2 ]; shoot coach checkin-coach-list-en
   profile; coach wait 300; coach eval "[...document.querySelectorAll('textarea')].some((field) => field.value === 'Ligar na sexta')" | grep -q true
+  choose 0; client wait 500; numbers client > "$EVIDENCE/week-now-client.txt"; own > "$EVIDENCE/week-now-own.txt"
+  coach open "$CLIENT/weeks/$(on 0)"; coach wait 'table[aria-label="This week"]'; seen > "$EVIDENCE/week-now-coach.txt"; diff "$EVIDENCE/week-now-own.txt" "$EVIDENCE/week-now-coach.txt"
+  choose -1; client wait 500; numbers client > "$EVIDENCE/week-last-client.txt"; own > "$EVIDENCE/week-last-own.txt"; client get text body | grep -q "These numbers count only the days from"
+  coach find role link click --name "Week before"; coach wait --text "Dormi pior na quarta"; seen > "$EVIDENCE/week-last-coach.txt"; diff "$EVIDENCE/week-last-own.txt" "$EVIDENCE/week-last-coach.txt"; grep -q "73.12" "$EVIDENCE/week-last-coach.txt"
+  coach get text body > "$EVIDENCE/week-last-coach-page.txt"; [ "$(grep -c "99.9" "$EVIDENCE/week-last-coach-page.txt")" = 0 ]; grep -q "The coaching started on" "$EVIDENCE/week-last-coach-page.txt"
+  coach eval "[...document.querySelectorAll('button')].find((button) => button.innerText === 'Week before').disabled" | grep -q true; [ "$(coach get count 'input')" = 0 ]
+  shoot coach checkin-coach-en
   ```
 
 - **Ask as another coach.** Vera gets a coach account, which only the database can give. She reads that Ines is not her client, and the server sends her nothing.
@@ -162,7 +165,7 @@ Preconditions:
   $V sql "insert into coach_profiles (user_id, display_name) values ('11111111-1111-4111-8111-111111111111', 'Vera Fictícia')"
   $V login "$AB_SESSION-visitor" vera; visitor open $BASE/coach; visitor wait --text "Invite your first client"
   visitor open "$CLIENT"; visitor wait --text "This person is not your client, or the coaching has ended."
-  ASK="coach.checkins.week?input=$(node -p "encodeURIComponent(JSON.stringify({ clientId: '${CLIENT##*/}', date: null }))")"
+  ASK="coach.reviews.week?input=$(node -p "encodeURIComponent(JSON.stringify({ clientId: '${CLIENT##*/}', date: null }))")"
   call coach "$ASK" | grep -q weightKg; call visitor "$ASK" | grep -q CLIENT_NOT_FOUND
   ```
 

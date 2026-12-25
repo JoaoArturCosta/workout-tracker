@@ -1,160 +1,135 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/toast";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
-import { checkinServer, down, NO_DAY, NO_TARGETS } from "@/test/checkins";
+import { down, NO_DAY } from "@/test/checkins";
 import { Marked, Portuguese, untranslatedText } from "@/test/locale";
+import { reviewedClient, reviewHandlers } from "@/test/reviews";
 import { CheckinsTab } from "./checkins-tab";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    children,
+    to,
+    params,
+  }: {
+    children: React.ReactNode;
+    to: string;
+    params: Record<string, string>;
+  }) => <a href={to.replace(/\$(\w+)/g, (_, name: string) => params[name])}>{children}</a>,
+}));
 
 beforeEach(() => void toast.dismiss());
 const user = userEvent.setup();
 
 /** A client since Thursday 28 January. For them it is Wednesday 3 February. */
-function coached() {
-  const server = checkinServer({
-    sharedFrom: "2027-01-28",
-    today: "2027-02-03",
-    targets: { ...NO_TARGETS, steps: 9000 },
-  });
-  server.days.set("2027-01-29", { ...NO_DAY, weightKg: 81, steps: 7000 });
-  server.days.set("2027-02-01", { ...NO_DAY, weightKg: 80.25, steps: 8000, cardioMinutes: 0 });
-  server.days.set("2027-02-02", NO_DAY);
-  server.weeklies.set("2027-01-25", {
-    adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 0, drive: 9, summary: "Semana calma",
-  });
-  return server;
+function coached(startDate = "2027-01-28") {
+  const client = reviewedClient({ startDate, workouts: 2 });
+  client.days.set("2027-01-29", { ...NO_DAY, weightKg: 81, caloriesKcal: 2100, steps: 7000 });
+  client.days.set("2027-01-30", { ...NO_DAY, weightKg: 80, steps: 8000 });
+  client.days.set("2027-02-01", { ...NO_DAY, weightKg: 80.25 });
+  const week = { clientId: "c-ines", weekStart: "2027-01-25" };
+  client.mark({ ...week, was: "", text: "Boa", version: client.reviewWeek("2027-01-25").version });
+  return client;
 }
 const open = (
-  server = coached(),
+  client = coached(),
   handlers: Handlers = {},
   options?: Parameters<typeof renderWithApi>[2]
 ) =>
   renderWithApi(
     <CheckinsTab clientId="c-ines" />,
-    {
-      "coach.clients.get": () => ({
-        name: "Ines Fictícia",
-        email: "ines@people.invalid",
-        startDate: "2027-01-28",
-        checkinWeekday: 1,
-      }),
-      "coach.checkins.week": ({ date }: { date: string | null }) => {
-        server.broken.read?.();
-        return { ...server.clientWeek(date ?? "2027-02-03"), changedAt: "2027-02-02T08:30:00.000Z" };
-      },
-      ...handlers,
-    },
+    { ...reviewHandlers({ "c-ines": client }), ...handlers },
     options
   );
-const title = (range: string) =>
-  waitFor(() =>
-    expect(
-      screen.getByRole("heading", { name: /^Week of/ }).textContent?.replace(/\s/g, " ")
-    ).toBe(`Week of ${range}`)
-  );
-const earlier = () => screen.findByRole("button", { name: "Week before" });
-const later = () => screen.findByRole("button", { name: "Week after" });
+/** Each row as its cells, the week first. */
+const rows = async (name = "Weeks") => {
+  const table = await screen.findByRole("table", { name });
+  const [, ...all] = within(table).getAllByRole("row");
+  return all.map((row) => [...row.children].map(({ textContent }) => textContent));
+};
 
-describe("what a coach sees of a client's check-ins", () => {
-  it("starts with the week it is for the client", async () => {
-    const { request } = open();
-    await title("Feb 1 – 7, 2027");
-    expect(request).toHaveBeenCalledWith("coach.checkins.week", { clientId: "c-ines", date: null });
-    expect(screen.getByText("-0.75 kg")).toBeVisible();
-    expect(screen.getByText(/^Last changed on Feb 2, 2027/)).toBeVisible();
-    expect(screen.getByText("Not sent yet.")).toBeVisible();
-    expect(await later()).toBeDisabled();
-    // The week is not over, so nothing is met or missed yet.
-    expect(screen.queryByText(/^(Met|Not met)$/)).toBeNull();
-  });
-
-  it("lists the days that hold something, with every value of them", async () => {
+describe("the weeks of a client", () => {
+  it("are listed with their averages and whether they were reviewed, the newest first", async () => {
     open();
-    const days = await screen.findByRole("table", { name: "Days" });
-    const [, ...rows] = within(days).getAllByRole("row");
-    expect(rows).toHaveLength(1);
-    expect(within(rows[0]).getByRole("rowheader")).toHaveTextContent("Monday, February 1");
-    const cells = within(rows[0]).getAllByRole("cell").map(({ textContent }) => textContent);
-    expect(cells[0]).toContain("80.25 kg");
-    expect(cells[6]).toContain("8000");
-    // A zero is an answer. A dash is none.
-    expect(cells[7]).toContain("0 min");
-    expect(cells[1]).toContain("—");
+    expect(await rows()).toEqual([
+      ["Feb 1", "80.25", "—", "—", "2", "Not reviewed"],
+      ["Jan 25", "80.5", "2100", "7500", "2", "Reviewed"],
+    ]);
+    expect(screen.getByRole("link", { name: "Jan 25" })).toHaveAttribute(
+      "href",
+      "/coach/clients/c-ines/weeks/2027-01-25"
+    );
+    // The first of them is when the coaching started.
+    expect(screen.queryByRole("button", { name: "Earlier weeks" })).toBeNull();
   });
 
-  it("goes back to the week in which the coaching started, and no further", async () => {
-    open();
-    await user.click(await earlier());
-    await title("Jan 25 – 31, 2027");
-    expect(screen.getByText("Not met")).toBeVisible();
-    expect(screen.getByText("Semana calma")).toBeVisible();
-    expect(screen.getByText("Adherence to the plan").nextSibling).toHaveTextContent("8");
-    expect(screen.getByText("Stress").nextSibling).toHaveTextContent("0");
-    expect(await earlier()).toBeDisabled();
-    await user.click(await later());
-    await title("Feb 1 – 7, 2027");
+  it("go back to the start of the coaching, eight at a time", async () => {
+    const client = coached("2026-11-02");
+    const { request } = open(client);
+    expect(await rows()).toHaveLength(8);
+    await user.click(screen.getByRole("button", { name: "Earlier weeks" }));
+    await waitFor(async () => expect(await rows()).toHaveLength(14));
+    const weeks = (await rows()).map(([week]) => week);
+    expect(weeks.slice(6, 10)).toEqual(["Dec 21", "Dec 14", "Dec 7", "Nov 30"]);
+    expect(weeks.at(-1)).toBe("Nov 2");
+    expect(request).toHaveBeenCalledWith("coach.reviews.week", { clientId: "c-ines", date: "2026-12-07" });
+    expect(screen.queryByRole("button", { name: "Earlier weeks" })).toBeNull();
   });
 
-  it("reads both weeks again when the coach comes back to the window", async () => {
-    const server = coached();
-    open(server);
-    const comeBack = () => act(() => void window.dispatchEvent(new Event("visibilitychange")));
-    await title("Feb 1 – 7, 2027");
-    server.days.set("2027-02-03", { ...NO_DAY, steps: 4321 });
-    comeBack();
+  it("are read again when the coach comes back to the window", async () => {
+    const client = coached();
+    open(client);
+    await rows();
+    client.days.set("2027-02-02", { ...NO_DAY, steps: 4321 });
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
     expect(await screen.findByText("4321")).toBeVisible();
-    await user.click(await earlier());
-    await title("Jan 25 – 31, 2027");
-    server.days.set("2027-01-30", { ...NO_DAY, steps: 6789 });
-    comeBack();
-    expect(await screen.findByText("6789")).toBeVisible();
   });
 
-  it("says that nothing is logged in an empty week", async () => {
-    open(checkinServer({ sharedFrom: "2027-01-28" }), {
-      "coach.checkins.week": () => checkinServer().clientWeek("2027-02-03"),
-    });
-    expect(await screen.findByText("No day is logged in this week.")).toBeVisible();
-    expect(screen.queryByText(/Last changed/)).toBeNull();
-  });
-
-  it("shows nothing any more once the coaching has ended", async () => {
+  it("are gone once the coaching has ended", async () => {
+    const client = coached();
     let ended = false;
-    const server = coached();
-    open(server, {
-      "coach.checkins.week": ({ date }: { date: string | null }) =>
-        ended ? refuse(404, "CLIENT_NOT_FOUND") : server.clientWeek(date ?? "2027-02-03"),
+    const { queryClient } = open(client, {
+      "coach.reviews.week": () =>
+        ended ? refuse(404, "CLIENT_NOT_FOUND") : client.reviewWeek(null),
     });
-    await title("Feb 1 – 7, 2027");
+    await rows();
     ended = true;
-    await user.click(await earlier());
+    await act(() => queryClient.refetchQueries());
     expect(await screen.findByText("This person is not your client, or the coaching has ended.")).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("offers to try again when it could not be read", async () => {
-    const server = coached();
-    server.broken.read = down;
-    open(server);
+  it("can be read again after a failure, also the earlier ones", async () => {
+    const client = coached("2026-11-02");
+    const { "coach.reviews.week": answer } = reviewHandlers({ "c-ines": client });
+    let broken = true;
+    open(client, {
+      "coach.reviews.week": (input: Parameters<typeof answer>[0]) => (broken ? down() : answer(input)),
+    });
     expect(await screen.findByText("Could not load these check-ins.")).toBeVisible();
-    server.broken = {};
+    broken = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    await title("Feb 1 – 7, 2027");
+    expect(await rows()).toHaveLength(8);
+    broken = true;
+    await user.click(screen.getByRole("button", { name: "Earlier weeks" }));
+    expect(await screen.findByText("Could not load these check-ins.")).toBeVisible();
+    expect(await rows()).toHaveLength(8);
+    broken = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(async () => expect(await rows()).toHaveLength(14));
   });
 
-  it("is in Portuguese", async () => {
+  it("are in Portuguese", async () => {
     open(undefined, {}, { wrapper: Portuguese });
-    expect(await screen.findByText("Ainda não enviado.")).toBeVisible();
-    expect(screen.getByText("-0,75 kg")).toBeVisible();
-    expect(screen.getByRole("rowheader")).toHaveTextContent("segunda-feira, 1 de fevereiro");
+    expect((await rows("Semanas"))[1]).toEqual(["25/01", "80,5", "2100", "7500", "2", "Revista"]);
   });
 
-  it("takes every word from the messages", async () => {
-    open(undefined, {}, { wrapper: Marked });
-    await user.click(await screen.findByRole("button", { name: /Week before/ }));
-    await screen.findByText("Semana calma");
-    expect(untranslatedText(["Semana calma", "Friday, January 29"])).toEqual([]);
+  it("take every word from the messages", async () => {
+    open(coached("2026-11-02"), {}, { wrapper: Marked });
+    await screen.findByRole("table");
+    expect(untranslatedText(["Jan", "Feb", "Dec"])).toEqual([]);
   });
 });

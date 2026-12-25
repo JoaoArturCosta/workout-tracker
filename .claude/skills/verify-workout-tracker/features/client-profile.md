@@ -91,7 +91,7 @@ Preconditions:
 
   ```bash
   coach find label "Plan name" fill "Plano Zebra"; keys coach 03032031; coach find label "Private notes" fill "Faltou duas vezes"
-  coach find role tab click --name "Training"; coach wait --text "there is no training to show"; coach find role tab click --name "Programme"; coach wait --text "Create the first one."; coach find role tab click --name "Check-ins"; coach wait --text "Week before"
+  coach find role tab click --name "Training"; coach wait --text "there is no training to show"; coach find role tab click --name "Programme"; coach wait --text "Create the first one."; coach find role tab click --name "Check-ins"; coach wait "table[aria-label=Weeks]"
   [ "$(coach eval "document.querySelector('textarea').checkVisibility()")" = false ]; profile; coach wait 'textarea'; save coach "Your notes"
   $V expect "select plan_label || ' ' || next_payment_date || ' ' || notes from coach_notes" "Plano Zebra 2031-03-03 Faltou duas vezes"
   shoot coach profile-coach-full; coach find role link click --name "All clients"; coach wait --text "Next payment on Mar 3, 2031"; shoot coach profile-list

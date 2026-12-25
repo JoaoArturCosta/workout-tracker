@@ -176,7 +176,12 @@ function Review({
               <TrainingTable weekStart={weekStart} workouts={training.workouts} />
             </Section>
             <Section title={t("trend")}>
-              <TrendTable clientId={clientId} weekStart={weekStart} trend={trend} />
+              <TrendTable
+                label={t("trend")}
+                clientId={clientId}
+                weeks={trend}
+                weekStart={weekStart}
+              />
             </Section>
             <FeedbackBar clientId={clientId} answer={answer} textId={textId} />
           </div>

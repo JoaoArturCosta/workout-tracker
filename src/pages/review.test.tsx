@@ -181,8 +181,8 @@ describe("the week that a coach reviews", () => {
       "href",
       "/coach/clients/c-ines/weeks/2027-01-18"
     );
-    expect(await row("Last eight weeks", "Jan 25")).toEqual(["80.5", "8000", "2", "Draft"]);
-    expect(await row("Last eight weeks", "Jan 18")).toEqual(["81", "7000", "2", "Not reviewed"]);
+    expect(await row("Last eight weeks", "Jan 25")).toEqual(["80.5", "2200", "8000", "2", "Draft"]);
+    expect(await row("Last eight weeks", "Jan 18")).toEqual(["81", "2050", "7000", "2", "Not reviewed"]);
   });
 
   it("leads to the weeks beside it, the client, their next targets and their programme", async () => {

@@ -20,11 +20,9 @@ import {
   createTRPCRouter,
 } from "@/server/api/trpc";
 import { clientIdInput, writeAsCoach } from "@/server/coaching/access";
-import { readClientWeek } from "@/server/coaching/checkins";
 import {
   ClientOutput,
   ClientProfileOutput,
-  ClientWeekOutput,
   InviteLinkOutput,
   ListedClientOutput,
   OkOutput,
@@ -293,23 +291,6 @@ const trainingRouter = createTRPCRouter({
     ),
 });
 
-const checkinsRouter = createTRPCRouter({
-  /** One Coaching week, from the start date on: what the client logged, and its numbers. */
-  week: coachClientProcedure
-    .input(ClientWeekSchema)
-    .output(ClientWeekOutput)
-    .query(({ ctx, input }) =>
-      runProcedure(
-        ctx.runtime,
-        Effect.gen(function* () {
-          const db = yield* Db;
-          const now = yield* DateTime.nowAsDate;
-          return yield* db.run((q) => readClientWeek(q, ctx.subject, input.date, now));
-        })
-      )
-    ),
-});
-
 const FeedbackSchema = z
   .string()
   .trim()
@@ -453,7 +434,6 @@ export const coachRouter = createTRPCRouter({
   clients: clientsRouter,
   programme: programmeRouter,
   training: trainingRouter,
-  checkins: checkinsRouter,
   reviews: reviewsRouter,
   invites: invitesRouter,
 });

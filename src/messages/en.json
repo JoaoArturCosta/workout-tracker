@@ -782,13 +782,14 @@
     "before": "Week before",
     "after": "Week after",
     "changed": "Last changed on {date} at {time}",
-    "numbers": "Averages and totals",
     "weekly": "Weekly check-in",
     "notSent": "Not sent yet.",
     "dayList": "Days",
     "day": "Day",
     "steps": "Steps",
-    "noDayLogged": "No day is logged in this week."
+    "noDayLogged": "No day is logged in this week.",
+    "list": "Weeks",
+    "earlier": "Earlier weeks"
   },
   "review": {
     "signIn": "Sign in to see this week.",
@@ -857,6 +858,7 @@
       "draftSaved": "Draft saved",
       "saving": "Saving…",
       "notSaved": "Not saved"
-    }
+    },
+    "calories": "Calories (kcal)"
   }
 }

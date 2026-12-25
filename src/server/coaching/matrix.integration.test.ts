@@ -90,14 +90,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
       return [...new Set(targets.map(({ empty = [] }) => JSON.stringify(empty)))];
     };
     const date = [{ field: "date", as: "null" }];
-    expect(empties("coach.checkins.week")).toEqual(["[]", JSON.stringify(date)]);
+    expect(empties("coach.reviews.week")).toEqual(["[]", JSON.stringify(date)]);
     expect(empties("coach.clients.get")).toEqual(["[]"]);
     // At least one value of a day is needed, so one is left out at a time.
     expect(empties("checkin.saveDay")).toHaveLength(1 + 1 + 8);
 
-    const line: Matrix["coach.checkins.week"] = ({ clientId }) => ({ clientId, date: null });
-    const wrong = createHarness(db, world, { ...matrix, "coach.checkins.week": line });
-    expect(wrong.hardCoded("coach.checkins.week")).toEqual(["no date"]);
+    const line: Matrix["coach.reviews.week"] = ({ clientId }) => ({ clientId, date: null });
+    const wrong = createHarness(db, world, { ...matrix, "coach.reviews.week": line });
+    expect(wrong.hardCoded("coach.reviews.week")).toEqual(["no date"]);
   });
 
   it("has a marker in every table that leads to a person", async () => {

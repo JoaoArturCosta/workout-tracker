@@ -782,13 +782,14 @@
     "before": "Semana anterior",
     "after": "Semana seguinte",
     "changed": "Última alteração a {date} às {time}",
-    "numbers": "Médias e totais",
     "weekly": "Check-in semanal",
     "notSent": "Ainda não enviado.",
     "dayList": "Dias",
     "day": "Dia",
     "steps": "Passos",
-    "noDayLogged": "Nenhum dia registado nesta semana."
+    "noDayLogged": "Nenhum dia registado nesta semana.",
+    "list": "Semanas",
+    "earlier": "Semanas anteriores"
   },
   "review": {
     "signIn": "Inicia sessão para veres esta semana.",
@@ -857,6 +858,7 @@
       "draftSaved": "Rascunho guardado",
       "saving": "A guardar…",
       "notSaved": "Não guardado"
-    }
+    },
+    "calories": "Calorias (kcal)"
   }
 }

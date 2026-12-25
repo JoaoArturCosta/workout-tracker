@@ -27,7 +27,7 @@ import {
 } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { inTurn, type ReadOrder } from "@/server/effect/reads";
-import { isOwn, type LockedAthlete, type Membership, type SignedInUserId, type Subject } from "./access";
+import { isOwn, type LockedAthlete, type Membership, type SignedInUserId } from "./access";
 import { listTargets, relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
 import { sinceInstant } from "./since";
@@ -183,20 +183,6 @@ const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string, now
   const [week] = await readWeeks(db, reader, { first: weekStart, last: weekStart }, now);
   return week;
 };
-
-/** Without a date it is the current week where the client is, not where the coach is. */
-export const readClientWeek = (
-  db: ReadDatabase,
-  subject: Subject,
-  date: string | null,
-  now: Date
-) =>
-  readWeek(
-    db,
-    subject,
-    weekStartOf(date ?? localDateIn(subject.timeZone, now), subject.checkinWeekday),
-    now
-  );
 
 /**
  * The client's own week, with what their screen needs to log more. They also see their

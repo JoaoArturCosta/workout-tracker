@@ -9,8 +9,7 @@ import type { TargetValues } from "@/lib/coaching/profile";
 import { formatDifference, formatPlainDate } from "@/lib/i18n/format";
 import type { RouterOutputs } from "@/lib/trpc";
 
-/** What the client and the coach both get, so both see the same numbers. */
-export type ClientWeek = RouterOutputs["coach"]["checkins"]["week"];
+type OwnWeek = RouterOutputs["checkin"]["week"];
 
 interface Row {
   name: string;
@@ -33,7 +32,7 @@ export function WeekNumbers({
   week: { weekStart, summary, targets, ended },
   sharedFrom = weekStart,
 }: {
-  week: Pick<ClientWeek, "weekStart" | "summary" | "targets" | "ended">;
+  week: Pick<OwnWeek, "weekStart" | "summary" | "targets" | "ended">;
   /** The first day that counts. */
   sharedFrom?: string;
 }) {
