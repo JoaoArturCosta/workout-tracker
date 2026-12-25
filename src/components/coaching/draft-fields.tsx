@@ -20,6 +20,7 @@ export function DraftFields<Name extends FieldName>({
   form,
   names,
   disabled = false,
+  readOnly = false,
   labels = {},
   hint,
   compact = false,
@@ -29,6 +30,8 @@ export function DraftFields<Name extends FieldName>({
   names: readonly Name[];
   /** What was typed cannot be saved now. */
   disabled?: boolean;
+  /** The values can only be read, so there is no button either. */
+  readOnly?: boolean;
   /** Other words for some fields. */
   labels?: { readonly [name in Name]?: string };
   /** Stands under a field. */
@@ -66,12 +69,18 @@ export function DraftFields<Name extends FieldName>({
                   <DecimalInput
                     {...control}
                     typed={typed}
+                    readOnly={readOnly}
                     inputMode={limit.decimals === 0 ? "numeric" : "decimal"}
                   />
                 ) : long ? (
-                  <Textarea {...control} />
+                  <Textarea {...control} readOnly={readOnly} />
                 ) : (
-                  <Input {...control} type={"min" in limit ? "date" : "text"} autoComplete="off" />
+                  <Input
+                    {...control}
+                    type={"min" in limit ? "date" : "text"}
+                    readOnly={readOnly}
+                    autoComplete="off"
+                  />
                 )}
                 {about && <FieldDescription>{about}</FieldDescription>}
                 <FieldError>{refusal(limit)}</FieldError>
@@ -80,9 +89,11 @@ export function DraftFields<Name extends FieldName>({
           );
         })}
       </div>
-      <Button type="submit" disabled={disabled || !form.canSave}>
-        {save ?? t("save")}
-      </Button>
+      {!readOnly && (
+        <Button type="submit" disabled={disabled || !form.canSave}>
+          {save ?? t("save")}
+        </Button>
+      )}
     </form>
   );
 }

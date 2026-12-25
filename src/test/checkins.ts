@@ -50,6 +50,11 @@ export function checkinServer({
 } = {}) {
   const days = new Map<string, DayValues>();
   const weeklies = new Map<string, Weekly>();
+  /** The first days of the weeks that the coach has marked. */
+  const reviewed = new Set<string>();
+  const refuseReviewed = (date: string) => {
+    if (reviewed.has(weekStartOf(date, 1))) refuse(409, "WEEK_REVIEWED");
+  };
   const listed = (from: string, to: string) =>
     [...days].filter(([date]) => from <= date && date <= to).sort()
       .map(([localDate, values]) => ({ localDate, ...values }));
@@ -78,6 +83,7 @@ export function checkinServer({
   return {
     days,
     weeklies,
+    reviewed,
     clientWeek: week,
     /** Set to refuse or fail the next answers. */
     broken: {} as { read?: () => never; save?: () => never },
@@ -87,13 +93,13 @@ export function checkinServer({
           this.broken.read?.();
           const { weekStart, ...rest } = week(date);
           const reports = weeksToReport(today, 1)
-            .filter((start) => addDays(start, 6) >= sharedFrom)
+            .filter((start) => addDays(start, 6) >= sharedFrom && !reviewed.has(start))
             .map((start) => ({ weekStart: start, checkin: weeklies.get(start) ?? null }));
           return {
             weekStart,
             ...rest,
             days: listed(weekStart, addDays(weekStart, 6)),
-            reviewed: false,
+            reviewed: reviewed.has(weekStart),
             sharedFrom,
             today,
             openDays: offeredDays(today, 1),
@@ -109,11 +115,13 @@ export function checkinServer({
         },
         "checkin.saveDay": ({ date, values }: { date: string; values: Partial<DayValues> }) => {
           this.broken.save?.();
+          refuseReviewed(date);
           days.set(date, { ...NO_DAY, ...days.get(date), ...values });
           return { ok: true };
         },
         "checkin.saveWeek": ({ weekStart, ...answers }: WeekToSave) => {
           this.broken.save?.();
+          refuseReviewed(weekStart);
           const now = weeklies.get(weekStart) ?? { ...NO_SCORES, summary: null };
           weeklies.set(weekStart, { ...now, ...answers });
           return { ok: true };

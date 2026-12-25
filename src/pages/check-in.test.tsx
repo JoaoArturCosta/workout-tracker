@@ -44,7 +44,9 @@ const sent = ({ request }: ReturnType<typeof open>, path = "checkin.saveDay") =>
 const field = (name: string) => screen.findByLabelText(name);
 const day = (name: string | RegExp) => screen.findByRole("button", { name });
 const save = (date: string) => screen.findByRole("button", { name: `Save ${date}` });
-const comeBack = () => act(() => void document.dispatchEvent(new Event("visibilitychange")));
+/** As in a browser, where the event also reaches the window. */
+const comeBack = () =>
+  act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
 
 describe("the days to log", () => {
   it("are the ones the server says are open, with today chosen", async () => {
@@ -475,6 +477,107 @@ describe("the weekly form", () => {
     open(checkinServer({ sharedFrom: "2027-02-02" }));
     await field("Steps");
     expect(screen.queryByLabelText("Hunger")).toBeNull();
+  });
+});
+
+describe("a week that the coach has reviewed", () => {
+  const REVIEWED = "Your coach has reviewed this week. To change it, ask them to open it again.";
+  const ANSWERS = { adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9, summary: "Boa" };
+  /** On Wednesday 3 February. The week from 25 January is the last that ended. */
+  const reviewedServer = () => {
+    const server = checkinServer();
+    server.days.set("2027-01-26", { ...NO_DAY, steps: 8000 });
+    server.weeklies.set("2027-01-25", ANSWERS);
+    server.reviewed.add("2027-01-25");
+    return server;
+  };
+  /** The card of the weekly check-in, or of the days. */
+  const cards = () => ({
+    week: screen.getByRole("heading", { name: /^Weekly check-in/ }).closest<HTMLElement>("[data-slot=card]")!,
+    day: screen.getByRole("group", { name: "Day" }).closest<HTMLElement>("[data-slot=card]")!,
+  });
+
+  it("can be read and not changed, and says why", async () => {
+    open(reviewedServer());
+    await screen.findByText(REVIEWED);
+    const { week } = cards();
+    expect(within(week).getByText(REVIEWED)).toBeVisible();
+    expect(within(week).getByLabelText("Hunger")).toHaveValue("4");
+    expect(within(week).getByLabelText("Hunger")).toHaveAttribute("readonly");
+    expect(within(week).getByLabelText("Notes for your coach")).toHaveValue("Boa");
+    expect(within(week).getByLabelText("Notes for your coach")).toHaveAttribute("readonly");
+    expect(within(week).queryByRole("button")).toBeNull();
+    // Today is in the next week, which is open.
+    expect(within(cards().day).queryByText(REVIEWED)).toBeNull();
+    expect(await field("Steps")).not.toHaveAttribute("readonly");
+    await user.click(await day("Tuesday, January 26, logged"));
+    expect(within(cards().day).getByText(REVIEWED)).toBeVisible();
+    expect(await field("Steps")).toHaveValue("8000");
+    expect(await field("Steps")).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+  });
+
+  it("is told apart from no week that has ended", async () => {
+    open(checkinServer({ sharedFrom: "2027-02-03" }));
+    await field("Steps");
+    expect(screen.queryByText(REVIEWED)).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^Weekly check-in/ })).toBeNull();
+  });
+
+  it("keeps what was typed for a day when it is reviewed before the save", async () => {
+    const server = reviewedServer();
+    server.reviewed.clear();
+    const view = open(server);
+    await user.click(await day("Tuesday, January 26, logged"));
+    await user.clear(await field("Steps"));
+    await user.type(await field("Steps"), "9000");
+    server.reviewed.add("2027-01-25");
+    await user.click(await save("Tuesday, January 26"));
+    await waitFor(() => expect(within(cards().day).getByText(REVIEWED)).toBeVisible());
+    expect(await field("Steps")).toHaveValue("9000");
+    expect(await save("Tuesday, January 26")).toBeDisabled();
+    expect(server.days.get("2027-01-26")?.steps).toBe(8000);
+    // The coach opens the week again.
+    server.reviewed.clear();
+    comeBack();
+    await waitFor(async () => expect(await save("Tuesday, January 26")).toBeEnabled());
+    expect(within(cards().day).queryByText(REVIEWED)).toBeNull();
+    await user.click(await save("Tuesday, January 26"));
+    await waitFor(() => expect(server.days.get("2027-01-26")?.steps).toBe(9000));
+    expect(sent(view)).toHaveLength(2);
+  });
+
+  it("keeps what was typed in the weekly check-in, until it is put back", async () => {
+    const server = reviewedServer();
+    server.reviewed.clear();
+    open(server);
+    const note = await field("Notes for your coach");
+    await user.type(note, " semana");
+    server.reviewed.add("2027-01-25");
+    await user.click(await screen.findByRole("button", { name: "Save weekly check-in" }));
+    await waitFor(() => expect(within(cards().week).getByText(REVIEWED)).toBeVisible());
+    expect(await field("Notes for your coach")).toHaveValue("Boa semana");
+    expect(await screen.findByRole("button", { name: "Save weekly check-in" })).toBeDisabled();
+    expect(server.weeklies.get("2027-01-25")).toEqual(ANSWERS);
+    await user.type(await field("Notes for your coach"), "{Backspace>7/}");
+    expect(await field("Notes for your coach")).toHaveValue("Boa");
+    expect(await field("Notes for your coach")).toHaveAttribute("readonly");
+  });
+
+  it("does not hide the form of a later week that has just ended", async () => {
+    // Sunday, the last day of the week from 1 February.
+    itIs("2027-02-07T20:00");
+    open(reviewedServer());
+    const heading = await screen.findByRole("heading", { name: /^Weekly check-in/ });
+    expect(heading.textContent?.replace(/\s/g, " ")).toBe("Weekly check-in: Feb 1 – 7, 2027");
+    expect(await field("Hunger")).not.toHaveAttribute("readonly");
+  });
+
+  it("says so in Portuguese", async () => {
+    renderWithApi(<Portuguese>{page}</Portuguese>, reviewedServer().handlers());
+    expect(
+      await screen.findByText("O teu treinador já reviu esta semana. Para a alterares, pede-lhe que a reabra.")
+    ).toBeVisible();
   });
 });
 

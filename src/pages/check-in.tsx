@@ -28,8 +28,11 @@ import { api, type RouterOutputs } from "@/lib/trpc";
 
 type OwnWeek = RouterOutputs["checkin"]["week"];
 
-/** The coach can change the targets. Health data does not stay after the page is left. */
-const FRESH = { staleTime: 0, gcTime: 0 } as const;
+/**
+ * The coach can change the targets, and review a week or open it again while this page
+ * is open. Health data does not stay after the page is left.
+ */
+const FRESH = { staleTime: 0, gcTime: 0, refetchOnWindowFocus: true } as const;
 
 const NOTHING_LOGGED = Object.fromEntries(DAY_FIELDS.map((field) => [field, null])) as DayValues;
 
@@ -115,8 +118,15 @@ function CheckIn({
   const weeks = [first, ...queries.flatMap(({ data }) => data ?? [])];
   const weekFrom = (start: string) => weeks.find(({ weekStart }) => weekStart === start);
   const week = weekFrom(startOf(day));
+  /** Only their coach can open it again, and a day that has closed stays closed. */
+  const isReviewed = (week: OwnWeek | undefined) =>
+    canSave && week !== undefined && week.reviewed && week.weekStart >= openDays.from;
+  // Without a week to answer for: none has ended yet, or the coach has reviewed them.
+  const lastReviewed = weeks.filter(isReviewed).map(({ weekStart }) => weekStart).sort().at(-1);
   // With an earlier one, if something was typed there and not sent.
-  const formWeeks = [...new Set([...unsentWeeks, ...(due ? [due.weekStart] : [])])].sort();
+  const formWeeks = [
+    ...new Set([...unsentWeeks, ...(due ? [due.weekStart] : lastReviewed ? [lastReviewed] : [])]),
+  ].sort();
   // It is what the day is for when the week has just ended, on its last day or the next.
   const weeklyFirst =
     due !== null && !due.checkin && today <= addDays(due.weekStart, 7);
@@ -173,6 +183,7 @@ function CheckIn({
         setTyped={(change) => drafts.typeWeek(sharedFrom, weekStart, change)}
         stillSaving={drafts.isSaving(`${sharedFrom} ${weekStart}`)}
         disabled={!canSave}
+        isReviewed={isReviewed(weekFrom(weekStart))}
         save={(answers) =>
           drafts.whileSaving(`${sharedFrom} ${weekStart}`, async () => {
             await saveWeek.mutateAsync(answers);
@@ -195,7 +206,12 @@ function CheckIn({
         {missing && <ReadStatus what="checkin" query={missing} />}
         {week && (
           <>
-            <Notes day={day} openDays={openDays} sharedFrom={week.sharedFrom} />
+            <Notes
+              day={day}
+              openDays={openDays}
+              sharedFrom={week.sharedFrom}
+              isReviewed={isReviewed(week)}
+            />
             <DayForm
               key={day}
               date={day}
@@ -206,6 +222,7 @@ function CheckIn({
               setTyped={(change) => drafts.typeDay(day, today, change)}
               stillSaving={drafts.isSaving(day)}
               disabled={!canSave}
+              isReviewed={isReviewed(week)}
               save={(values) =>
                 drafts.whileSaving(day, async () => {
                   await saveDay.mutateAsync({ date: day, values });
@@ -254,8 +271,10 @@ function Notes({
   day,
   openDays: { from, to },
   sharedFrom,
-}: Pick<OwnWeek, "openDays" | "sharedFrom"> & { day: string }) {
+  isReviewed,
+}: Pick<OwnWeek, "openDays" | "sharedFrom"> & { day: string; isReviewed: boolean }) {
   const t = useTranslations("checkin");
+  const failure = useTranslations("failure");
   const { locale } = useLocaleChoice();
   const isOpen = from <= day && day <= to;
   return (
@@ -264,6 +283,11 @@ function Notes({
       {!isOpen && (
         <p role="status" className="text-sm">
           {t("closed", { range: formatPlainRange(locale, from, to) })}
+        </p>
+      )}
+      {isReviewed && (
+        <p role="status" className="text-sm">
+          {failure("weekReviewed")}
         </p>
       )}
       {day < sharedFrom && (
