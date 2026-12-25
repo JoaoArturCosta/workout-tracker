@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import {
@@ -65,14 +65,15 @@ const listWeeklies = (db: ReadDatabase, reader: Reader, weeks: string[]) =>
       )
     );
 
+/** How many workouts each Coaching week has, by its first day. Both dates are included. */
 const countWorkouts = async (
   db: ReadDatabase,
-  { athleteId, timeZone }: Reader,
+  { athleteId, timeZone, checkinWeekday }: Reader,
   from: string,
   to: string
 ) => {
-  const [{ workouts }] = await db
-    .select({ workouts: count() })
+  const rows = await db
+    .select({ startTime: workoutSessions.startTime })
     .from(workoutSessions)
     .where(
       and(
@@ -82,39 +83,71 @@ const countWorkouts = async (
         lt(workoutSessions.startTime, sinceInstant({ since: addDays(to, 1), timeZone }))
       )
     );
-  return workouts;
+  const counts = new Map<string, number>();
+  for (const { startTime } of rows) {
+    const weekStart = weekStartOf(localDateIn(timeZone, startTime), checkinWeekday);
+    counts.set(weekStart, (counts.get(weekStart) ?? 0) + 1);
+  }
+  return counts;
 };
 
-/** One Coaching week as the coach sees it. The client gets the same numbers. */
-const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string, now: Date) => {
+/**
+ * Coaching weeks as the coach sees them, the oldest first. The client gets the same
+ * numbers. `first` and `last` are first days of weeks. It takes as many queries for
+ * eight weeks as for one.
+ */
+export const readWeeks = async (
+  db: ReadDatabase,
+  reader: Reader,
+  { first, last }: { first: string; last: string },
+  now: Date
+) => {
   const { since } = reader;
-  const end = addDays(weekStart, 6);
-  // By the calendar of the coaching, so that both sides get the same verdicts.
-  const ended = localDateIn(reader.timeZone, now) > end;
+  const today = localDateIn(reader.timeZone, now);
+  const end = addDays(last, 6);
+  const starts: string[] = [];
+  for (let start = first; start <= last; start = addDays(start, 7)) starts.push(start);
   // With the week before, for the weight change.
-  const rows = await listDays(db, reader, laterOf(addDays(weekStart, -7), since), end);
-  const days = rows.filter((row) => row.localDate >= weekStart);
-  const before = rows.filter((row) => row.localDate < weekStart);
-  const [checkin = null] = await listWeeklies(db, reader, [weekStart]);
-  const targets = targetsInForce(await listTargets(db, reader), weekStart);
-  const workouts = await countWorkouts(db, reader, laterOf(weekStart, since), end);
-  const saves = [...rows, ...(checkin ? [checkin] : [])].map((row) => row.updatedAt.getTime());
-  return {
-    weekStart,
-    days,
-    checkin,
-    targets,
-    summary: summarizeWeek({
-      week: days,
-      before,
-      workouts,
+  const rows = await listDays(db, reader, laterOf(addDays(first, -7), since), end);
+  const checkins = await listWeeklies(db, reader, starts);
+  const allTargets = await listTargets(db, reader);
+  const workouts = await countWorkouts(db, reader, laterOf(first, since), end);
+
+  const daysOf = (start: string) =>
+    rows.filter(({ localDate }) => start <= localDate && localDate < addDays(start, 7));
+  return starts.map((weekStart) => {
+    const days = daysOf(weekStart);
+    const before = daysOf(addDays(weekStart, -7));
+    const checkin = checkins.find((row) => row.weekStart === weekStart) ?? null;
+    const targets = targetsInForce(allTargets, weekStart);
+    // By the calendar of the coaching, so that both sides get the same verdicts.
+    const ended = today > addDays(weekStart, 6);
+    const saves = [...before, ...days, ...(checkin ? [checkin] : [])].map((row) =>
+      row.updatedAt.getTime()
+    );
+    return {
+      weekStart,
+      days,
+      checkin,
       targets,
-      isWhole: since <= weekStart,
+      summary: summarizeWeek({
+        week: days,
+        before,
+        workouts: workouts.get(weekStart) ?? 0,
+        targets,
+        isWhole: since <= weekStart,
+        ended,
+      }),
       ended,
-    }),
-    ended,
-    changedAt: saves.length > 0 ? new Date(Math.max(...saves)) : null,
-  };
+      changedAt: saves.length > 0 ? new Date(Math.max(...saves)) : null,
+    };
+  });
+};
+export type WeekRead = Awaited<ReturnType<typeof readWeeks>>[number];
+
+const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string, now: Date) => {
+  const [week] = await readWeeks(db, reader, { first: weekStart, last: weekStart }, now);
+  return week;
 };
 
 /** Without a date it is the current week where the client is, not where the coach is. */

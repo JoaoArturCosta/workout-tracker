@@ -23,8 +23,8 @@ import { makeAppRuntime } from "@/server/effect/runtime";
 import { runProcedure } from "@/server/effect/trpc";
 import { createTestDatabase } from "@/test/db";
 import { createTestContext, signedInAs } from "@/test/server-context";
-import { writeAsClient } from "./access";
-import { saveDay, saveWeek } from "./checkins";
+import { clientIdInput, findCoach, findSubject, writeAsClient } from "./access";
+import { readWeeks, saveDay, saveWeek } from "./checkins";
 import { ClientWeekOutput } from "./outputs";
 import { edgesOf } from "./testing/edges";
 import { failBlockedBy, untilBlockedBy } from "./testing/locks";
@@ -918,6 +918,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         .where(eq(dailyCheckins.localDate, "2026-07-29"));
       expect((await coachWeek("2026-08-04")).changedAt).toEqual(past);
       expect((await coachWeek("2026-07-30")).changedAt).toBeNull();
+    });
+
+    // The clocks go back on 25 October, and the start is a Thursday.
+    it("read together with other weeks is the week that either of them reads alone", async () => {
+      const [first, last] = ["2026-10-05", "2026-11-09"];
+      await at("2026-11-11T12:00:00Z", { startDate: "2026-10-08" });
+      await db.delete(dailyTargets).where(eq(dailyTargets.relationshipId, relationship.active));
+      await setTargets({
+        "2026-10-05": { steps: 5000, caloriesKcal: 2000, workoutsWeek: 1 },
+        "2026-10-26": { steps: 9000, cardioMinutesWeek: 60 },
+      });
+      const dates = Array.from({ length: 19 }, (_, n) => addDays("2026-10-01", 2 * n));
+      await logDays(
+        "client",
+        Object.fromEntries(
+          dates.map((date, n) => [
+            date,
+            { weightKg: 80 - n / 10, steps: 4000 + 500 * n, caloriesKcal: 1900 + 10 * n, cardioMinutes: 30 },
+          ])
+        )
+      );
+      for (const weekStart of ["2026-10-05", "2026-10-19", "2026-11-02"]) {
+        await answer(weekStart, `Sent about ${weekStart}`);
+      }
+      await db.insert(workoutSessions).values(
+        // On both sides of the start, and of midnight in Lisbon between two weeks.
+        ["2026-10-07T22:59", "2026-10-07T23:00", "2026-10-25T23:59", "2026-10-26T00:00"].map(
+          (time) => ({
+            userId: person.client,
+            templateId: world.athleteIds.client.templateId,
+            templateName: "Invented",
+            startTime: new Date(`${time}:00Z`),
+            status: "Completed" as const,
+          })
+        )
+      );
+      const coach = (await findCoach(db, person.coachActive))!;
+      const subject = (await findSubject(db, coach, clientIdInput.parse(clientId)))!;
+      const together = await readWeeks(db, subject, { first, last }, new Date());
+      expect(together.map(({ weekStart }) => weekStart)).toEqual(
+        [0, 7, 14, 21, 28, 35].map((days) => addDays(first, days))
+      );
+      expect(together.map(({ summary }) => summary.workouts)).toEqual([1, 0, 1, 1, 0, 0]);
+      expect(together.map(({ ended }) => ended)).toEqual([true, true, true, true, true, false]);
+      for (const week of together) {
+        const alone = await coachWeek(week.weekStart);
+        expect(ClientWeekOutput.parse(week)).toEqual(alone);
+        const own = await mine.week({ date: week.weekStart, today: "2026-11-11" });
+        // The client's own list has their days from before the start too.
+        expect(ClientWeekOutput.parse({ ...own, days: week.days })).toEqual(alone);
+      }
     });
 
     it.each([
