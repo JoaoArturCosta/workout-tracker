@@ -49,7 +49,7 @@ export function Feedback({
   answer: ReviewWeek;
   /** The week is not what it was when the coach opened it. */
   isChanged: boolean;
-  /** The id of the first value that changed, if the page shows one. */
+  /** The id of the first value on the page that changed, if one did. */
   firstChange: string | undefined;
   onMarked: () => void;
   /** Of the text box. */
@@ -97,13 +97,15 @@ export function Feedback({
         {isChanged && (
           <div role="alert" className={NOTE}>
             <p className="font-medium">{t("changedWhileOpen")}</p>
-            {firstChange && (
+            {firstChange ? (
               <p>
                 {t("changesMarked")}{" "}
                 <button type="button" className={LINK} onClick={() => goTo(firstChange)}>
                   {t("firstChange")}
                 </button>
               </p>
+            ) : (
+              <p>{t("changeNotShown")}</p>
             )}
           </div>
         )}

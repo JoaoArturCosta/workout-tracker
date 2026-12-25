@@ -845,6 +845,8 @@
     "changedWhileOpen": "Esta semana mudou depois de a abrires. O teu texto continua aqui.",
     "changesMarked": "Os valores alterados estão assinalados.",
     "firstChange": "Ir para a primeira alteração",
+    "changeNotShown": "A alteração está num detalhe que não aparece aqui.",
+    "noteRemoved": "Notas removidas",
     "useOther": "Usar esse",
     "keepOwn": "Manter o meu",
     "otherEmpty": "Não há texto no outro dispositivo.",

@@ -845,6 +845,8 @@
     "changedWhileOpen": "This week changed after you opened it. Your text is still here.",
     "changesMarked": "The changed values are marked.",
     "firstChange": "Go to the first change",
+    "changeNotShown": "The change is in a detail that is not shown here.",
+    "noteRemoved": "Note removed",
     "useOther": "Use that one",
     "keepOwn": "Keep mine",
     "otherEmpty": "There is no text on the other device.",

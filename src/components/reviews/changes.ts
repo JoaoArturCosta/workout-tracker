@@ -24,18 +24,25 @@ export const setsId = (exercise: string, column: TrainingColumn) => `sets-${exer
 export const workoutsIn = (column: TrainingColumn, weekStart: string, workouts: Workout[]) =>
   workouts.filter((one) => (one.weekStart === weekStart) === (column === "thisWeek"));
 
-/** Every value that the page shows, by its id, in the order of the page. */
+/**
+ * Every value that the page shows, by its id, in the order of the page. One without an
+ * element there has no id here, because the coach is led to the first that changed.
+ */
 const valuesOf = ({ week, trend, training: { workouts } }: ReviewWeek) => {
   const values = new Map<string, unknown>();
   const before = trend.at(-2);
   for (const row of numbersOf(week, before)) {
     for (const cell of NUMBER_CELLS) values.set(numberId(row.name, cell), row[cell]);
   }
-  for (const name of Object.keys(SCORE_LIMITS) as (keyof typeof SCORE_LIMITS)[]) {
-    values.set(answerId(name), week.checkin?.[name] ?? null);
-    values.set(lastScoreId(name), before?.checkin?.[name] ?? null);
+  // The scores of the week before stand beside those of this one, so not without them.
+  if (week.checkin) {
+    for (const name of Object.keys(SCORE_LIMITS) as (keyof typeof SCORE_LIMITS)[]) {
+      values.set(answerId(name), week.checkin?.[name] ?? null);
+      const last = before?.checkin?.[name] ?? null;
+      if (last !== null) values.set(lastScoreId(name), last);
+    }
+    values.set(answerId("summary"), week.checkin.summary);
   }
-  values.set(answerId("summary"), week.checkin?.summary ?? null);
   for (let day = 0; day < 7; day++) {
     const date = addDays(week.weekStart, day);
     const logged = week.days.find(({ localDate }) => localDate === date);

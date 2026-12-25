@@ -4,10 +4,12 @@ import { useTranslations } from "use-intl";
 /** The ids of the values that changed while the page was open. See `changesOf`. */
 export const ChangesContext = createContext<readonly string[]>([]);
 
+export const useIsChanged = (id: string) => useContext(ChangesContext).includes(id);
+
 /** Marks a value if it changed while the page was open. */
 export function Changed({ id, children }: { id: string; children: ReactNode }) {
   const t = useTranslations("review");
-  if (!useContext(ChangesContext).includes(id) || children === null) return children;
+  if (!useIsChanged(id) || children === null) return children;
   return (
     <mark
       id={id}

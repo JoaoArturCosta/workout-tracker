@@ -1,7 +1,7 @@
 import { useTranslations } from "use-intl";
 
 import { useFieldText } from "@/components/coaching/profile-fields";
-import { Changed } from "@/components/reviews/changed";
+import { Changed, useIsChanged } from "@/components/reviews/changed";
 import { answerId, lastScoreId } from "@/components/reviews/changes";
 import type { TrendWeek } from "@/components/reviews/types";
 import { SCORE_LIMITS } from "@/lib/coaching/limits";
@@ -15,6 +15,7 @@ export function Answers({ checkin, before }: { checkin: Weekly; before: Weekly }
   const t = useTranslations("review");
   const week = useTranslations("week");
   const text = useFieldText();
+  const isNoteChanged = useIsChanged(answerId("summary"));
   if (!checkin) return <p className="text-sm">{week("notSent")}</p>;
   return (
     <div className="space-y-3 text-sm">
@@ -38,9 +39,9 @@ export function Answers({ checkin, before }: { checkin: Weekly; before: Weekly }
           );
         })}
       </dl>
-      {checkin.summary && (
+      {(checkin.summary || isNoteChanged) && (
         <p className="max-w-prose break-words whitespace-pre-wrap">
-          <Changed id={answerId("summary")}>{checkin.summary}</Changed>
+          <Changed id={answerId("summary")}>{checkin.summary || t("noteRemoved")}</Changed>
         </p>
       )}
     </div>

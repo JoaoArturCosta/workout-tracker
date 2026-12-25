@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -822,6 +822,96 @@ describe("marking a week as reviewed", () => {
     expect(marks.map(({ textContent }) => textContent)).toEqual(["last week 8 (changed)"]);
     await user.click(screen.getByRole("button", { name: "Go to the first change" }));
     expect(marks[0]).toHaveFocus();
+  });
+
+  describe("the way to the first change", () => {
+    const scores = { adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9 };
+    const leads = () => screen.queryByRole("button", { name: "Go to the first change" });
+    /** Opens the week, changes something, and reads it again. */
+    const changed = async (
+      all: ReturnType<typeof clients>,
+      change: () => void,
+      options?: Parameters<typeof open>[1]
+    ) => {
+      const { queryClient } = open(all, options);
+      await markButton();
+      change();
+      await act(() => queryClient.refetchQueries());
+      await screen.findByText(/^This week changed after you opened it/);
+    };
+    const inDetail = "The change is in a detail that is not shown here.";
+
+    const workout = (weekStart: string) => ({
+      id: weekStart, templateId: "t", templateName: "A", status: "Completed" as const,
+      localDate: weekStart, weekStart,
+      exercises: [{
+        exerciseId: "squat", name: "Agachamento", mode: "Reps" as const,
+        sets: [{ setNumber: 1, externalLoadKg: 80, actualReps: 8, actualSeconds: null, rpe: null }],
+      }],
+    });
+    type Client = ReviewedClient;
+    it.each<[string, (client: Client) => void, (client: Client) => void]>([
+      ["a day", () => {}, ({ days }) => days.set("2027-01-27", { ...NO_DAY, carbsG: 9 })],
+      ["the last value of the week, cleared", () => {}, ({ days }) => {
+        days.delete("2027-01-25");
+        days.delete("2027-01-26");
+      }],
+      ["the check-in, sent", () => {}, ({ weeklies }) => weeklies.set(WEEK, { ...scores, summary: null })],
+      [
+        "a note, written",
+        ({ weeklies }) => weeklies.set(WEEK, { ...scores, summary: null }),
+        ({ weeklies }) => weeklies.set(WEEK, { ...scores, summary: "Escrito" }),
+      ],
+      ["a workout", () => {}, ({ workouts }) => workouts.push(workout(WEEK))],
+      ["a workout of the week before", () => {}, ({ workouts }) => workouts.push(workout(EARLIER))],
+    ])("leads to %s", async (_, before, change) => {
+      const all = clients();
+      before(all["c-ines"]);
+      await changed(all, () => change(all["c-ines"]));
+      await user.click(leads()!);
+      expect(document.activeElement?.tagName).toBe("MARK");
+      expect(document.activeElement).toBe(document.querySelector("mark"));
+      expect(screen.queryByText(inDetail)).toBeNull();
+    });
+
+    it("leads to a note that the client removed", async () => {
+      const all = clients();
+      const { weeklies } = all["c-ines"];
+      weeklies.set(WEEK, { ...scores, summary: "Escrito" });
+      await changed(all, () => weeklies.set(WEEK, { ...scores, summary: null }));
+      await user.click(leads()!);
+      expect(document.activeElement).toHaveTextContent("Note removed (changed)");
+      // It is a change, and not something to read on the next visit.
+      cleanup();
+      open(all);
+      await markButton();
+      expect(screen.queryByText(/Note removed/)).toBeNull();
+    });
+
+    it("says so when the page does not show what changed", async () => {
+      const all = clients();
+      let other = "";
+      await changed(all, () => (other = " and an effort"), {
+        handlers: {
+          "coach.reviews.week": () => {
+            const answer = all["c-ines"].reviewWeek(WEEK);
+            return { ...answer, version: answer.version + other };
+          },
+        },
+      });
+      expect(screen.getByText(inDetail)).toBeVisible();
+      expect(leads()).toBeNull();
+      expect(screen.queryByText("The changed values are marked.")).toBeNull();
+    });
+
+    it("says so when a score changed that stands beside no score of this week", async () => {
+      const all = clients();
+      const { weeklies } = all["c-ines"];
+      weeklies.set(EARLIER, { ...scores, summary: null });
+      await changed(all, () => weeklies.set(EARLIER, { ...scores, stress: 9, summary: null }));
+      expect(screen.getByText(inDetail)).toBeVisible();
+      expect(leads()).toBeNull();
+    });
   });
 
   it("keeps the text when it fails", async () => {
