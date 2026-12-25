@@ -25,6 +25,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPushAckRouteImport } from './routes/api/push/ack'
 import { Route as ApiRestAlertsDispatchRouteImport } from './routes/api/rest-alerts/dispatch'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api/trpc/$'
+import { Route as CoachClientsIndexRouteImport } from './routes/coach/clients/index'
 import { Route as CoachClientsClientIdIndexRouteImport } from './routes/coach/clients/$clientId/index'
 import { Route as CoachClientsClientIdWeeksWeekStartRouteImport } from './routes/coach/clients/$clientId/weeks/$weekStart'
 
@@ -108,6 +109,11 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   path: '/api/trpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoachClientsIndexRoute = CoachClientsIndexRouteImport.update({
+  id: '/coach/clients/',
+  path: '/coach/clients/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoachClientsClientIdIndexRoute =
   CoachClientsClientIdIndexRouteImport.update({
     id: '/coach/clients/$clientId/',
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients/': typeof CoachClientsIndexRoute
   '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
   '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients': typeof CoachClientsIndexRoute
   '/coach/clients/$clientId': typeof CoachClientsClientIdIndexRoute
   '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -179,6 +187,7 @@ export interface FileRoutesById {
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients/': typeof CoachClientsIndexRoute
   '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
   '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients/'
     | '/coach/clients/$clientId/'
     | '/coach/clients/$clientId/weeks/$weekStart'
   fileRoutesByTo: FileRoutesByTo
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients'
     | '/coach/clients/$clientId'
     | '/coach/clients/$clientId/weeks/$weekStart'
   id:
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients/'
     | '/coach/clients/$clientId/'
     | '/coach/clients/$clientId/weeks/$weekStart'
   fileRoutesById: FileRoutesById
@@ -262,6 +274,7 @@ export interface RootRouteChildren {
   ApiPushAckRoute: typeof ApiPushAckRoute
   ApiRestAlertsDispatchRoute: typeof ApiRestAlertsDispatchRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
+  CoachClientsIndexRoute: typeof CoachClientsIndexRoute
   CoachClientsClientIdIndexRoute: typeof CoachClientsClientIdIndexRoute
   CoachClientsClientIdWeeksWeekStartRoute: typeof CoachClientsClientIdWeeksWeekStartRoute
 }
@@ -380,6 +393,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/coach/clients/': {
+      id: '/coach/clients/'
+      path: '/coach/clients'
+      fullPath: '/coach/clients/'
+      preLoaderRoute: typeof CoachClientsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/coach/clients/$clientId/': {
       id: '/coach/clients/$clientId/'
       path: '/coach/clients/$clientId'
@@ -414,6 +434,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushAckRoute: ApiPushAckRoute,
   ApiRestAlertsDispatchRoute: ApiRestAlertsDispatchRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
+  CoachClientsIndexRoute: CoachClientsIndexRoute,
   CoachClientsClientIdIndexRoute: CoachClientsClientIdIndexRoute,
   CoachClientsClientIdWeeksWeekStartRoute:
     CoachClientsClientIdWeeksWeekStartRoute,

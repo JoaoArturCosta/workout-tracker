@@ -35,7 +35,7 @@ const GROUPS = [
   { status: "Ended", title: "ended" },
 ] as const;
 
-export default function CoachPage() {
+export default function ClientsPage() {
   const t = useTranslations("clients");
   const failure = useTranslations("failure");
   const session = useSession();

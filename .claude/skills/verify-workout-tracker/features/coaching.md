@@ -128,7 +128,7 @@ Preconditions:
   coach open "$BASE/coach/clients/00000000-0000-4000-8000-000000000000"; coach wait --text "This person is not your client, or the coaching has ended."
   coach open "$BASE/coach/clients/nobody"; coach wait --text "This person is not your client, or the coaching has ended."
   spare open "$CLIENT"; spare wait --text "Only a coach can do this."
-  spare open "$BASE/coach"; spare wait --text "Only a coach can do this."
+  for PAGE in coach coach/clients; do spare open "$BASE/$PAGE"; spare wait --text "Only a coach can do this."; done
   ```
 
 - **Try a used link and a guessed one.** Both show the same page.
@@ -170,7 +170,7 @@ Preconditions:
 
   ```bash
   invite() { coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300; coach find label "Name" fill "$1"; coach find role combobox click --name "Check-in day"; coach wait 500; coach find role option click --name "Monday" --exact; coach wait 300; coach find role button click --name "Create link"; coach wait --text "Invite link for $1"; }
-  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; invite "Sam"; LINK=$(coach get value 'input[readonly]'); invite "Nobody"
+  coach open $BASE/coach/clients; coach wait --text "ines@verify.invalid"; invite "Sam"; LINK=$(coach get value 'input[readonly]'); invite "Nobody"
   coach click 'xpath=//li[.//p[text()="Nobody"]]//button[text()="Cancel invite"]'; answer "Cancel invite" coach
   coach wait --fn "!document.body.innerText.includes('Nobody')"; $V expect "select count(*) from coaching_relationships" 2
   spare open "$LINK"; spare wait '[role=checkbox]'; spare find role checkbox click --name "I agree to share this"; spare wait 300; spare find role button click --name "Accept invite"; spare wait --text "Your coach"
@@ -190,9 +190,9 @@ Preconditions:
     for _ in 1 2 3 4 5; do coach open "$1"; coach wait --text "$2"; coach wait 300; coach eval "performance.getEntriesByType('navigation')[0].workerStart > 0" | grep -q true; done
   }
   coach eval "navigator.serviceWorker.ready.then(() => true)"
-  five $BASE/coach "ines@verify.invalid"; five "$CLIENT" "ines@verify.invalid"; five "$BASE/invite/guess" "Não podes usar este convite"; five "$BASE/sign-in" "O início de sessão não terminou"
+  five $BASE/coach/clients "ines@verify.invalid"; five "$CLIENT" "ines@verify.invalid"; five "$BASE/invite/guess" "Não podes usar este convite"; five "$BASE/sign-in" "O início de sessão não terminou"
   coach set offline on; coach wait --fn "!navigator.onLine"
-  five $BASE/coach "Sem ligação ao servidor"; coach screenshot "$EVIDENCE/coach-offline.png"
+  five $BASE/coach/clients "Sem ligação ao servidor"; coach screenshot "$EVIDENCE/coach-offline.png"
   five "$CLIENT" "Sem ligação ao servidor"; five "$BASE/invite/guess" "Um convite só abre com ligação"; five "$BASE/sign-in" "O início de sessão não terminou"
   coach eval "caches.keys().then(async names => {
     const lists = await Promise.all(names.map(async name => (await caches.open(name)).keys()));

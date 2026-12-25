@@ -147,7 +147,7 @@ Preconditions:
 
   ```bash
   client wait --fn "document.querySelectorAll('[role=dialog]').length===0"; client click '[aria-label="Edit"]'; client wait 'input[name="exercises.0.sets"]'; client fill 'input[name="exercises.0.sets"]' 6
-  coach open $BASE/coach; coach wait --text "Invite again"; coach find role button click --name "Invite again"; coach wait '[role=dialog]'; coach wait 300; coach find role button click --name "Create link"; coach wait 'input[readonly]'; LINK=$(coach get value 'input[readonly]')
+  coach open $BASE/coach/clients; coach wait --text "Invite again"; coach find role button click --name "Invite again"; coach wait '[role=dialog]'; coach wait 300; coach find role button click --name "Create link"; coach wait 'input[readonly]'; LINK=$(coach get value 'input[readonly]')
   b open "$LINK"; b wait --text "The templates they wrote for you become theirs to edit again."; b screenshot "$EVIDENCE/prog-invite-again.png"
   b find role checkbox click --name "I agree to share this"; b wait 300; b find role button click --name "Accept invite"; b wait --text "Your coach"
   client find role button click --name "Save changes"; client wait --text "Your coach wrote this template, so only they can change it. You can start it or make your own copy."

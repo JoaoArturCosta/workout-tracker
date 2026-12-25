@@ -84,7 +84,7 @@ Preconditions:
 - **Get a coach, who starts today.** Progress has no field any more. It links to the check-in.
 
   ```bash
-  coach open $BASE/coach; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
+  coach open $BASE/coach/clients; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
   coach find label "Name" fill "Ines from the gym"; pick coach "$(on 0)"; coach find role combobox click --name "Check-in day"; coach wait 500; coach find role option click --name "$(on 0 en | cut -d, -f1)" --exact; coach wait 300
   coach find role button click --name "Create link"; coach wait --text "Invite link for Ines from the gym"; LINK=$(coach get value 'input[readonly]')
   client open "$LINK"; client wait '[role=checkbox]'; client find role checkbox click --name "I agree to share this"; client wait 300; client find role button click --name "Accept invite"; client wait --url "**/profile"
@@ -106,7 +106,7 @@ Preconditions:
 
   ```bash
   client open $BASE/check-in; client wait --text "Save $(on 0 en)"; client find label "Weight (kg)" fill "72,5"; button client "Save $(on 0 en)"; $V expect "$(stored)" "$(on -1) 73.45, $(on 0) 72.50"
-  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; coach wait '[role=tab]'; coach find role tab click --name "Check-ins"; coach wait --text "72.5"
+  coach open $BASE/coach/clients; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; coach wait '[role=tab]'; coach find role tab click --name "Check-ins"; coach wait --text "72.5"
   shoot coach weight-coach-en; [ "$(coach get text body | grep -c "73.45")" = 0 ]
   ```
 

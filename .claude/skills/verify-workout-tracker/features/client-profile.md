@@ -40,7 +40,7 @@ Preconditions:
   profile() { coach wait '[role=tab]'; coach find role tab click --name "Profile"; } # after each load of a client's page
   language() { "$1" find role button click --name "$2"; "$1" wait '[role=menuitemradio]'; "$1" wait 300; "$1" find role menuitemradio click --name "$3"; "$1" wait 500; "$1" press Escape; "$1" wait 500; }
   $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines
-  coach open $BASE/coach; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
+  coach open $BASE/coach/clients; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
   coach find label "Name" fill "Ines from the gym"; coach find role combobox click --name "Check-in day"; coach wait 500; coach find role option click --name "Monday" --exact; coach wait 300
   coach find role button click --name "Create link"; coach wait --text "Invite link for Ines from the gym"; LINK=$(coach get value 'input[readonly]')
   client network har start --content all
@@ -69,7 +69,7 @@ Preconditions:
 - **See it as the coach.** Carla reads the intake in English. Its card has no field and no button.
 
   ```bash
-  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; profile; coach wait --text "171.5 cm"; coach wait --text "Correr 10 km sem parar"
+  coach open $BASE/coach/clients; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; profile; coach wait --text "171.5 cm"; coach wait --text "Correr 10 km sem parar"
   CLIENT=$(coach get url); coach wait --text "Only your client can change this."
   coach eval "(() => { const card = [...document.querySelectorAll('[data-slot=card]')].find(e => e.innerText.includes('Correr 10 km')); return card.querySelectorAll('input, textarea, button').length === 0; })()" | grep -q true
   shoot coach profile-coach-empty
