@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Bell, BellRing, CheckCircle2, Loader2 } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +27,20 @@ interface AlertSetupCardProps {
   onSkip(): void;
 }
 
+type FailureReason =
+  | "unsupported"
+  | "denied"
+  | "incomplete"
+  | "expired"
+  | "sendFailed";
+
+/** A failure with a message of its own. Any other error gets the general one. */
+class SetupFailure extends Error {
+  constructor(readonly reason: FailureReason) {
+    super(reason);
+  }
+}
+
 export function AlertSetupCard({
   state,
   publicVapidKey,
@@ -33,9 +48,12 @@ export function AlertSetupCard({
   onRunReadiness,
   onSkip,
 }: AlertSetupCardProps) {
+  const t = useTranslations("alertSetup");
   const [localState, setLocalState] = useState(state);
   const [isWorking, setIsWorking] = useState(false);
-  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<
+    `failed.${FailureReason | "unknown"}` | "keepOpen"
+  >();
 
   if (localState === "Ready") {
     return (
@@ -43,10 +61,8 @@ export function AlertSetupCard({
         <CardContent className="flex items-center gap-3 p-4 text-green-950">
           <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
           <div>
-            <p className="font-medium">Background-alert ready</p>
-            <p className="text-sm">
-              This device passed its alert display test.
-            </p>
+            <p className="font-medium">{t("ready")}</p>
+            <p className="text-sm">{t("readyBody")}</p>
           </div>
         </CardContent>
       </Card>
@@ -55,7 +71,7 @@ export function AlertSetupCard({
 
   const runSetup = async () => {
     setIsWorking(true);
-    setError(undefined);
+    setNotice(undefined);
     try {
       const subscription = await subscribeToPush(publicVapidKey);
       const saved = await onSaveSubscription({
@@ -64,19 +80,15 @@ export function AlertSetupCard({
       });
       const result = await onRunReadiness(saved.subscriptionId);
       if (result !== "Ready") {
-        throw new Error(
-          result === "Expired"
-            ? "The test alert was not shown within 15 seconds."
-            : "The test alert could not be sent."
+        throw new SetupFailure(
+          result === "Expired" ? "expired" : "sendFailed"
         );
       }
       setLocalState("Ready");
-    } catch (setupError) {
-      setError(
-        setupError instanceof Error
-          ? setupError.message
-          : "Background alert setup failed."
-      );
+    } catch (error) {
+      const reason = error instanceof SetupFailure ? error.reason : "unknown";
+      if (reason === "unknown") console.error(error);
+      setNotice(`failed.${reason}`);
     } finally {
       setIsWorking(false);
     }
@@ -84,7 +96,7 @@ export function AlertSetupCard({
 
   const skip = () => {
     onSkip();
-    setError("Keep this app open for rest alerts.");
+    setNotice("keepOpen");
   };
 
   return (
@@ -92,26 +104,21 @@ export function AlertSetupCard({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
             <BellRing className="h-5 w-5" aria-hidden="true" />
-            Get rest-finished alerts
+            {t("title")}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {localState === "NeedsInstall" ? (
-            <p className="text-sm">
-              Install this app first. On iPhone, open the Share menu and choose
-              Add to Home Screen. On Android, use the browser&apos;s Install app
-              action. Then reopen the installed app.
-            </p>
+            <p className="text-sm">{t("install")}</p>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Grant notification access, save this device, and show one test
-              alert. The test must finish within 15 seconds.
+              {t("body")}
             </p>
           )}
 
-          {error && (
+          {notice && (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {t(notice)}
             </p>
           )}
 
@@ -126,11 +133,11 @@ export function AlertSetupCard({
                 ) : (
                   <Bell className="mr-2 h-4 w-4" aria-hidden="true" />
                 )}
-                {isWorking ? "Testing alert…" : "Set up alerts"}
+                {isWorking ? t("testing") : t("setUp")}
               </Button>
             )}
             <Button variant="ghost" onClick={skip} disabled={isWorking}>
-              Skip for now
+              {t("skip")}
             </Button>
           </div>
         </CardContent>
@@ -150,12 +157,12 @@ async function subscribeToPush(publicVapidKey: string): Promise<{
     !("PushManager" in window) ||
     !("Notification" in window)
   ) {
-    throw new Error("This browser does not support background alerts.");
+    throw new SetupFailure("unsupported");
   }
 
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
-    throw new Error("Notification access was not granted.");
+    throw new SetupFailure("denied");
   }
 
   const registration = await navigator.serviceWorker.ready;
@@ -171,7 +178,7 @@ async function subscribeToPush(publicVapidKey: string): Promise<{
   const p256dh = json.keys?.p256dh;
   const auth = json.keys?.auth;
   if (!json.endpoint || !p256dh || !auth) {
-    throw new Error("The browser returned an incomplete push subscription.");
+    throw new SetupFailure("incomplete");
   }
 
   return {

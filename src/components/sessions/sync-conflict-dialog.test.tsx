@@ -1,9 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { exportLocalWorkout } from "@/lib/offline-workouts/store";
 import { ConfirmHost } from "@/components/ui/confirm";
+import { render } from "@/test/locale";
 import { SyncConflictDialog } from "./sync-conflict-dialog";
 
 vi.mock("@/lib/offline-workouts/store", () => ({ exportLocalWorkout: vi.fn() }));
