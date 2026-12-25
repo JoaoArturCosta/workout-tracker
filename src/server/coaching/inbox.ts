@@ -1,6 +1,6 @@
-import { isOffered } from "@/lib/checkins/window";
+import { clientCanChange } from "@/lib/checkins/window";
 import { targetsInForce } from "@/lib/coaching/targets";
-import { addDays, localDateIn } from "@/lib/coaching/weeks";
+import { addDays, firstWeekWith, localDateIn } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import type { ReadOrder } from "@/server/effect/reads";
 import { listSubjects, type Coach, type Subject } from "./access";
@@ -67,7 +67,6 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
   const workouts = stored.workouts.get(subject.athleteId) ?? [];
 
   const { current, first } = weeksOf(subject, now);
-  const today = localDateIn(subject.timeZone, now);
   const accepted = localDateIn(subject.timeZone, acceptedAt);
 
   const storedWeek = (weekStart: string): StoredWeek => ({
@@ -103,7 +102,7 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
     const isRead = index < COMPARED_WEEKS;
     // A start date can lie before the day they accepted. Nobody waits for a week that
     // ended before it, unless something is left of it from an earlier period.
-    const isEarlier = addDays(weekStart, 6) < accepted;
+    const isEarlier = weekStart < firstWeekWith(accepted);
     if (isEarlier && !week.checkin && state === "none") return [];
 
     const statusOf = (): InboxWeek["status"] => {
@@ -118,8 +117,7 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
       const answered = reopenedAt
         ? saves.some(({ updatedAt }) => updatedAt > reopenedAt)
         : week.checkin !== null;
-      const canAnswer = isOffered(weekStart, today, subject.checkinWeekday);
-      return !answered && canAnswer ? "waiting" : "ready";
+      return !answered && clientCanChange(weekStart, current) ? "waiting" : "ready";
     };
     return [
       {

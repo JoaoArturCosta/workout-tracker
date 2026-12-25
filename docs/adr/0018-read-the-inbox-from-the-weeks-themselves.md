@@ -19,7 +19,7 @@ A coach needs one list that tells, for every Active client, which Coaching week 
 | Reviewed                 | Marked, and neither of the two above. Shown only for the last ended week                            |
 
 - An answer is the weekly check-in. After the coach opened a week again, it is any day or weekly check-in of that week that was saved later. A workout is no answer.
-- "Can still answer" is `isOffered` in `src/lib/checkins/window.ts`, in the time zone of the coaching. `isWeekOpen` takes a week for a day longer, for a device that is behind. Nobody should wait for that day.
+- "Can still answer" is `clientCanChange` in `src/lib/checkins/window.ts`, in the time zone of the coaching. `isWeekOpen` takes a week for a day longer, for a device that is behind. Nobody should wait for that day.
 
 ## Changed is compared for eight weeks
 

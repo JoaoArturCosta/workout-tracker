@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, lte, sql } from "drizzle-orm";
 
-import { isOffered } from "@/lib/checkins/window";
-import { addDays, localDateIn } from "@/lib/coaching/weeks";
+import { clientCanChange } from "@/lib/checkins/window";
+import { firstWeekWith, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { coachingRelationships, coachProfiles, weeklyReviews } from "@/lib/db/schema";
 import type { ReadOrder } from "@/server/effect/reads";
@@ -56,8 +56,8 @@ type Published = Awaited<ReturnType<typeof selectPublished>>[number];
 const canChange = (from: Received, { weekStart, reopenedAt }: Published, now: Date) =>
   from.isActive &&
   reopenedAt !== null &&
-  addDays(weekStart, 6) >= from.since &&
-  isOffered(weekStart, localDateIn(from.timeZone, now), from.checkinWeekday);
+  weekStart >= firstWeekWith(from.since) &&
+  clientCanChange(weekStart, weekStartOf(localDateIn(from.timeZone, now), from.checkinWeekday));
 
 /** The newest week first, from the one that holds `date` back, or from now. */
 export const readFeedback = async (
