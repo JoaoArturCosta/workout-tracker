@@ -308,6 +308,7 @@
     "blockedInvalid": "The server rejected an offline change, because it does not fit this workout.",
     "blockedUnsent": "An offline change could not be saved on the server.",
     "writeBusy": "The server is busy, so nothing was changed. Try again.",
+    "coachHasClients": "This account has clients, or had some before, so you cannot delete it yourself. Ask whoever runs the app to remove it.",
     "notACoach": "Only a coach can do this.",
     "clientNotFound": "This person is not your client, or the coaching has ended.",
     "ownInvite": "You can't accept your own invite.",

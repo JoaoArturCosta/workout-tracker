@@ -308,6 +308,7 @@
     "blockedInvalid": "O servidor recusou uma alteração feita offline, porque não se aplica a este treino.",
     "blockedUnsent": "Não foi possível guardar no servidor uma alteração feita offline.",
     "writeBusy": "O servidor está ocupado, por isso nada foi alterado. Tenta novamente.",
+    "coachHasClients": "Esta conta tem ou já teve clientes, por isso não a podes apagar tu. Pede a quem gere a app que a remova.",
     "notACoach": "Só um treinador pode fazer isto.",
     "clientNotFound": "Esta pessoa não é tua cliente ou o acompanhamento já terminou.",
     "ownInvite": "Não podes aceitar o teu próprio convite.",

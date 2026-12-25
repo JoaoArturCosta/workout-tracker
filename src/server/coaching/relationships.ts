@@ -2,10 +2,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import { CONSENT_VERSION, type AcceptInvite } from "@/lib/coaching";
-import { coachingConsents, coachingRelationships } from "@/lib/db/schema";
+import { coachingConsents, coachingRelationships, coachProfiles } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { DomainError, type ConstraintViolation } from "@/server/effect/errors";
-import type { Coach, LockedSubject } from "./access";
+import type { Coach, LeavingUser, LockedSubject } from "./access";
 import { hashInviteToken, isExpired, makeInvite } from "./invite-token";
 import { findInvite, findInviteProblem, type ListedClient } from "./queries";
 
@@ -308,4 +308,24 @@ export const endAsClient = (userId: string, relationshipId: string) =>
     );
     if (!row) return yield* refuse("RELATIONSHIP_NOT_FOUND");
     return yield* end(row.id, userId);
+  });
+
+/**
+ * What only a coach has: invites that nobody accepted, and their profile. A row with a
+ * client would keep the profile, and so the account, because its key is `restrict`.
+ */
+export const removeCoach = ({ userId }: LeavingUser) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    yield* tx.run((q) =>
+      q
+        .delete(coachingRelationships)
+        .where(
+          and(
+            eq(coachingRelationships.coachId, userId),
+            isNull(coachingRelationships.clientId)
+          )
+        )
+    );
+    yield* tx.run((q) => q.delete(coachProfiles).where(eq(coachProfiles.userId, userId)));
   });

@@ -1,5 +1,8 @@
-import { Client } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Client, Pool } from "pg";
 
+import * as schema from "@/lib/db/schema";
 import { assertTestDatabaseUrl } from "./db";
 
 /** An empty database on the test server, so that a test can give it any history. */
@@ -25,5 +28,26 @@ export function scratchDatabase(name: string) {
     },
     drop: () => onServer(drop),
     onServer,
+  };
+}
+
+/**
+ * A database of its own with every migration, for a test that reads all rows of all
+ * tables: in the shared one, the other files write at the same time.
+ */
+export async function ownDatabase(name: string) {
+  const scratch = scratchDatabase(name);
+  const pool = new Pool({ connectionString: await scratch.create(), max: 40 });
+  const db = drizzle(pool, { schema });
+  await migrate(db, { migrationsFolder: "drizzle" });
+  return {
+    db,
+    pool,
+    remove: async () => {
+      await pool.end();
+      // Without force: `end` answers before Postgres has closed every connection, and to
+      // cut one then is an error that no test catches. A plain drop waits for them.
+      await scratch.onServer(`drop database ${name}`);
+    },
   };
 }

@@ -27,6 +27,8 @@ const templateData = (exerciseId: string) => ({
  * harness then calls the procedure with everyone's.
  */
 export const matrix: Matrix = {
+  "account.delete": () => undefined,
+
   "coach.clients.list": () => undefined,
   "coach.clients.get": ({ clientId }) => ({ clientId }),
   "coach.clients.end": ({ clientId }) => ({ clientId }),

@@ -84,6 +84,7 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   PENDING_OPERATIONS: "pendingChanges",
   DATA_LOSS_CONFIRMATION_REQUIRED: "confirmDataLoss",
   WRITE_BUSY: "writeBusy",
+  COACH_HAS_CLIENTS: "coachHasClients",
   NOT_A_COACH: "notACoach",
   CLIENT_NOT_FOUND: "clientNotFound",
   OWN_INVITE: "ownInvite",

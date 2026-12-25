@@ -1,4 +1,5 @@
 import { createTRPCRouter } from "@/server/api/trpc";
+import { accountRouter } from "@/server/api/routers/account";
 import { checkinRouter } from "@/server/api/routers/checkin";
 import { coachRouter } from "@/server/api/routers/coach";
 import { coachingRouter } from "@/server/api/routers/coaching";
@@ -15,6 +16,7 @@ import { preferencesRouter } from "@/server/api/routers/preferences";
  * All routers added in /api/routers should be manually added here.
  */
 export const appRouter = createTRPCRouter({
+  account: accountRouter,
   coach: coachRouter,
   coaching: coachingRouter,
   checkin: checkinRouter,

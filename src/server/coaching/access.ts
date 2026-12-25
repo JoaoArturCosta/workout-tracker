@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -9,8 +9,8 @@ import type { Session } from "@/server/auth/session-cookie";
 import { Tx } from "@/server/effect/db";
 import { DatabaseFailure, DomainError } from "@/server/effect/errors";
 
-// The only module that decides whether a coach may act on a client, and in which
-// relationship a client acts. Its classes have a private field and only their types
+// The only module that decides whether a coach may act on a client, in which
+// relationship a client acts, and whether someone's relationships let them leave. Its classes have a private field and only their types
 // are exported, so nobody else can make one: a function that takes a `Subject` can
 // only be called after the check. They are frozen, so a checked one cannot be
 // pointed at someone else.
@@ -21,6 +21,7 @@ export class AccessError extends DomainError("AccessError", {
   NOT_A_COACH: "FORBIDDEN",
   CLIENT_NOT_FOUND: "NOT_FOUND",
   WRITE_BUSY: "SERVICE_UNAVAILABLE",
+  COACH_HAS_CLIENTS: "CONFLICT",
 }) {}
 
 export const refuseAccess = (code: AccessError["code"]) =>
@@ -180,8 +181,20 @@ class LockedAthlete {
   }
 }
 
+/**
+ * Someone whose account may be deleted: they never had a client, and get none and lose
+ * no coach until the transaction ends.
+ */
+class LeavingUser {
+  private declare readonly leaving: true;
+  constructor(readonly userId: string) {
+    Object.freeze(this);
+  }
+}
+
 export type {
   Coach,
+  LeavingUser,
   LockedAthlete,
   LockedMembership,
   LockedSubject,
@@ -285,11 +298,11 @@ export const listSubjects = async (db: ReadDatabase, coach: Coach) => {
 export type NoSubject<A> = [
   Extract<
     A | (A extends object ? A[keyof A] : never),
-    Subject | Membership | LockedAthlete
+    Subject | Membership | LockedAthlete | LeavingUser
   >,
 ] extends [never]
   ? unknown
-  : "Do not return the Subject or the LockedAthlete: the lock ends with the transaction";
+  : "Do not return who is locked: the lock ends with the transaction";
 
 const TIMEOUTS = new Set<string | null>([
   "55P03", // lock_timeout
@@ -393,4 +406,49 @@ export const writeAsClient = <A, E, R>(
     return yield* write(
       new LockedAthlete(userId, own ? new LockedMembership(userId, own) : null)
     );
+  }).pipe(withinLimits);
+
+/**
+ * The deletion of an account goes through here. It locks every relationship of theirs,
+ * as a client and as a coach, in the order of `writeAsClient`. Every write of a coach
+ * about them has then ended, or waits and finds nothing.
+ *
+ * It refuses a coach who has a client or ever had one, whatever the status is now: those
+ * rows are health data of the client.
+ */
+export const writeAsLeaving = <A, E, R>(
+  self: SignedInUserId,
+  write: (leaving: LeavingUser) => Effect.Effect<A, E, R> & NoSubject<A>
+) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const userId = openSignedIn(self);
+    // A new invite names this row. So it is there for the next query, or it waits.
+    yield* tx.run((q) =>
+      q
+        .select({ userId: coachProfiles.userId })
+        .from(coachProfiles)
+        .where(eq(coachProfiles.userId, userId))
+        .for("update")
+    );
+    const rows = yield* tx.run((q) =>
+      q
+        .select({
+          coachId: coachingRelationships.coachId,
+          clientId: coachingRelationships.clientId,
+        })
+        .from(coachingRelationships)
+        .where(
+          or(
+            eq(coachingRelationships.clientId, userId),
+            eq(coachingRelationships.coachId, userId)
+          )
+        )
+        .orderBy(asc(coachingRelationships.id))
+        .for("update")
+    );
+    if (rows.some(({ coachId, clientId }) => coachId === userId && clientId !== null)) {
+      return yield* refuseAccess("COACH_HAS_CLIENTS");
+    }
+    return yield* write(new LeavingUser(userId));
   }).pipe(withinLimits);

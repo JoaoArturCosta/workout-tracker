@@ -11,6 +11,7 @@ import {
   coachNotes,
   coachProfiles,
   dailyTargets,
+  deletedAccounts,
   exercises,
   users,
   workoutTemplates,
@@ -277,6 +278,7 @@ export function createWorld(db: Database, block: string) {
       .where(inArray(coachingRelationships.coachId, everyone));
     await db.delete(coachProfiles).where(inArray(coachProfiles.userId, everyone));
     await removeUsers(db, everyone);
+    await db.delete(deletedAccounts).where(inArray(deletedAccounts.userId, everyone));
     // Of an account that a test deleted, so they have no owner by now.
     await db.delete(exercises).where(
       inArray(
