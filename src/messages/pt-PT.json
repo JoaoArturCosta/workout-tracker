@@ -148,6 +148,7 @@
     "minutesPerSession": "minutos por treino",
     "currentWeight": "Peso atual",
     "bodyWeight": "Peso corporal",
+    "bodyWeightOn": "Peso corporal a {date}",
     "noData": "Sem dados",
     "quickActions": "Ações rápidas",
     "startNewWorkout": "Começar novo treino",
@@ -161,6 +162,11 @@
     "recentActivity": "Atividade recente",
     "day": "Dia {day}",
     "minutes": "{minutes} min"
+  },
+  "bodyWeight": {
+    "title": "Peso corporal",
+    "oneADay": "Um peso por dia. Se voltares a guardar hoje, substitui o anterior.",
+    "inCheckin": "O teu peso faz parte do teu check-in."
   },
   "muscleGroup": {
     "chest": "peito",

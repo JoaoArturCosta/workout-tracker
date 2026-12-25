@@ -1,0 +1,82 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
+import { z } from "zod";
+
+import { DraftFields } from "@/components/coaching/draft-fields";
+import { useDraftForm, type Typed } from "@/components/coaching/use-draft-form";
+import { message } from "@/components/message";
+import { ReadStatus } from "@/components/read-status";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "@/components/ui/toast";
+import { useCoachingStatus } from "@/hooks/use-coaching-status";
+import { useDeviceDate } from "@/hooks/use-device-date";
+import { useReportFailure } from "@/hooks/use-report-failure";
+import { DAY_LIMITS } from "@/lib/coaching/limits";
+import { number } from "@/lib/coaching/profile";
+import { api } from "@/lib/trpc";
+
+/** Weight is typed in one place: in the check-in with a coach, and here without one. */
+export function BodyWeightCard() {
+  const t = useTranslations("bodyWeight");
+  const checkin = useTranslations("checkin");
+  const status = useCoachingStatus();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle role="heading" aria-level={2}>
+          {t("title")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!status.data ? (
+          <ReadStatus what="coaching" query={status} />
+        ) : status.data.relationship ? (
+          <>
+            <p>{t("inCheckin")}</p>
+            <Link to="/check-in" className={buttonVariants({ size: "sm" })}>
+              {checkin("open")}
+            </Link>
+          </>
+        ) : (
+          <TodayForm />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const LIMITS = { weightKg: DAY_LIMITS.weightKg };
+/** Not null, unlike in a check-in: that would clear the weight that is saved already. */
+const WeightSchema = z.object({ weightKg: number(LIMITS.weightKg).unwrap() });
+
+function TodayForm() {
+  const t = useTranslations("bodyWeight");
+  const [, readDeviceDate] = useDeviceDate();
+  const [typed, setTyped] = useState<Typed<"weightKg">>({});
+  const report = useReportFailure();
+  const { checkin } = api.useUtils();
+  const saveDay = api.checkin.saveDay.useMutation({
+    // Offline it fails at once: a save that waits could arrive on another day.
+    networkMode: "always",
+    // What was sent is health data.
+    gcTime: 0,
+    onSuccess: () => toast.success(message("draftForm.saved"), { id: "saved" }),
+    onError: (error) => report(error),
+    // Home shows the latest one. Also after a failure: only the answer may be lost.
+    onSettled: () => void checkin.latestWeight.invalidate(),
+  });
+  const form = useDraftForm<{ weightKg: number }>({
+    limits: LIMITS,
+    schema: WeightSchema,
+    saved: null,
+    typed,
+    setTyped,
+    save: async (values) => {
+      await saveDay.mutateAsync({ date: readDeviceDate(), values });
+      return true;
+    },
+  });
+  return <DraftFields form={form} names={["weightKg"]} hint={() => t("oneADay")} />;
+}

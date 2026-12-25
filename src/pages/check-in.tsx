@@ -126,7 +126,11 @@ function CheckIn({
       void checkin.week.invalidate();
     },
   } as const;
-  const saveDay = api.checkin.saveDay.useMutation(options);
+  const saveDay = api.checkin.saveDay.useMutation({
+    ...options,
+    // Home shows it. Also after a failure: only the answer may be lost.
+    onSettled: () => void checkin.latestWeight.invalidate(),
+  });
   const saveWeek = api.checkin.saveWeek.useMutation(options);
   const readAgain = () =>
     checkin.week.refetch(undefined, { type: "active" }, { throwOnError: true }).then(

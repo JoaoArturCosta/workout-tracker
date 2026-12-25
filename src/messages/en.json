@@ -148,6 +148,7 @@
     "minutesPerSession": "minutes per session",
     "currentWeight": "Current Weight",
     "bodyWeight": "Body weight",
+    "bodyWeightOn": "Body weight on {date}",
     "noData": "No data",
     "quickActions": "Quick Actions",
     "startNewWorkout": "Start New Workout",
@@ -161,6 +162,11 @@
     "recentActivity": "Recent Activity",
     "day": "Day {day}",
     "minutes": "{minutes}min"
+  },
+  "bodyWeight": {
+    "title": "Body weight",
+    "oneADay": "One weight a day. If you save again today, it replaces the first.",
+    "inCheckin": "Your weight is part of your check-in."
   },
   "muscleGroup": {
     "chest": "chest",
