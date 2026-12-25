@@ -170,8 +170,16 @@ _Avoid_: Daily log, entry
 What a Client answers about one Coaching week: how well they followed the plan, hunger, sleep quality, energy, stress and drive, each from 0 to 10, and a note. It belongs to the Coaching relationship. On the Check-in day it is about the week that ended the day before.
 _Avoid_: Review, report
 
+**Weekly review**:
+What a Coach does with one Coaching week that has ended: compares it with the week before and the Daily targets, writes Feedback and marks it. A marked week is Reviewed, and the Client can no longer change it. The Coach can open it again.
+_Avoid_: Approval, weekly report
+
+**Feedback**:
+The text of a Weekly review. Until the Coach marks the week it is a draft that only they see. The mark publishes it to the Client.
+_Avoid_: Comment, message, Coach's notes
+
 **Open day**:
-A date that a Client can still log: any day of this Coaching week up to today, and of the one before. Without a coach only today is open. Today is the date on their device.
+A date that a Client can still log: any day of this Coaching week up to today, and of the one before, unless that week is Reviewed. Without a coach only today is open. Today is the date on their device.
 _Avoid_: Editable day
 
 **Week summary**:

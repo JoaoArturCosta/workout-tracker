@@ -21,7 +21,7 @@ A client logs weight, food, sleep, steps and cardio for a day, and answers six s
 ## How to get to it (user POV)
 
 - A client: `Open check-in` on the `Your check-in` card of Home, which only a person with a coach has.
-- A coach: `Clients` in the nav, the name of a client, then the `Check-ins` tab, and a week of the list.
+- A coach: `Clients` in the nav, the name of a client, then the `Check-ins` tab, and a week of the list. What the coach does there is in [Weekly review](./weekly-review.md).
 
 ## Driving it with agent-browser
 

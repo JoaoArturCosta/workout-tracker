@@ -31,6 +31,14 @@ A coach reads one Coaching week, writes about it and marks it as reviewed. The c
 - **Workouts are not locked.** One that was offline must be able to arrive.
 - Both show in `changedSince`, also after the week was opened again. The coach reads that something changed, not what.
 
+## The screen
+
+- What a coach types is kept above the pages, by client and week, both fixed when they start to type. A save never reads the address, so a text cannot reach another client or week. It stays in memory only, and stops a reload for a new version until it is saved.
+- One save of a week runs at a time, and a mark waits for it. A lost answer is no conflict: if the stored text is one that this page sent, the page sends the next one on top of it.
+- Typed text is never replaced by a read. After `REVIEW_CHANGED` the coach sees both texts and picks one.
+- The screen compares what the coach opened with what it shows now, also after a read that the coach did not ask for. So a mark never publishes on numbers that changed without a word.
+- `Open the week again` is offered only while the client can still change that week. The server accepts it later too.
+
 ## After the end
 
 - A former coach reads and writes nothing. The client does not read a former coach's feedback either.
