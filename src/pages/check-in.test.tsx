@@ -525,10 +525,12 @@ describe("the check-in page", () => {
     open(server);
     await user.type(await field("Notes for your coach"), "Boa semana");
     await user.type(await field("Steps"), "9000");
-    server.broken.save = server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
+    // The server still takes today, as the client's own day, and refuses the week.
+    server.broken.read = () => refuse(404, "RELATIONSHIP_NOT_FOUND");
     await user.click(await save("Monday, February 8"));
     const ended = /^You have no coach right now, so nothing here can be saved/;
     expect(await screen.findByText(ended)).toBeVisible();
+    expect(server.days.get("2027-02-08")).toMatchObject({ steps: 9000 });
     expect(await field("Steps")).toHaveValue("9000");
     expect(await field("Notes for your coach")).toHaveValue("Boa semana");
     expect(await save("Monday, February 8")).toBeDisabled();
