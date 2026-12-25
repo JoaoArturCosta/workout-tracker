@@ -13,6 +13,7 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { createRestAlertCommandHooks } from "@/server/alerts/rest-hooks";
 import {
   WorkoutCommandError,
@@ -65,7 +66,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     });
 
     beforeEach(async () => {
-      await db.delete(users).where(eq(users.id, ids.user));
+      await removeUsers(db, [ids.user]);
       await db.insert(users).values({
         id: ids.user,
         email: "workout-command@example.test",
@@ -137,7 +138,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
 
     afterAll(async () => {
       if (db) {
-        await db.delete(users).where(eq(users.id, ids.user));
+        await removeUsers(db, [ids.user]);
       }
       await pool?.end();
     });

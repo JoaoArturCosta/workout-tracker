@@ -109,6 +109,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
     expect(absent).toEqual([]);
   });
 
+  it("lets a coach's answer hold no account id but the client's", () => {
+    const body = JSON.stringify(world.person);
+    const idsLeft = (path: Call["path"], target: Call["target"]) => {
+      const leaks = leaksIn({ path, caller: "coachActive", target }, { status: 200, body, code: null });
+      return people.filter((name) => !leaks.includes(world.person[name]));
+    };
+    expect(idsLeft("coach.programme.exercises", { client: "client" })).toEqual(["client"]);
+    expect(idsLeft("coach.programme.exercises", { client: "formerClient" })).toEqual([]);
+    expect(idsLeft("coach.clients.list", {})).toEqual(["client", "sibling"]);
+  });
+
   describe("coaching", () => {
     it.each(harness.paths.filter(harness.isCoaching))("%s", async (path) => {
       const calls = callsTo(path, callers);
@@ -165,10 +176,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
           const answer = await call(one);
           const { status, code } = answer;
           const required = requiredRefusal(one);
-          // `template.create` answers 500 for an exercise that does not exist.
-          const crashed = status >= 500 && one.target.athlete !== "unknown";
-          if (required ? code !== required : status === 400 || crashed) {
+          if (required ? code !== required : status === 400 || status >= 500) {
             problems.push({ ...one, required, status, code });
+          }
+          problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
+        }
+        // Their own rows may still hold something of a coach, or not be theirs to change.
+        for (const one of calls.filter((one) => !others.includes(one))) {
+          const required = requiredRefusal(one);
+          if (harness.isMutation(path) && !required) continue;
+          const answer = await call(one);
+          if (required && answer.code !== required) {
+            problems.push({ ...one, required, code: answer.code });
           }
           problems.push(...leaksIn(one, answer).map((leak) => ({ ...one, leak })));
         }

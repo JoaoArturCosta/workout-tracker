@@ -2,6 +2,8 @@ import { useState, type ComponentType } from "react";
 import { useTranslations } from "use-intl";
 
 import { ProfileTab } from "@/components/coaching/profile-tab";
+import { ProgrammeTab } from "@/components/coaching/programme-tab";
+import { TrainingTab } from "@/components/coaching/training-tab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type en from "@/messages/en.json";
 
@@ -16,6 +18,8 @@ export interface ClientTab {
  * component here. The first one is open at the start.
  */
 const CLIENT_TABS: readonly ClientTab[] = [
+  { id: "programme", label: "programme", Panel: ProgrammeTab },
+  { id: "training", label: "training", Panel: TrainingTab },
   { id: "profile", label: "profile", Panel: ProfileTab },
 ];
 

@@ -12,9 +12,12 @@ import {
   coachProfiles,
   dailyTargets,
   deliveryEvents,
+  exercises,
   users,
+  workoutTemplates,
 } from "@/lib/db/schema";
 import { hashInviteToken } from "@/server/coaching/invite-token";
+import { removeUsers } from "@/test/remove-users";
 import { athleteRows, START_DATE, type AthleteIds, type Marker } from "./athlete-rows";
 
 /** Everyone the access tests need. `client` has a history with three coaches. */
@@ -119,6 +122,12 @@ export function createWorld(db: Database, block: string) {
   /** The link of an invite. Shaped like a real one, so nothing refuses its form. */
   const token = (name: RelationshipName) => `${block}-${name}-`.padEnd(43, "x");
   const tokenHash = (name: RelationshipName) => hashInviteToken(token(name))!;
+  /** The Active one, or else the last one. */
+  const relationshipOf = (owner: Person) => {
+    const own = names.filter((name) => RELATIONSHIPS[name].client === owner);
+    const name = own.find((name) => RELATIONSHIPS[name].status === "Active") ?? own.at(-1);
+    return name ? relationship[name] : null;
+  };
   const athletes = PEOPLE.map((owner, index) => ({
     owner,
     ...athleteRows(person[owner], {
@@ -126,6 +135,8 @@ export function createWorld(db: Database, block: string) {
       index,
       id: (n) => id(1000 * (index + 1) + n),
       timeZone: timeZoneOf(owner),
+      coachRelationshipId: relationshipOf(owner),
+      formerRelationshipId: owner === "client" ? relationship.ended : null,
     }),
   }));
   const email = (name: Person) => `${name}@${block}.invalid`;
@@ -203,11 +214,20 @@ export function createWorld(db: Database, block: string) {
         athletes.map(({ deliveryEventId }) => deliveryEventId)
       )
     );
+    // A template keeps the relationship it was written in.
+    await db.delete(workoutTemplates).where(inArray(workoutTemplates.userId, everyone));
     await db
       .delete(coachingRelationships)
       .where(inArray(coachingRelationships.coachId, everyone));
     await db.delete(coachProfiles).where(inArray(coachProfiles.userId, everyone));
-    await db.delete(users).where(inArray(users.id, everyone));
+    await removeUsers(db, everyone);
+    // Of an account that a test deleted, so they have no owner by now.
+    await db.delete(exercises).where(
+      inArray(
+        exercises.id,
+        athletes.map(({ ids }) => ids.exerciseId)
+      )
+    );
   };
 
   const seed = async () => {

@@ -64,6 +64,13 @@
       "when": 1798131720217,
       "tag": "0008_client_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798133388864,
+      "tag": "0009_coached_templates",
+      "breakpoints": true
     }
   ]
 }

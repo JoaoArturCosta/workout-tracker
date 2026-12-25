@@ -59,6 +59,15 @@ export function formatPlainDate(locale: Locale, day: string): string {
   return formatDate(locale, new Date(`${day}T00:00:00Z`), "UTC");
 }
 
+/** The same without the year, for where there is little room. */
+export function formatDayAndMonth(locale: Locale, day: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
 /** The day of a moment in the time zone of the device, such as "2027-01-04". */
 export function plainDateOf(value: Date): string {
   const part = (number: number) => String(number).padStart(2, "0");

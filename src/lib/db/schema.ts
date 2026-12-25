@@ -13,6 +13,8 @@ import {
   index,
   primaryKey,
   uniqueIndex,
+  unique,
+  foreignKey,
   check,
   jsonb,
 } from "drizzle-orm/pg-core";
@@ -133,7 +135,8 @@ export const exercises = pgTable(
     muscleGroup: muscleGroupEnum("muscle_group").notNull(),
     equipment: text("equipment"),
     isCustom: boolean("is_custom").default(false),
-    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** Null for the library, and for a custom one whose owner is gone. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => ({
@@ -153,6 +156,11 @@ export const workoutTemplates = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 50 }).notNull(),
     dayNumber: integer("day_number").notNull(),
+    /**
+     * The relationship its coach wrote it in. Null: the athlete wrote it. It stays
+     * after the end, so ask `isCoached` whether the template is Coached now.
+     */
+    coachRelationshipId: uuid("coach_relationship_id"),
     archivedAt: timestamp("archived_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -160,6 +168,15 @@ export const workoutTemplates = pgTable(
   (table) => ({
     userIdIdx: index("idx_workout_templates_user_id").on(table.userId),
     dayNumberIdx: index("idx_workout_templates_day_number").on(table.dayNumber),
+    coachRelationshipIdx: index("idx_workout_templates_coach_relationship").on(
+      table.coachRelationshipId
+    ),
+    // Both columns, so a template cannot name the relationship of another client.
+    coachedClientFk: foreignKey({
+      name: "workout_templates_coached_client_fk",
+      columns: [table.coachRelationshipId, table.userId],
+      foreignColumns: [coachingRelationships.id, coachingRelationships.clientId],
+    }),
   })
 );
 workoutTemplates.enableRLS();
@@ -174,7 +191,7 @@ export const templateExercises = pgTable(
       .references(() => workoutTemplates.id, { onDelete: "cascade" }),
     exerciseId: uuid("exercise_id")
       .notNull()
-      .references(() => exercises.id, { onDelete: "cascade" }),
+      .references(() => exercises.id, { onDelete: "restrict" }),
     orderIndex: integer("order_index").notNull(),
     sets: integer("sets").notNull(),
     mode: workoutModeEnum("mode").notNull().default("Reps"),
@@ -187,6 +204,9 @@ export const templateExercises = pgTable(
   (table) => ({
     templateIdIdx: index("idx_template_exercises_template_id").on(
       table.templateId
+    ),
+    exerciseIdIdx: index("idx_template_exercises_exercise_id").on(
+      table.exerciseId
     ),
     exerciseModeUniqueIdx: uniqueIndex(
       "uq_template_exercises_template_exercise_mode"
@@ -282,7 +302,7 @@ export const sessionExercises = pgTable(
     ),
     exerciseId: uuid("exercise_id")
       .notNull()
-      .references(() => exercises.id, { onDelete: "cascade" }),
+      .references(() => exercises.id, { onDelete: "restrict" }),
     exerciseName: varchar("exercise_name", { length: 100 }),
     orderIndex: integer("order_index").notNull(),
     setCount: integer("set_count").notNull().default(1),
@@ -295,6 +315,11 @@ export const sessionExercises = pgTable(
   },
   (table) => ({
     sessionIdIdx: index("idx_session_exercises_session_id").on(table.sessionId),
+    exerciseIdIdx: index("idx_session_exercises_exercise_id").on(table.exerciseId),
+    // Every save of a template deletes the rows that this names.
+    templateExerciseIdIdx: index("idx_session_exercises_template_exercise_id").on(
+      table.templateExerciseId
+    ),
     sessionOrderUniqueIdx: uniqueIndex("uq_session_exercises_session_order").on(
       table.sessionId,
       table.orderIndex
@@ -591,6 +616,11 @@ export const coachingRelationships = pgTable(
     }),
   },
   (table) => ({
+    // `id` alone is unique already. The key of a template needs both.
+    idClientUnique: unique("uq_coaching_relationships_id_client").on(
+      table.id,
+      table.clientId
+    ),
     inviteTokenUniqueIdx: uniqueIndex(
       "uq_coaching_relationships_invite_token"
     ).on(table.inviteTokenHash),

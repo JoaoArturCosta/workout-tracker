@@ -44,7 +44,7 @@ const profile = {
 const open = (handlers: Handlers, options?: Parameters<typeof renderWithApi>[2]) =>
   renderWithApi(
     <ClientPage clientId="c-ines" />,
-    { "coach.clients.profile": () => profile, ...handlers },
+    { "coach.programme.list": () => [], "coach.clients.profile": () => profile, ...handlers },
     options
   );
 
@@ -56,7 +56,14 @@ describe("the page of a client", () => {
     expect(screen.getByText("Feb 1, 2027")).toBeVisible();
     expect(screen.getByText("Monday")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.get", { clientId: "c-ines" });
-    expect(screen.getAllByRole("tab").map(({ textContent }) => textContent)).toEqual(["Profile"]);
+    const tabs = screen.getAllByRole("tab").map(({ textContent }) => textContent);
+    expect(tabs).toEqual(["Programme", "Training", "Profile"]);
+    expect(await screen.findByText(/^This client has no templates yet/)).toBeVisible();
+    // The other tabs ask when they are opened.
+    for (const path of ["coach.training.log", "coach.clients.profile"]) {
+      expect(request).not.toHaveBeenCalledWith(path, expect.anything());
+    }
+    await userEvent.click(screen.getByRole("tab", { name: "Profile" }));
     expect(await screen.findByText("Your client has not filled this in yet.")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.profile", { clientId: "c-ines" });
   });
@@ -94,6 +101,41 @@ describe("the page of a client", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach");
   });
+});
+
+it("shows nothing of the client once a tab learns that the coaching has ended", async () => {
+  let ended = false;
+  const answer = (value: unknown) => () => (ended ? refuse(404, "CLIENT_NOT_FOUND") : value);
+  const { queryClient } = open({
+    "coach.clients.get": answer(ines),
+    "coach.programme.list": answer([]),
+  });
+  await screen.findByText(/^This client has no templates yet/);
+  ended = true;
+  await queryClient.refetchQueries({ queryKey: [["coach", "programme"]] });
+  await waitFor(() => expect(screen.queryByText("ines@people.invalid")).toBeNull());
+  expect(screen.getByText(/^This person is not your client/)).toBeVisible();
+  expect(screen.queryByRole("tab")).toBeNull();
+});
+
+it("keeps what the coach typed about a client while they look at another tab", async () => {
+  const user = userEvent.setup();
+  open({
+    "coach.clients.get": () => ines,
+    "coach.training.log": () => ({ weeks: [], hasEarlier: false, workouts: [] }),
+  });
+  await user.click(await screen.findByRole("tab", { name: "Profile" }));
+  await user.type(await screen.findByLabelText("Private notes"), "Prefere manhãs");
+  await user.type(screen.getByLabelText("Steps per day"), "8000");
+  for (const name of ["Training", "Programme"]) {
+    await user.click(screen.getByRole("tab", { name }));
+    expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  }
+  await user.click(screen.getByRole("tab", { name: "Profile" }));
+  expect(screen.getByLabelText("Private notes")).toBeVisible();
+  expect(screen.getByLabelText("Private notes")).toHaveValue("Prefere manhãs");
+  expect(screen.getByLabelText("Steps per day")).toHaveValue("8000");
 });
 
 describe("a person who may not see it", () => {

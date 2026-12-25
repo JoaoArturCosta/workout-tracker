@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useTranslations } from "use-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
@@ -23,51 +24,49 @@ import {
   Check,
   X,
 } from "lucide-react";
+import { useLocaleChoice } from "@/components/locale-provider";
+import { message } from "@/components/message";
 import { ReadStatus } from "@/components/read-status";
-import { useSession } from "@/lib/session-client";
+import { useReportFailure } from "@/hooks/use-report-failure";
 import { api } from "@/lib/trpc";
 import {
   CreateExerciseSchema,
+  MuscleGroupEnum,
   type MuscleGroup,
 } from "@/lib/schemas";
 import { toast } from "@/components/ui/toast";
+import type { ComponentProps } from "react";
 import type { z } from "zod";
 
 type CreateExerciseFormData = z.infer<typeof CreateExerciseSchema>;
 
-// Exercise interface that matches what tRPC returns (dates are serialized as strings)
-interface Exercise {
+/** What the dialog shows of an exercise. */
+export interface ListedExercise {
   id: string;
   name: string;
-  muscleGroup: string;
+  muscleGroup: MuscleGroup;
   equipment: string | null;
   isCustom: boolean | null;
-  userId: string | null;
-  createdAt: string;
+  /** The person who looks made it, so they may change it. */
+  own: boolean;
 }
+
+/** The exercises to choose from, as a read that may still run or have failed. */
+export type ExerciseList = ComponentProps<typeof ReadStatus>["query"] & {
+  data: ListedExercise[] | undefined;
+};
 
 /** `editing` is the search view with one exercise open for editing. */
 type View = "closed" | "search" | "create" | { editing: string };
 
 interface ExerciseSelectionDialogProps {
   trigger: React.ReactElement;
-  onExerciseSelect: (exercise: Exercise) => void;
-  title?: string;
+  /** Whoever opens the dialog decides what it offers. */
+  exercises: ExerciseList;
+  onExerciseSelect: (exercise: { id: string; name: string }) => void;
 }
 
-const muscleGroups = [
-  { value: "chest", label: "Chest" },
-  { value: "back", label: "Back" },
-  { value: "shoulders", label: "Shoulders" },
-  { value: "arms", label: "Arms" },
-  { value: "legs", label: "Legs" },
-  { value: "core", label: "Core" },
-] as const;
-
-const muscleGroupFilters = [
-  { value: "all", label: "All muscles" },
-  ...muscleGroups,
-] as const;
+const NAME_MAX = 100;
 
 // Simple string similarity function for duplicate detection
 function similarity(a: string, b: string): number {
@@ -103,9 +102,17 @@ function levenshteinDistance(a: string, b: string): number {
 
 export function ExerciseSelectionDialog({
   trigger,
+  exercises: exerciseList,
   onExerciseSelect,
-  title = "Add Exercise",
 }: ExerciseSelectionDialogProps) {
+  const t = useTranslations("exercisePicker");
+  const tMuscle = useTranslations("muscleGroup");
+  const { locale } = useLocaleChoice();
+  const report = useReportFailure();
+  const muscleGroups = MuscleGroupEnum.options.map((value) => {
+    const name = tMuscle(value);
+    return { value, label: name[0].toLocaleUpperCase(locale) + name.slice(1) };
+  });
   const [view, setView] = useState<View>("closed");
   const isCreating = view === "create";
   const [searchTerm, setSearchTerm] = useState("");
@@ -125,28 +132,7 @@ export function ExerciseSelectionDialog({
 
   const utils = api.useUtils();
 
-  // Debounced search term
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchTerm(searchTerm);
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
-  // Get exercises with search and filter
-  const exercisesQuery = api.exercise.getAll.useQuery({
-    muscleGroup:
-      muscleGroupFilter === "all"
-        ? undefined
-        : (muscleGroupFilter as MuscleGroup),
-    search: debouncedSearchTerm || undefined,
-  });
-  const exercises = exercisesQuery.data;
-  // Custom exercises are shared, but only their author can change them.
-  const ownId = useSession().data?.user.id;
+  const exercises = exerciseList.data;
 
   // Create exercise form
   const {
@@ -164,38 +150,32 @@ export function ExerciseSelectionDialog({
     },
   });
 
+  /** The lists of exercises, and the templates, which show the name of each. */
+  const refresh = () => {
+    void utils.exercise.invalidate();
+    void utils.template.getAll.invalidate();
+    void utils.coach.programme.invalidate();
+  };
+
   const createMutation = api.exercise.create.useMutation({
     onSuccess: (newExercise) => {
       // Select the newly created exercise first
       onExerciseSelect(newExercise);
-
-      // Show success message
-      toast.success("Exercise created and added successfully!");
-
+      toast.success(message("exercisePicker.created"));
       close();
-
-      // Invalidate queries to refresh exercise list
-      utils.exercise.getAll.invalidate();
+      refresh();
     },
-    onError: (error) => {
-      toast.error("Failed to create exercise: " + error.message);
-    },
+    onError: (error) => report(error),
   });
 
   const updateMutation = api.exercise.update.useMutation({
     onSuccess: () => {
       // The dialog may have closed while this was saving.
       setView((now) => (typeof now === "object" ? "search" : now));
-      toast.success("Exercise updated successfully!");
-
-      // Invalidate queries to refresh exercise list
-      utils.exercise.getAll.invalidate();
-      // Templates show the name of each exercise.
-      utils.template.getAll.invalidate();
+      toast.success(message("exercisePicker.updated"));
+      refresh();
     },
-    onError: (error) => {
-      toast.error("Failed to update exercise: " + error.message);
-    },
+    onError: (error) => report(error),
   });
 
   // Filter exercises based on search and muscle group
@@ -204,14 +184,14 @@ export function ExerciseSelectionDialog({
 
     return exercises.filter((exercise) => {
       const matchesSearch =
-        !debouncedSearchTerm ||
-        exercise.name.toLowerCase().includes(debouncedSearchTerm.toLowerCase());
+        !searchTerm ||
+        exercise.name.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesMuscleGroup =
         muscleGroupFilter === "all" ||
         exercise.muscleGroup === muscleGroupFilter;
       return matchesSearch && matchesMuscleGroup;
     });
-  }, [exercises, debouncedSearchTerm, muscleGroupFilter]);
+  }, [exercises, searchTerm, muscleGroupFilter]);
 
   // Detect potential duplicates
   const potentialDuplicates = useMemo(() => {
@@ -320,10 +300,10 @@ export function ExerciseSelectionDialog({
 
   const handleMuscleGroupChange = (value: string) => {
     setSelectedMuscleGroup(value);
-    setValue("muscleGroup", value as MuscleGroup);
+    setValue("muscleGroup", value as MuscleGroup, { shouldValidate: true });
   };
 
-  const handleEditExercise = (exercise: Exercise) => {
+  const handleEditExercise = (exercise: ListedExercise) => {
     setView({ editing: exercise.id });
     setEditForm({
       name: exercise.name,
@@ -358,7 +338,7 @@ export function ExerciseSelectionDialog({
     setSelectedMuscleGroup("");
   };
 
-  const select = (exercise: Exercise) => {
+  const select = (exercise: ListedExercise) => {
     onExerciseSelect(exercise);
     close();
   };
@@ -377,13 +357,13 @@ export function ExerciseSelectionDialog({
                 variant="ghost"
                 size="sm"
                 onClick={handleBackToSearch}
-                aria-label="Back to search"
+                aria-label={t("back")}
                 className="p-1 h-auto"
               >
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             )}
-            {isCreating ? "Create New Exercise" : title}
+            {t(isCreating ? "createTitle" : "title")}
           </DialogTitle>
         </DialogHeader>
 
@@ -395,7 +375,7 @@ export function ExerciseSelectionDialog({
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Search exercises..."
+                    placeholder={t("search")}
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="pl-10"
@@ -403,9 +383,9 @@ export function ExerciseSelectionDialog({
                   />
                 </div>
                 <Select
-                  aria-label="Muscle group"
-                  className="w-full sm:w-40"
-                  options={muscleGroupFilters}
+                  aria-label={t("muscleGroup")}
+                  className="w-full sm:w-48"
+                  options={[{ value: "all", label: t("allMuscles") }, ...muscleGroups]}
                   value={muscleGroupFilter}
                   onValueChange={setMuscleGroupFilter}
                 />
@@ -417,7 +397,7 @@ export function ExerciseSelectionDialog({
                 {potentialDuplicates.length > 0 && shouldShowCreateOption && (
                   <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
                     <p className="text-sm font-medium text-amber-800 mb-2">
-                      Similar exercises found:
+                      {t("similar")}
                     </p>
                     <div className="space-y-1">
                       {potentialDuplicates.map((exercise) => (
@@ -447,10 +427,10 @@ export function ExerciseSelectionDialog({
                         </div>
                         <div className="flex-1 min-w-0">
                           <h4 className="font-medium text-primary">
-                            Create &quot;{searchTerm}&quot;
+                            {t("createNamed", { name: searchTerm })}
                           </h4>
                           <p className="text-sm text-muted-foreground">
-                            Add as new custom exercise
+                            {t("createHint")}
                           </p>
                         </div>
                       </div>
@@ -459,13 +439,12 @@ export function ExerciseSelectionDialog({
                 )}
 
                 {/* Existing Exercises */}
-                <ReadStatus what="exercises" query={exercisesQuery} />
+                <ReadStatus what="exercises" query={exerciseList} />
                 {!exercises ? null : filteredExercises.length > 0 ? (
                   <div className="space-y-2">
                     {searchTerm && (
                       <p className="text-sm text-muted-foreground px-1">
-                        {filteredExercises.length} exercise
-                        {filteredExercises.length !== 1 ? "s" : ""} found
+                        {t("found", { count: filteredExercises.length })}
                       </p>
                     )}
                     {filteredExercises.map((exercise) => (
@@ -482,8 +461,12 @@ export function ExerciseSelectionDialog({
                             // Edit mode
                             <div className="space-y-3">
                               <div className="space-y-2">
-                                <Label className="text-xs">Exercise Name</Label>
+                                <Label className="text-xs" htmlFor="edit-exercise-name">
+                                  {t("name")}
+                                </Label>
                                 <Input
+                                  id="edit-exercise-name"
+                                  maxLength={NAME_MAX}
                                   value={editForm.name}
                                   onChange={(e) =>
                                     setEditForm((prev) => ({
@@ -497,7 +480,7 @@ export function ExerciseSelectionDialog({
                               <div className="grid grid-cols-2 gap-2">
                                 <div className="space-y-2">
                                   <Label className="text-xs" htmlFor="edit-muscle-group">
-                                    Muscle Group
+                                    {t("muscleGroup")}
                                   </Label>
                                   <Select
                                     id="edit-muscle-group"
@@ -512,8 +495,11 @@ export function ExerciseSelectionDialog({
                                   />
                                 </div>
                                 <div className="space-y-2">
-                                  <Label className="text-xs">Equipment</Label>
+                                  <Label className="text-xs" htmlFor="edit-equipment">
+                                    {t("equipment")}
+                                  </Label>
                                   <Input
+                                    id="edit-equipment"
                                     value={editForm.equipment}
                                     onChange={(e) =>
                                       setEditForm((prev) => ({
@@ -521,7 +507,7 @@ export function ExerciseSelectionDialog({
                                         equipment: e.target.value,
                                       }))
                                     }
-                                    placeholder="Optional"
+                                    placeholder={t("optional")}
                                     className="text-sm"
                                   />
                                 </div>
@@ -534,7 +520,7 @@ export function ExerciseSelectionDialog({
                                   disabled={updateMutation.isPending}
                                 >
                                   <X className="h-3 w-3 mr-1" />
-                                  Cancel
+                                  {t("cancel")}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -545,9 +531,7 @@ export function ExerciseSelectionDialog({
                                   }
                                 >
                                   <Check className="h-3 w-3 mr-1" />
-                                  {updateMutation.isPending
-                                    ? "Saving..."
-                                    : "Save"}
+                                  {t(updateMutation.isPending ? "saving" : "save")}
                                 </Button>
                               </div>
                             </div>
@@ -568,7 +552,7 @@ export function ExerciseSelectionDialog({
                                       exercise.muscleGroup
                                     )}
                                   >
-                                    {exercise.muscleGroup}
+                                    {tMuscle(exercise.muscleGroup)}
                                   </Badge>
                                   {exercise.equipment && (
                                     <Badge
@@ -583,13 +567,13 @@ export function ExerciseSelectionDialog({
                                       variant="outline"
                                       className="text-xs bg-blue-50 text-blue-700"
                                     >
-                                      Custom
+                                      {t("custom")}
                                     </Badge>
                                   )}
                                 </div>
                               </div>
                               <div className="flex items-center gap-1">
-                                {exercise.isCustom && !!ownId && exercise.userId === ownId && (
+                                {exercise.own && (
                                   <Button
                                     variant="ghost"
                                     size="sm"
@@ -597,7 +581,7 @@ export function ExerciseSelectionDialog({
                                       e.stopPropagation();
                                       handleEditExercise(exercise);
                                     }}
-                                    aria-label={`Edit ${exercise.name}`}
+                                    aria-label={t("edit", { name: exercise.name })}
                                     className="h-8 w-8 p-0 opacity-60 hover:opacity-100"
                                   >
                                     <Edit2 className="h-3 w-3" />
@@ -614,12 +598,12 @@ export function ExerciseSelectionDialog({
                 ) : searchTerm && !shouldShowCreateOption ? (
                   <div className="text-center py-8 text-muted-foreground">
                     <Search className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                    <p>No exercises found for &quot;{searchTerm}&quot;</p>
+                    <p>{t("noneFound", { name: searchTerm })}</p>
                   </div>
                 ) : !searchTerm ? (
                   <div className="text-center py-8 text-muted-foreground">
                     <Dumbbell className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                    <p>Start typing to search exercises...</p>
+                    <p>{t("startTyping")}</p>
                   </div>
                 ) : null}
               </div>
@@ -636,25 +620,26 @@ export function ExerciseSelectionDialog({
               className="space-y-4 flex-1 overflow-y-auto"
             >
               <div className="space-y-2">
-                <Label htmlFor="name">Exercise Name</Label>
+                <Label htmlFor="name">{t("name")}</Label>
                 <Input
                   id="name"
-                  placeholder="e.g., Incline Dumbbell Press"
+                  maxLength={NAME_MAX}
+                  placeholder={t("nameExample")}
                   {...register("name")}
                   className={errors.name ? "border-destructive" : ""}
                 />
                 {errors.name && (
                   <p className="text-sm text-destructive">
-                    {errors.name.message}
+                    {t("nameMissing")}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="muscleGroup">Muscle Group</Label>
+                <Label htmlFor="muscleGroup">{t("muscleGroup")}</Label>
                 <Select
                   id="muscleGroup"
-                  placeholder="Select muscle group"
+                  placeholder={t("muscleGroupChoose")}
                   options={muscleGroups}
                   value={selectedMuscleGroup as MuscleGroup}
                   onValueChange={handleMuscleGroupChange}
@@ -662,24 +647,18 @@ export function ExerciseSelectionDialog({
                 />
                 {errors.muscleGroup && (
                   <p className="text-sm text-destructive">
-                    {errors.muscleGroup.message}
+                    {t("muscleGroupMissing")}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="equipment">Equipment (Optional)</Label>
+                <Label htmlFor="equipment">{t("equipmentOptional")}</Label>
                 <Input
                   id="equipment"
-                  placeholder="e.g., Dumbbells, Barbell, Cable Machine"
+                  placeholder={t("equipmentExample")}
                   {...register("equipment")}
-                  className={errors.equipment ? "border-destructive" : ""}
                 />
-                {errors.equipment && (
-                  <p className="text-sm text-destructive">
-                    {errors.equipment.message}
-                  </p>
-                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-4">
@@ -689,22 +668,16 @@ export function ExerciseSelectionDialog({
                   onClick={handleBackToSearch}
                   disabled={createMutation.isPending}
                 >
-                  Cancel
+                  {t("cancel")}
                 </Button>
                 <Button
                   type="submit"
                   disabled={createMutation.isPending}
                   className="min-w-[120px]"
                 >
-                  {createMutation.isPending ? "Creating..." : "Create & Add"}
+                  {t(createMutation.isPending ? "creating" : "createAndAdd")}
                 </Button>
               </div>
-
-              {createMutation.error && (
-                <p className="text-sm text-destructive">
-                  Error creating exercise: {createMutation.error.message}
-                </p>
-              )}
             </form>
           )}
         </div>

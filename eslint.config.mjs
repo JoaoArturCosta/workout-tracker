@@ -204,8 +204,6 @@ export default tseslint.config(
     ignores: [
       "**/*.test.*",
       "src/test/**",
-      // Phase 2 replaces the template editor.
-      "src/components/templates/**",
       // Progress is translated after the pilot.
       "src/pages/progress.tsx",
       "src/components/progress/**",

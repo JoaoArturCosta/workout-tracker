@@ -19,11 +19,14 @@ describe("uuid columns", () => {
       .filter((value) => is(value, PgTable))
       .flatMap((table) => {
         const { name, columns, foreignKeys } = getTableConfig(table);
-        const references = foreignKeys.flatMap((key) => key.reference().columns);
+        // By name: a key over two columns holds other objects for them.
+        const references = foreignKeys.flatMap((key) =>
+          key.reference().columns.map(({ name }) => name)
+        );
         return columns
           .filter((column) => column.getSQLType() === "uuid")
           .filter((column) => !(column.primary && column.name === "id"))
-          .filter((column) => !references.includes(column))
+          .filter((column) => !references.includes(column.name))
           .map((column) => `${name}.${column.name}`);
       });
     expect(unexplained.sort()).toEqual(Object.keys(NAMES_NO_ROW).sort());

@@ -1,7 +1,15 @@
+import { useTranslations } from "use-intl";
+
+import { message } from "@/components/message";
 import { ReadStatus } from "@/components/read-status";
-import { TemplateForm } from "@/components/templates/template-form";
+import {
+  exercisesOf,
+  TemplateForm,
+  useOpened,
+  valuesOf,
+} from "@/components/templates/template-form";
+import { useExerciseList } from "@/components/templates/use-exercise-list";
 import { toast } from "@/components/ui/toast";
-import { useReportFailure } from "@/hooks/use-report-failure";
 import { api } from "@/lib/trpc";
 
 export function EditTemplateForm({
@@ -11,42 +19,34 @@ export function EditTemplateForm({
   templateId: string;
   onSuccess: () => void;
 }) {
+  const t = useTranslations("templateEditor");
   // Not cached after closing, so opening again never starts from old values.
   const query = api.template.getById.useQuery(
     { id: templateId },
     { gcTime: 0 }
   );
-  const report = useReportFailure();
+  const opened = useOpened(query.data);
+  const exercises = useExerciseList();
+  const utils = api.useUtils();
   const update = api.template.update.useMutation({
     onSuccess: () => {
-      toast.success("Template updated");
+      toast.success(message("templateEditor.updated"));
       onSuccess();
     },
-    onError: (error) => report(error),
+    // The list behind this form may show a template that has changed, or changed hands.
+    onError: () => void utils.template.getAll.invalidate(),
   });
 
-  if (!query.data) return <ReadStatus what="template" query={query} />;
-  const { name, dayNumber, template_exercises: rows } = query.data;
+  if (!opened) return <ReadStatus what="template" query={query} />;
   return (
     <TemplateForm
-      initial={{
-        name,
-        dayNumber,
-        exercises: rows.map((row) => ({
-          exerciseId: row.exerciseId,
-          orderIndex: row.orderIndex,
-          sets: row.sets,
-          mode: row.mode,
-          repsMin: row.repsMin,
-          repsMax: row.repsMax,
-          targetSeconds: row.targetSeconds,
-          rpeTarget: row.rpeTarget,
-          restTimeSeconds: row.restTimeSeconds ?? 120,
-        })),
-      }}
-      submitLabel="Save changes"
-      saving={update.isPending}
-      onSubmit={(data) => update.mutate({ id: templateId, data })}
+      initial={valuesOf(opened)}
+      exercises={exercises}
+      named={exercisesOf(opened)}
+      submitLabel={t("save")}
+      onSave={(data) =>
+        update.mutateAsync({ id: templateId, updatedAt: opened.updatedAt, data })
+      }
     />
   );
 }

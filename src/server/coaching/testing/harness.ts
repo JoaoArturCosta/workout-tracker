@@ -7,7 +7,7 @@ import type { Database } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { appRouter, type AppRouter } from "@/server/api/root";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
-import type { AthleteIds } from "./athlete-rows";
+import { TEMPLATE_UPDATED_AT, type AthleteIds } from "./athlete-rows";
 import {
   checkinWeekday,
   COACHES,
@@ -64,6 +64,8 @@ export interface Ids extends AthleteIds {
   date: string;
   /** The first day of the current Coaching week of the client that is named. */
   weekStart: string;
+  /** The version of the template that is named, so a change of it is not refused as old. */
+  updatedAt: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = {
@@ -82,7 +84,15 @@ export interface Target {
   athlete?: Person | "unknown";
   invite?: RelationshipName | "unknown";
   date?: string;
+  template?: TemplateKind;
 }
+/** Who wrote the template that a call names. */
+const TEMPLATES = {
+  own: "templateId",
+  coached: "coachedTemplateId",
+  former: "formerTemplateId",
+} as const satisfies Record<string, keyof AthleteIds>;
+type TemplateKind = keyof typeof TEMPLATES;
 export interface Call {
   path: ProcedurePath;
   caller: Caller;
@@ -149,6 +159,10 @@ export const NOT_IN_WRITES: Partial<Record<ProcedurePath, string>> = {
   "coach.invites.renew": "Changes the link, which is the answer.",
   "coach.invites.cancel": "Closes the invite, and answers `OkOutput`.",
   "coach.invites.reinvite": "Opens the row again. The answer is the link.",
+  "coach.programme.create": "Adds a template of the client. The answer is its id.",
+  "coach.programme.update": "Changes a Coached template. The answer is its id.",
+  "coach.programme.archive": "Archives a Coached template. The answer is its id.",
+  "coach.programme.restore": "Restores a Coached template. The answer is its id.",
   "coaching.invite.read": "Reads. The disturbance test compares its answers.",
   "coaching.invite.accept": "Changes the relationship. The answer is the coach's name.",
   "coaching.end": "Ends the relationship, and answers `OkOutput`.",
@@ -184,6 +198,21 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   if (path === "coaching.profile.updateIntake" && !activeOf(caller)) {
     return "RELATIONSHIP_NOT_FOUND";
   }
+  if (path.startsWith("coach.programme.") && target.athlete) {
+    // The client is the caller's own by now, and the template or exercise may not be.
+    const { athlete, client } = target;
+    if (!target.template) {
+      return athlete === client || athlete === caller ? null : "EXERCISE_NOT_AVAILABLE";
+    }
+    if (athlete !== client) return "TEMPLATE_NOT_FOUND";
+    return path.endsWith(".get") || target.template === "coached"
+      ? null
+      : "TEMPLATE_NOT_COACHED";
+  }
+  const editsTemplate = /^template\.(update|archive|restore)$/.test(path);
+  if (editsTemplate && target.template === "coached" && target.athlete === caller) {
+    if (activeOf(caller)) return "TEMPLATE_COACHED";
+  }
   // Reading a link names the problem in its answer. Accepting it is refused.
   if (target.invite && path === "coaching.invite.accept") {
     return inviteProblem(target.invite, caller);
@@ -209,14 +238,23 @@ function mayReceive(marker: OwnedMarker, one: Call) {
   if (marker.of) {
     return isBetween(marker.of, one) && (visibility === "shared" || owner === caller);
   }
+  // A coach's answer names no account but the client's, so not the coach's own either:
+  // in a list, that is how the owner of an exercise would show.
+  if (about === "accountId" && isAsCoach(path)) {
+    return isActivePair(caller, owner) && (target.client ?? owner) === owner;
+  }
   if (owner === caller) return true;
   if (!isCoaching(path)) {
     // Signed out, `exercise.getAll` answers from the shared library only.
     if (caller === "signedOut") return false;
     // Signed in, it answers with everyone's custom exercises and the account id
     // of their owner. Phase 6 decides who may read them.
+    if (PUBLIC.includes(path)) return visibility === "library" || about === "accountId";
+    // Someone's templates may name an exercise of the coach they have.
     return (
-      visibility === "library" || (about === "accountId" && PUBLIC.includes(path))
+      visibility === "library" &&
+      path.startsWith("template.") &&
+      isActivePair(owner, caller)
     );
   }
   if (visibility === "shared" || visibility === "library") {
@@ -292,9 +330,13 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       get: (values, key: keyof Ids) => {
         if (key === "invite") return inviteFor(invite);
         if (key === "date") return target.date ?? START_DATE;
+        if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
         if (key === "weekStart") {
           const name = activeOf(client);
           return name ? currentWeek(name) : START_DATE;
+        }
+        if (key === "templateId") {
+          return values[TEMPLATES[target.template ?? "own"]] ?? unknown;
         }
         if (key === "clientId") {
           return client && client !== "unknown" ? person[client] : unknown;
@@ -315,6 +357,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         get: (_, key: string) => {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
+          if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
           return key === "date" || key === "weekStart" ? PROBE_DATE : unknown;
         },
       })
@@ -357,6 +400,9 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       vary([...open.map(([name]) => name), "unknown" as const].map((invite) => ({ invite })));
     }
     if (used.delete("date")) vary([DAY_BEFORE_START, START_DATE].map((date) => ({ date })));
+    if (used.has("templateId")) {
+      vary((Object.keys(TEMPLATES) as TemplateKind[]).map((template) => ({ template })));
+    }
     if (used.size > 0) vary(people.map((athlete) => ({ athlete })));
     return targets;
   };
@@ -434,7 +480,12 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       return (
         forbiddenIn(
           JSON.stringify(row),
-          (marker) => marker.owner === caller || mayReceive(marker, one)
+          (marker) =>
+            marker.owner === caller ||
+            mayReceive(marker, one) ||
+            // An athlete's own save takes any exercise until Phase 6. The answer
+            // still may not show it.
+            (marker.visibility === "library" && /^template\.(create|update)$/.test(one.path))
         ).length === 0
       );
     }

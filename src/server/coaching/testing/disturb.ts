@@ -5,6 +5,7 @@ import type { Database } from "@/lib/db";
 import { tables, type StoredRow } from "./harness";
 import {
   RELATIONSHIPS,
+  type OwnedMarker,
   type Person,
   type Relationship,
   type RelationshipName,
@@ -61,6 +62,50 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
     "time_zone",
   ],
   users: ["id", "name", "email"],
+  // `created_at` decides the order of two templates on one day.
+  // `updated_at` is the version that a save names. The consent text covers templates.
+  workout_templates: [
+    "id",
+    "user_id",
+    "name",
+    "day_number",
+    "archived_at",
+    "created_at",
+    "updated_at",
+  ],
+  template_exercises: [
+    "id",
+    "template_id",
+    "exercise_id",
+    "order_index",
+    "sets",
+    "mode",
+    "reps_min",
+    "reps_max",
+    "target_seconds",
+    "rpe_target",
+    "rest_time_seconds",
+  ],
+  exercises: ["id", "user_id", "name", "muscle_group", "equipment", "is_custom"],
+  workout_sessions: ["id", "user_id", "template_id", "template_name", "status", "start_time"],
+  session_exercises: [
+    "id",
+    "session_id",
+    "exercise_id",
+    "exercise_name",
+    "order_index",
+    "mode",
+  ],
+  session_sets: [
+    "id",
+    "session_exercise_id",
+    "set_number",
+    "status",
+    "external_load_kg",
+    "actual_reps",
+    "actual_seconds",
+    "rpe",
+  ],
   client_profiles: INTAKE,
   coach_notes: ["plan_label", "next_payment_date", "notes"],
   daily_targets: TARGETS,
@@ -84,7 +129,25 @@ const CLIENT_MAY_READ: Record<string, readonly string[]> = {
   client_profiles: INTAKE,
   daily_targets: TARGETS,
 };
-const MAY_READ = { coach: COACH_MAY_READ, client: CLIENT_MAY_READ };
+
+/**
+ * What a `template.*` query may depend on, for the reader's own templates. Of their
+ * coaching it says only whether it is Active, which is what makes a template Coached.
+ */
+const ATHLETE_MAY_READ: Record<string, readonly string[]> = {
+  coaching_relationships: ["id", "status"],
+  workout_templates: [...COACH_MAY_READ.workout_templates],
+  template_exercises: [...COACH_MAY_READ.template_exercises],
+  // Not whose it is.
+  exercises: ["id", "name", "muscle_group", "equipment", "is_custom", "created_at"],
+};
+const MAY_READ = {
+  coach: COACH_MAY_READ,
+  client: CLIENT_MAY_READ,
+  athlete: ATHLETE_MAY_READ,
+};
+/** `athlete`: a client who reads their own templates. */
+export type Side = keyof typeof MAY_READ;
 /** Each row of these belongs to one relationship. */
 const OF_RELATIONSHIP = ["client_profiles", "coach_notes", "daily_targets"];
 
@@ -123,16 +186,16 @@ const keyOf = (table: PgTable): PgColumn => {
 
 export function createDisturbance(
   db: Database,
-  { person, relationship, markers }: World,
+  { person, relationship, markers, athleteIds }: World,
   reader: Person,
-  side: "coach" | "client"
+  side: Side
 ) {
   const active = (Object.keys(RELATIONSHIPS) as RelationshipName[])
     .map((name): Relationship & { id: string } => ({
       id: relationship[name],
       ...RELATIONSHIPS[name],
     }))
-    .filter((one) => one.status === "Active" && one[side] === reader);
+    .filter((one) => one.status === "Active" && one[side === "coach" ? "coach" : "client"] === reader);
 
   /** Whether they may read the row, if they may read its table at all. */
   const mayRead = ({ table, row }: StoredRow, clients: Person[], everyInvite: boolean) => {
@@ -141,7 +204,14 @@ export function createDisturbance(
         ({ id, client }) => id === row.relationship_id && clients.includes(client!)
       );
     }
-    if (side === "client") {
+    if (side === "athlete" && table !== "coaching_relationships") {
+      if (table === "workout_templates") return row.user_id === person[reader];
+      const { exerciseId, templateId, coachedTemplateId, formerTemplateId } = athleteIds[reader];
+      return table === "exercises"
+        ? row.id === exerciseId
+        : [templateId, coachedTemplateId, formerTemplateId].includes(row.template_id as string);
+    }
+    if (side !== "coach") {
       return table === "coach_profiles"
         ? active.some(({ coach }) => person[coach] === row.user_id)
         : active.some(({ id }) => id === row.id);
@@ -151,13 +221,22 @@ export function createDisturbance(
       const mine = row.coach_id === person[reader];
       return mine && (everyInvite || clients.some((one) => row.client_id === person[one]));
     }
+    if (table === "exercises" && row.user_id === person[reader]) return true;
     const text = JSON.stringify(row);
-    return markers.some(
-      ({ owner, visibility, about, values }) =>
+    const held = markers.filter(({ values }) =>
+      values.some((value) => text.includes(value))
+    );
+    // A workout from before the start, or a Discarded one, names a shared template
+    // and exercise too. What they may not read decides. The id of a relationship is no
+    // such thing: a Coached template names the one it was written in.
+    const isHidden = ({ visibility, about }: OwnedMarker) =>
+      !about && ["beforeStart", "private"].includes(visibility);
+    if (held.some(isHidden)) return false;
+    return held.some(
+      ({ owner, visibility, about }) =>
         clients.includes(owner) &&
         (visibility === "shared" || visibility === "library") &&
-        (about !== "accountId" || table === "users") &&
-        values.some((value) => text.includes(value))
+        (about !== "accountId" || table === "users")
     );
   };
 
@@ -204,10 +283,13 @@ export function createDisturbance(
       for (const { table, name, key, readable, hidden } of split(rows, clients, everyInvite)) {
         const { columns, foreignKeys } = getTableConfig(table);
         const fixed = new Set([
-          key,
-          ...foreignKeys.flatMap((foreignKey) => foreignKey.reference().columns),
+          key.name,
+          // By name: a key over two columns holds other objects for them.
+          ...foreignKeys.flatMap((foreignKey) =>
+            foreignKey.reference().columns.map(({ name }) => name)
+          ),
         ]);
-        for (const column of columns.filter((column) => !fixed.has(column))) {
+        for (const column of columns.filter((column) => !fixed.has(column.name))) {
           const listed = MAY_READ[side][name]?.includes(column.name);
           const kinds = { hidden, readable: listed ? [] : readable };
           for (const [kind, ids] of Object.entries(kinds)) {
@@ -230,7 +312,7 @@ export function createDisturbance(
       const parts = split(rows, clients, everyInvite);
       // Deleting an account would take the reader's own rows about it along. A row
       // that nothing refers to takes nothing along, so it always goes.
-      const needed = JSON.stringify(parts.flatMap(({ readableRows }) => readableRows));
+      let needed = JSON.stringify(parts.flatMap(({ readableRows }) => readableRows));
       const left = new Map(parts.map((part) => [part.table, part]));
       while (left.size > 0) {
         const part = [...left.values()].find(({ table }) =>
@@ -250,9 +332,21 @@ export function createDisturbance(
           )
         );
         const ids = part.hidden.filter((id) => !isReferenced || !needed.includes(id));
+        // What stays needs its own parents: a former coach's template keeps the ended
+        // relationship, which keeps that coach.
+        const kept = part.hidden.filter((id) => !ids.includes(id));
+        needed += JSON.stringify(
+          rows.filter(
+            ({ table, row }) => table === part.name && kept.includes(row[part.key.name] as string)
+          )
+        );
         if (ids.length > 0) await tx.delete(part.table).where(inArray(part.key, ids));
       }
     });
 
-  return { change, remove };
+  /** Whether an answer about these clients may use the row at all. */
+  const isReadable = (row: StoredRow, clients: Person[]) =>
+    row.table in MAY_READ[side] && mayRead(row, clients, false);
+
+  return { change, remove, isReadable };
 }

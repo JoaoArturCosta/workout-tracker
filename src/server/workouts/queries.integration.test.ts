@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import {
@@ -11,6 +10,7 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { getPriorSetValues, getWorkoutSnapshot } from "./queries";
 
 const userId = "30000000-0000-4000-8000-000000000001";
@@ -95,7 +95,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     });
 
     beforeEach(async () => {
-      await db.delete(users).where(eq(users.id, userId));
+      await removeUsers(db, [userId]);
       await db.insert(users).values({ id: userId, email: "prior-values@example.test" });
       await db.insert(workoutTemplates).values([
         { id: templateAId, userId, name: "Day A", dayNumber: 1 },
@@ -112,7 +112,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     });
 
     afterAll(async () => {
-      if (db) await db.delete(users).where(eq(users.id, userId));
+      if (db) await removeUsers(db, [userId]);
       await pool?.end();
     });
 

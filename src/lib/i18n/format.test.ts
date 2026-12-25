@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatDate,
   formatDecimal,
+  formatDayAndMonth,
   formatPlainDate,
   formatTime,
   parseDecimal,
@@ -133,6 +134,11 @@ describe.each(["Atlantic/Azores", "Europe/Lisbon", "Pacific/Kiritimati"])(
       expect(formatPlainDate("en", "2027-01-04")).toBe("Jan 4, 2027");
       expect(formatPlainDate("pt-PT", "2027-01-04")).toBe("04/01/2027");
       expect(formatPlainDate("en", "2026-07-01")).toBe("Jul 1, 2026");
+    });
+
+    it("leaves out the year where the page shows it already", () => {
+      expect(formatDayAndMonth("en", "2027-01-04")).toBe("Jan 4");
+      expect(formatDayAndMonth("pt-PT", "2027-01-04")).toBe("4/01");
     });
 
     it("is the day on the device from its first minute to its last", () => {

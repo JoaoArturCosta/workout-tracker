@@ -24,6 +24,8 @@ const localDate = (time: number) => new Date(time).toISOString().slice(0, 10);
 /** Two weeks ago, so that dates on both sides of it are in the past. */
 export const START_DATE = localDate(Date.now() - 14 * DAY);
 const HALF_HOUR = 1_800_000;
+/** The version of every template here, which a change of one has to name. */
+export const TEMPLATE_UPDATED_AT = new Date("2026-01-01T00:00:00.000Z");
 
 /**
  * Who may receive a value. `shared`: also the coach, while the relationship is
@@ -41,6 +43,10 @@ export interface Marker {
 /** The ids of one athlete's rows, as a request would name them. */
 export interface AthleteIds {
   templateId: string;
+  /** Written in their Active relationship, or in the last one they had. */
+  coachedTemplateId: string;
+  /** Written by a former coach, for the one person who had two. */
+  formerTemplateId: string;
   templateExerciseId: string;
   exerciseId: string;
   sessionId: string;
@@ -63,7 +69,16 @@ export function athleteRows(
     index,
     id,
     timeZone,
-  }: { owner: string; index: number; id: (n: number) => string; timeZone: string }
+    coachRelationshipId,
+    formerRelationshipId,
+  }: {
+    owner: string;
+    index: number;
+    id: (n: number) => string;
+    timeZone: string;
+    coachRelationshipId: string | null;
+    formerRelationshipId: string | null;
+  }
 ) {
   const start = sinceInstant({ since: START_DATE, timeZone }).getTime();
   const markers: Marker[] = [];
@@ -75,6 +90,8 @@ export function athleteRows(
   const ids: AthleteIds = {
     exerciseId: id(1),
     templateId: id(2),
+    coachedTemplateId: id(30),
+    formerTemplateId: id(32),
     templateExerciseId: id(3),
     deviceId: id(4),
     subscriptionId: id(6),
@@ -86,6 +103,28 @@ export function athleteRows(
   mark("library", ids.exerciseId, text("exercise"));
   mark("shared", ids.templateId, text("template"));
   mark("shared", ids.templateExerciseId);
+  const written = [
+    {
+      id: ids.coachedTemplateId,
+      exercise: id(31),
+      name: text("coached"),
+      coachRelationshipId,
+    },
+    {
+      id: ids.formerTemplateId,
+      exercise: id(33),
+      name: text("former"),
+      coachRelationshipId: formerRelationshipId,
+    },
+  ];
+  for (const row of written) {
+    mark("shared", row.id, row.name);
+    mark("shared", row.exercise);
+  }
+  // After the start date, so only its status keeps it from the coach.
+  const discarded = { session: id(40), exercise: id(41), name: text("discarded") };
+  mark("private", discarded.session, discarded.name);
+  mark("private", discarded.exercise, `${discarded.name}-exercise`);
   // The device id is the browser's own name for itself, so it is no marker.
   mark("private", device, text("device"));
   mark("private", ids.subscriptionId);
@@ -143,7 +182,13 @@ export function athleteRows(
     });
     await db
       .insert(workoutTemplates)
-      .values({ id: ids.templateId, userId, name: text("template"), dayNumber: 1 });
+      .values({
+        id: ids.templateId,
+        userId,
+        name: text("template"),
+        dayNumber: 1,
+        updatedAt: TEMPLATE_UPDATED_AT,
+      });
     await db.insert(templateExercises).values({
       id: ids.templateExerciseId,
       templateId: ids.templateId,
@@ -152,6 +197,26 @@ export function athleteRows(
       sets: 1,
       ...target,
     });
+    await db.insert(workoutTemplates).values(
+      written.map((row, index) => ({
+        id: row.id,
+        userId,
+        name: row.name,
+        dayNumber: 3 + index,
+        coachRelationshipId: row.coachRelationshipId,
+        updatedAt: TEMPLATE_UPDATED_AT,
+      }))
+    );
+    await db.insert(templateExercises).values(
+      written.map((row) => ({
+        id: row.exercise,
+        templateId: row.id,
+        exerciseId: ids.exerciseId,
+        orderIndex: 0,
+        sets: 1,
+        ...target,
+      }))
+    );
     await db
       .insert(workoutDevices)
       .values({ id: device, userId, deviceId: ids.deviceId, label: text("device") });
@@ -186,6 +251,24 @@ export function athleteRows(
         endTime: row.at,
       }))
     );
+    const later = new Date(start + 2 * HALF_HOUR);
+    await db.insert(workoutSessions).values({
+      id: discarded.session,
+      userId,
+      templateId: ids.templateId,
+      status: "Discarded",
+      templateName: discarded.name,
+      startTime: later,
+      endTime: later,
+    });
+    await db.insert(sessionExercises).values({
+      id: discarded.exercise,
+      sessionId: discarded.session,
+      exerciseId: ids.exerciseId,
+      exerciseName: `${discarded.name}-exercise`,
+      orderIndex: 0,
+      ...target,
+    });
     await db.insert(sessionExercises).values(
       workouts.map((row) => ({
         id: row.exercise,

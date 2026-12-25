@@ -2,11 +2,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
-import { exercises, users, workoutSessions, workoutTemplates } from "@/lib/db/schema";
+import {
+  exercises,
+  templateExercises,
+  users,
+  workoutSessions,
+  workoutTemplates,
+} from "@/lib/db/schema";
+import { startWorkout } from "@/server/workouts/start-workout";
+import { removeUsers } from "@/test/remove-users";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
 import { createTestDatabase } from "@/test/db";
 import { exerciseRouter } from "./exercise";
 import { progressRouter } from "./progress";
+import { sessionRouter } from "./session";
 
 const me = "60000000-0000-4000-8000-000000000001";
 const them = "60000000-0000-4000-8000-000000000002";
@@ -21,7 +30,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("exercise and progress routers",
     ({ db, pool } = createTestDatabase());
   });
 
-  const clean = () => db.delete(users).where(inArray(users.id, [me, them]));
+  const clean = () => removeUsers(db, [me, them]);
   beforeEach(async () => {
     await clean();
     await db.insert(users).values([
@@ -59,6 +68,99 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("exercise and progress routers",
       exercise(them).update({ id: exerciseId, data: { name: "Mine now" } })
     ).rejects.toMatchObject(notFound);
     await expect(exercise(them).delete({ id: exerciseId })).rejects.toMatchObject(notFound);
+  });
+
+  const stored = () => db.select().from(exercises).where(eq(exercises.id, exerciseId));
+  const refusal = (call: Promise<unknown>) =>
+    call.then(
+      () => "ok",
+      (error: { code?: string; cause?: { code?: string } }) =>
+        `${error.code} ${error.cause?.code}`
+    );
+  /** A template of `userId` that uses the exercise. */
+  const addTemplate = async (userId: string) => {
+    await db
+      .insert(workoutTemplates)
+      .values({ id: templateId, userId, name: "Pull", dayNumber: 1 });
+    await db.insert(templateExercises).values({
+      templateId,
+      exerciseId,
+      orderIndex: 0,
+      sets: 1,
+      repsMin: 5,
+      repsMax: 8,
+    });
+  };
+  /** A finished workout of `userId`, whose template has gone on without the exercise. */
+  const addWorkout = async (userId: string) => {
+    await addTemplate(userId);
+    const workout = await startWorkout({ db, userId, templateId, deviceId: templateId });
+    await db
+      .update(workoutSessions)
+      .set({ status: "Completed", completed: true, controllerDeviceId: null })
+      .where(eq(workoutSessions.id, workout.id));
+    await db.delete(templateExercises).where(eq(templateExercises.templateId, templateId));
+    return workout.id;
+  };
+
+  describe.each([
+    ["template", addTemplate],
+    ["workout", addWorkout],
+  ])("an exercise that a %s uses", (_, use) => {
+    it("can only be renamed by its owner when it is another account's", async () => {
+      await use(them);
+      const [before] = await stored();
+      for (const data of [
+        { muscleGroup: "chest" as const },
+        { equipment: null },
+        { name: "Low row", equipment: "Barbell" },
+      ]) {
+        expect(await refusal(exercise(me).update({ id: exerciseId, data }))).toBe(
+          "CONFLICT EXERCISE_IN_USE"
+        );
+        expect(await stored()).toEqual([before]);
+      }
+      // The form sends every field, also those that stay the same.
+      const { muscleGroup, equipment } = { muscleGroup: "back" as const, equipment: "Cable" };
+      await exercise(me).update({
+        id: exerciseId,
+        data: { name: "Low row", muscleGroup, equipment },
+      });
+      expect(await stored()).toEqual([{ ...before, name: "Low row" }]);
+    });
+
+    it("can be changed by its owner when it is their own", async () => {
+      await use(me);
+      await exercise(me).update({ id: exerciseId, data: { muscleGroup: "chest" } });
+      expect(await stored()).toMatchObject([{ muscleGroup: "chest" }]);
+    });
+
+    it("cannot be deleted, whoever uses it", async () => {
+      for (const userId of [me, them]) {
+        await use(userId);
+        expect(await refusal(exercise(me).delete({ id: exerciseId }))).toBe(
+          "CONFLICT EXERCISE_IN_USE"
+        );
+        await db.delete(workoutSessions).where(eq(workoutSessions.userId, userId));
+        await db.delete(workoutTemplates).where(eq(workoutTemplates.id, templateId));
+      }
+      expect(await exercise(me).delete({ id: exerciseId })).toEqual({ success: true });
+      expect(await stored()).toEqual([]);
+    });
+  });
+
+  it("refuses to delete an exercise that a workout uses, and keeps the sets", async () => {
+    const sessionId = await addWorkout(me);
+    const read = () =>
+      sessionRouter.createCaller(createTestContext({ db, userId: me })).getById({ sessionId });
+    const before = await read();
+    expect(before.occurrences[0].sets).toHaveLength(1);
+    expect(await refusal(exercise(me).delete({ id: exerciseId }))).toBe(
+      "CONFLICT EXERCISE_IN_USE"
+    );
+    // A rename does not reach a workout either: it keeps the name it started with.
+    await exercise(me).update({ id: exerciseId, data: { name: "Low row" } });
+    expect(await read()).toEqual(before);
   });
 
   describe("reading exercises", () => {

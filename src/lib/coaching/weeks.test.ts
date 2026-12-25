@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, localDateIn, weekStartOf } from "./weeks";
+import { addDays, localDateIn, weekIndexOf, weekStartOf } from "./weeks";
 
 const MONDAY = 1;
 const WEDNESDAY = 3;
@@ -36,6 +36,23 @@ describe("the first day of a Coaching week", () => {
   });
 });
 
+describe("the number of a Coaching week", () => {
+  // They start on Monday 27 July 2026, whichever weekday is the Check-in day.
+  it.each([
+    ["the start date", "2026-07-27", MONDAY, 1],
+    ["the last day of the first week", "2026-08-02", MONDAY, 1],
+    ["the second week", "2026-08-03", MONDAY, 2],
+    ["the day before the start", "2026-07-26", MONDAY, 0],
+    ["a first week that began before the start date", "2026-07-27", WEDNESDAY, 1],
+    ["the first Check-in day after it", "2026-07-29", WEDNESDAY, 2],
+    ["a week that crosses a year", "2027-01-01", SUNDAY, 23],
+    ["the week in which the clocks go back", "2026-10-25", MONDAY, 13],
+    ["the week after it", "2026-10-26", MONDAY, 14],
+  ])("%s", (_, date, checkinWeekday, index) => {
+    expect(weekIndexOf(date, "2026-07-27", checkinWeekday)).toBe(index);
+  });
+});
+
 describe("days later", () => {
   it.each([
     ["2026-07-27", 7, "2026-08-03"],
@@ -62,6 +79,7 @@ describe("the local date", () => {
     ["before the clocks go back", "Europe/Lisbon", "2026-10-24T23:00:00Z", "2026-10-25"],
     ["the last hour of that day", "Europe/Lisbon", "2026-10-25T23:59:00Z", "2026-10-25"],
     ["the day after it", "Europe/Lisbon", "2026-10-26T00:00:00Z", "2026-10-26"],
+    ["00:30 on a Check-in day", "Europe/Lisbon", "2026-08-02T23:30:00Z", "2026-08-03"],
     ["west of UTC", "America/Sao_Paulo", "2026-07-27T02:30:00Z", "2026-07-26"],
     ["east of UTC", "Asia/Tokyo", "2026-07-26T15:00:00Z", "2026-07-27"],
   ])("%s", (_, timeZone, now, date) => {

@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import type { Database } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import {
   createTestContext,
   createUnauthenticatedTestContext,
@@ -21,7 +22,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("preferences router", () => {
   beforeAll(() => {
     ({ db, pool } = createTestDatabase());
   });
-  const clean = () => db.delete(users).where(inArray(users.id, [me, them]));
+  const clean = () => removeUsers(db, [me, them]);
   beforeEach(async () => {
     await clean();
     await db.insert(users).values([

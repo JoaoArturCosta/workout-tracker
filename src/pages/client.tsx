@@ -3,13 +3,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "use-intl";
 
+import { ClientRefused } from "@/components/coaching/client-refused";
 import { ClientTabs } from "@/components/coaching/client-tabs";
 import { EndClient } from "@/components/coaching/end-client";
 import { lostAccess } from "@/components/coaching/lost-access";
 import { Terms } from "@/components/coaching/terms";
 import { ReadStatus } from "@/components/read-status";
 import { SignInRequired } from "@/components/sign-in-required";
-import { failureKey } from "@/lib/i18n/failure-key";
 import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 
@@ -29,15 +29,14 @@ export default function ClientPage({ clientId }: { clientId: string }) {
     return <SignInRequired>{t("signIn")}</SignInRequired>;
   }
 
+  // A refusal wins over an earlier answer: the coach has lost the access.
   const refused = lostAccess(query);
   const client = refused ? undefined : query.data;
   let page: ReactNode;
-  if (refused || client === null) {
-    // An address that holds no id is nobody's client.
-    const key = refused
-      ? failureKey(query.error, { overrides: { BAD_REQUEST: "clientNotFound" } })
-      : "clientNotFound";
-    page = <p>{failure(key)}</p>;
+  if (refused) {
+    page = <ClientRefused error={query.error} />;
+  } else if (client === null) {
+    page = <p>{failure("clientNotFound")}</p>;
   } else if (!client) {
     page = <ReadStatus what="client" query={query} />;
   } else {

@@ -6,6 +6,7 @@ import { exercises, templateExercises, users, workoutTemplates } from "@/lib/db/
 import { logServerError } from "@/server/api/log-error";
 import { appRouter } from "@/server/api/root";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
 
 const id = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -33,7 +34,6 @@ const benchExercise = {
   muscleGroup: "chest",
   equipment: "barbell",
   isCustom: true,
-  userId: athlete,
   createdAt: created,
 };
 const plankExercise = {
@@ -77,6 +77,7 @@ const template = (fields: object) => ({
   archivedAt: null,
   createdAt: created,
   updatedAt: created,
+  coached: false,
   ...fields,
 });
 const pushRow = template({ id: push, name: "Push", dayNumber: 2 });
@@ -161,7 +162,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
     : ({} as ReturnType<typeof createTestDatabase>);
   const everyone = [athlete, stranger, newcomer];
 
-  const clean = () => outside.db.delete(users).where(inArray(users.id, everyone));
+  const clean = () => removeUsers(outside.db, everyone);
   beforeEach(async () => {
     await clean();
     await outside.db
@@ -177,8 +178,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       updatedAt: createdAt,
     });
     await outside.db.insert(exercises).values([
-      { ...plankExercise, muscleGroup: "core", createdAt },
-      { ...benchExercise, muscleGroup: "chest", createdAt },
+      { ...plankExercise, muscleGroup: "core", userId: athlete, createdAt },
+      { ...benchExercise, muscleGroup: "chest", userId: athlete, createdAt },
     ]);
     // Not in the order of their days.
     await outside.db.insert(workoutTemplates).values([
@@ -369,6 +370,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
     });
   });
 
+  it("numbers the positions itself, in the order that was sent", async () => {
+    const at = (...positions: [number, number]) => [
+      { ...plankInput, orderIndex: positions[0] },
+      { ...benchInput, orderIndex: positions[1] },
+    ];
+    const order = async (id: string) =>
+      (await call("getById", { id })).body.result.data.template_exercises.map(
+        (row: { exerciseId: string; orderIndex: number }) => [row.exerciseId, row.orderIndex]
+      );
+    const created = await call("create", { name: "New", dayNumber: 5, exercises: at(0.5, 0) });
+    expect(await order(created.body.result.data.id)).toEqual([
+      [bench, 0],
+      [plank, 1],
+    ]);
+    for (const positions of [at(4, 9), at(3, 3), at(0, 0.5)]) {
+      expect(await call("update", { id: push, data: { exercises: positions } })).toMatchObject({
+        status: 200,
+      });
+      expect(await order(push)).toEqual([
+        [plank, 0],
+        [bench, 1],
+      ]);
+    }
+  });
+
   it("archives a template once", async () => {
     const answer = await call("archive", { id: push });
     expect(answer).toEqual(ok({ ...pushRow, archivedAt: aTime, updatedAt: aTime }));
@@ -462,6 +488,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       message: "Number must be less than or equal to 7",
       path: [field],
     });
+    const dayNotWhole = (path: string[]) => ({
+      code: "invalid_type",
+      expected: "integer",
+      received: "float",
+      message: "Expected integer, received float",
+      path,
+    });
     const noName = (path: string[]) => ({
       code: "too_small",
       minimum: 1,
@@ -484,6 +517,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       ["getByDay", { dayNumber: 8 }, [dayTooHigh("dayNumber")]],
       ["getById", { id: "x" }, [uuid]],
       ["create", { name: " ", dayNumber: 8 }, [noName(["name"]), dayTooHigh("dayNumber")]],
+      ["create", { name: "Legs", dayNumber: 1.5 }, [dayNotWhole(["dayNumber"])]],
+      ["update", { id: push, data: { dayNumber: 1.5 } }, [dayNotWhole(["data", "dayNumber"])]],
       [
         "create",
         { name: "Legs", dayNumber: 1, exercises: [{ ...benchInput, repsMin: 12 }] },
@@ -536,42 +571,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
 
   // The first statements of each procedure succeed and a later one fails.
   describe("saves nothing when a later statement fails", () => {
-    const failing: Array<[string, object[], object]> = [
+    const failing: Array<[string, object[], Parameters<typeof refusal>[1]]> = [
       [
         "the same exercise and mode twice",
         [benchInput, { ...benchInput, orderIndex: 1 }],
-        { sqlState: "23505", constraint: "uq_template_exercises_template_exercise_mode" },
+        {
+          code: "CONFLICT",
+          httpStatus: 409,
+          rpc: -32009,
+          domainErrorCode: "EXERCISE_REPEATED",
+          message: "A template can have an exercise only once in each mode",
+        },
       ],
       [
         "an unknown exercise",
         [benchInput, { ...benchInput, orderIndex: 1, exerciseId: unknown }],
         {
-          sqlState: "23503",
-          constraint: "template_exercises_exercise_id_exercises_id_fk",
+          code: "NOT_FOUND",
+          httpStatus: 404,
+          rpc: -32004,
+          domainErrorCode: "EXERCISE_NOT_AVAILABLE",
+          message: "An exercise of this template is not available",
         },
       ],
-      [
-        "a fractional position",
-        [benchInput, { ...plankInput, orderIndex: 0.5 }],
-        { sqlState: "22P02", constraint: null },
-      ],
     ];
-    const failsWith = async (path: string, input: unknown, reason: object) => {
-      const log = vi.spyOn(console, "error").mockImplementation(() => {});
-      const before = await stored();
-      expect(await call(path, input)).toEqual(unexpected(path));
-      expect(await stored()).toEqual(before);
-      expect(log.mock.calls).toEqual([
-        ["tRPC failed", expect.objectContaining({ path: `template.${path}`, ...reason })],
-      ]);
-    };
 
     it.each(failing)("create with %s", async (_, rows, reason) => {
-      await failsWith("create", { name: "Half", dayNumber: 1, exercises: rows }, reason);
+      const before = await stored();
+      expect(
+        await call("create", { name: "Half", dayNumber: 1, exercises: rows })
+      ).toEqual(refusal("create", reason));
+      expect(await stored()).toEqual(before);
     });
 
     it.each(failing)("update with %s", async (_, rows, reason) => {
-      await failsWith("update", { id: push, data: { name: "Half", exercises: rows } }, reason);
+      const before = await stored();
+      expect(
+        await call("update", { id: push, data: { name: "Half", exercises: rows } })
+      ).toEqual(refusal("update", reason));
+      expect(await stored()).toEqual(before);
     });
 
     it("duplicate", async () => {
@@ -580,11 +618,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("template router", () => {
       try {
         await holder.query("begin");
         await holder.query("select 1 from exercises where id = $1 for update", [bench]);
-        await failsWith(
-          "duplicate",
-          { id: push, newDayNumber: 1, newName: "Half" },
-          { sqlState: "55P03", constraint: null }
-        );
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const before = await stored();
+        const input = { id: push, newDayNumber: 1, newName: "Half" };
+        expect(await call("duplicate", input)).toEqual(unexpected("duplicate"));
+        expect(await stored()).toEqual(before);
+        expect(log.mock.calls).toEqual([
+          [
+            "tRPC failed",
+            expect.objectContaining({
+              path: "template.duplicate",
+              sqlState: "55P03",
+              constraint: null,
+            }),
+          ],
+        ]);
       } finally {
         await holder.query("rollback");
         holder.release();

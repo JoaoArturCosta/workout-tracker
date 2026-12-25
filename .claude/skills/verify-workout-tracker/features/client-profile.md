@@ -9,6 +9,7 @@ A client tells their coach about themself: height, goal, allergies, medication. 
 - `profile-refused` explains a value that cannot be saved, and stores nothing.
 - `profile-coach` shows the intake to the coach, who cannot change it.
 - `targets-weeks` sets targets for this week and the next. The client sees both.
+- `profile-tabs` keeps what the coach typed while they look at another tab.
 - `notes-private` stores the coach's notes. Nothing of them reaches the client's browser.
 - `targets-passed` refuses a week that has passed, and keeps what was typed.
 - `profile-ended` closes the profile for both once the coaching ends.
@@ -17,7 +18,7 @@ A client tells their coach about themself: height, goal, allergies, medication. 
 ## How to get to it (user POV)
 
 - A client: `Your profile` on the `Your coach` card of Home, or accepting an invite.
-- A coach: `Clients` in the nav, then the name of a client. `Profile` is the open tab. The payment date is also in the list.
+- A coach: `Clients` in the nav, then the name of a client and the `Profile` tab. The payment date is also in the list.
 
 ## Driving it with agent-browser
 
@@ -36,6 +37,7 @@ Preconditions:
   button() { "$1" click "xpath=//button[starts-with(normalize-space(), '$2')]"; }
   save() { "$1" click "xpath=//*[@data-slot='card'][.//*[@role='heading'][text()='$2']]//button[@type='submit']"; } # person card
   keys() { local s="$1" k; "$s" focus 'input[type=date]'; for k in $(echo "$2" | grep -o .); do "$s" press "$k" > /dev/null; done; } # person digits
+  profile() { coach wait '[role=tab]'; coach find role tab click --name "Profile"; } # after each load of a client's page
   language() { "$1" find role button click --name "$2"; "$1" wait '[role=menuitemradio]'; "$1" wait 300; "$1" find role menuitemradio click --name "$3"; "$1" wait 500; "$1" press Escape; "$1" wait 500; }
   $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines
   coach open $BASE/coach; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
@@ -67,7 +69,7 @@ Preconditions:
 - **See it as the coach.** Carla reads the intake in English. Its card has no field and no button.
 
   ```bash
-  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; coach wait --text "171.5 cm"; coach wait --text "Correr 10 km sem parar"
+  coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role link click --name "Ines Verify"; profile; coach wait --text "171.5 cm"; coach wait --text "Correr 10 km sem parar"
   CLIENT=$(coach get url); coach wait --text "Only your client can change this."
   coach eval "(() => { const card = [...document.querySelectorAll('[data-slot=card]')].find(e => e.innerText.includes('Correr 10 km')); return card.querySelectorAll('input, textarea, button').length === 0; })()" | grep -q true
   shoot coach profile-coach-empty
@@ -85,10 +87,12 @@ Preconditions:
   client reload; client wait --text "Próxima semana, a partir de"; client wait --text "10000"; client wait --text "9000"; client wait --text "7,5 h"; shoot client profile-targets-pt
   ```
 
-- **Write the private notes.** The list shows the payment date.
+- **Write the private notes.** They wait while Carla looks at the other two tabs. The list shows the payment date.
 
   ```bash
-  coach find label "Plan name" fill "Plano Zebra"; keys coach 03032031; coach find label "Private notes" fill "Faltou duas vezes"; save coach "Your notes"
+  coach find label "Plan name" fill "Plano Zebra"; keys coach 03032031; coach find label "Private notes" fill "Faltou duas vezes"
+  coach find role tab click --name "Training"; coach wait --text "there is no training to show"; coach find role tab click --name "Programme"; coach wait --text "Create the first one."
+  [ "$(coach eval "document.querySelector('textarea').checkVisibility()")" = false ]; profile; coach wait 'textarea'; save coach "Your notes"
   $V expect "select plan_label || ' ' || next_payment_date || ' ' || notes from coach_notes" "Plano Zebra 2031-03-03 Faltou duas vezes"
   shoot coach profile-coach-full; coach find role link click --name "All clients"; coach wait --text "Next payment on Mar 3, 2031"; shoot coach profile-list
   ```
@@ -96,7 +100,7 @@ Preconditions:
 - **Set a week that has passed.** A tab of last week is played back: the coach's own answer, seven days earlier. The server refuses it, the sentence shows, and the typed value waits until the coach picks a week.
 
   ```bash
-  coach network requests --clear; coach open "$CLIENT"; coach wait --text "Set on"
+  coach network requests --clear; coach open "$CLIENT"; profile; coach wait --text "Set on"
   ANSWER=$(coach network requests --filter "trpc/coach.clients.profile" --json | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.requests.at(-1).requestId')
   OLD=$(coach network request "$ANSWER" --json | node -e '
     const body = JSON.parse(require("fs").readFileSync(0)).data.responseBody;
@@ -105,7 +109,7 @@ Preconditions:
     const { targets } = answer[0].result.data;
     targets.weeks = { current: back(targets.weeks.current), next: targets.weeks.current };
     process.stdout.write(JSON.stringify(answer));')
-  coach network route "**/api/trpc/coach.clients.profile?*" --body "$OLD"; coach reload; coach wait --text "Set on"; coach network unroute
+  coach network route "**/api/trpc/coach.clients.profile?*" --body "$OLD"; coach reload; profile; coach wait --text "Set on"; coach network unroute
   coach find label "Steps per day" fill "7777"; save coach "Daily targets"; coach wait --text "This week has passed, so its targets can't change."; coach wait 500
   coach find label "Steps per day" get value 2>/dev/null | grep -q 7777 || coach eval "[...document.querySelectorAll('input')].some(e => e.value === '7777')" | grep -q true
   $V expect "select count(*) || ' ' || max(steps) from daily_targets" "2 10000"; shoot coach targets-passed
@@ -146,7 +150,7 @@ Preconditions:
 - **End the coaching.** Ines ends it while Carla has her profile open. Carla's next save is refused and the health data goes away. Ines reads one sentence. No session had an error.
 
   ```bash
-  coach open "$CLIENT"; coach wait --text "171.5 cm"
+  coach open "$CLIENT"; profile; coach wait --text "171.5 cm"
   client open $BASE/; client wait --text "O teu treinador"; client find role button click --name "Terminar acompanhamento"; answer "Terminar acompanhamento" client
   $V expect "select status from coaching_relationships" Ended
   coach find label "Plan name" fill "x"; save coach "Your notes"; coach wait --text "This person is not your client, or the coaching has ended."

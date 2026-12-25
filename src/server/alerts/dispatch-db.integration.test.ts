@@ -14,6 +14,7 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
+import { removeUsers } from "@/test/remove-users";
 import { createRestDispatchRepository } from "./dispatch-db";
 
 const ids = {
@@ -37,7 +38,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("rest alert dispatch", () => {
   });
 
   beforeEach(async () => {
-    await db.delete(users).where(eq(users.id, ids.user));
+    await removeUsers(db, [ids.user]);
     await db
       .insert(users)
       .values({ id: ids.user, email: "rest-dispatch@example.test" });
@@ -111,7 +112,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("rest alert dispatch", () => {
   });
 
   afterAll(async () => {
-    await db?.delete(users).where(eq(users.id, ids.user));
+    if (db) await removeUsers(db, [ids.user]);
     await pool?.end();
   });
 

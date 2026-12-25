@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
+import { TabRefused } from "@/components/coaching/client-refused";
 import { DraftFields } from "@/components/coaching/draft-fields";
 import { lostAccess } from "@/components/coaching/lost-access";
 import { useDraftForm, type Typed } from "@/components/coaching/use-draft-form";
@@ -19,7 +20,6 @@ import {
   type CoachNotesChanges,
   type TargetValues,
 } from "@/lib/coaching/profile";
-import { failureKey } from "@/lib/i18n/failure-key";
 import { formatPlainDate } from "@/lib/i18n/format";
 import { api, type RouterOutputs } from "@/lib/trpc";
 
@@ -37,7 +37,6 @@ const wholeTargets = (saved: TargetValues | null) =>
 
 /** What the client wrote, what the coach asks of them, and the coach's own notes. */
 export function ProfileTab({ clientId }: { clientId: string }) {
-  const failure = useTranslations("failure");
   const report = useReportFailure();
   const { coach } = api.useUtils();
   const query = api.coach.clients.profile.useQuery(
@@ -62,7 +61,7 @@ export function ProfileTab({ clientId }: { clientId: string }) {
   const updateNotes = api.coach.clients.updateNotes.useMutation(options);
   const readAgain = async () => !(await query.refetch()).isError;
 
-  if (lostAccess(query)) return <p>{failure(failureKey(query.error))}</p>;
+  if (lostAccess(query)) return <TabRefused clientId={clientId} error={query.error} />;
   if (!query.data) return <ReadStatus what="clientProfile" query={query} />;
   const { intake, notes, targets } = query.data;
   return (
