@@ -25,6 +25,8 @@ interface DraftFormOptions<Values> {
   saved: Values | null;
   typed: Typed<keyof Values & FieldName>;
   setTyped: (change: (now: Typed<keyof Values & FieldName>) => Typed<keyof Values & FieldName>) => void;
+  /** An earlier form with these drafts is still saving them. */
+  stillSaving?: boolean;
   /**
    * Saves the typed fields and reads what is stored again. False when either
    * failed: what was typed then stays. The caller reports the failure.
@@ -38,13 +40,15 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
   saved,
   typed,
   setTyped,
+  stillSaving = false,
   save,
 }: DraftFormOptions<Values>) {
   type Name = keyof Values & FieldName;
   const { locale } = useLocaleChoice();
   const id = useId();
   const afterClick = useAfterClick();
-  const [saving, setSaving] = useState(false);
+  const [savingHere, setSavingHere] = useState(false);
+  const saving = savingHere || stillSaving;
   // Refused fields that were left or that stopped a save. They are explained
   // until they are valid, so never while typing a new value.
   const [reported, setReported] = useState<Name[]>([]);
@@ -66,7 +70,11 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
     const refused: Name[] = [];
     for (const name of Object.keys(limits) as Name[]) {
       const text = texts[name];
-      if (text === undefined) continue;
+      if (text === undefined) {
+        // Nobody filled it in yet, and it can't be empty.
+        if ((saved?.[name] ?? null) === null && read(name, "") === undefined) refused.push(name);
+        continue;
+      }
       const value = read(name, text);
       if (value === undefined) refused.push(name);
       else changes[name] = value;
@@ -114,7 +122,7 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
       document.getElementById(fieldId(refused[0]))?.focus();
       return;
     }
-    setSaving(true);
+    setSavingHere(true);
     const stored = await save(changes).catch(() => false);
     if (stored) {
       // Keep anything typed since.
@@ -124,7 +132,7 @@ export function useDraftForm<Values extends { [name in FieldName]?: FieldValue }
         ) as Typed<Name>
       );
     }
-    setSaving(false);
+    setSavingHere(false);
   };
 
   return {

@@ -4,9 +4,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { coachNotes } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
 import { createDisturbance, type Side } from "./testing/disturb";
-import { createHarness, isAsClient, WRITES, type Call } from "./testing/harness";
+import {
+  createHarness,
+  isAsClient,
+  requiredRefusal,
+  WRITES,
+  type Call,
+} from "./testing/harness";
 import { matrix } from "./testing/matrix";
-import { createWorld, type Person } from "./testing/world";
+import { createWorld, START_DATE, type Person } from "./testing/world";
 
 /**
  * A constraint ties these to another column, so none of them can change alone. An
@@ -45,6 +51,12 @@ const withoutOtherFiles = (body: string) => {
     row?.isCustom !== undefined && !row.id.startsWith(BLOCK);
   return rows.filter((row) => !isOfOther(row));
 };
+
+/**
+ * Now, and on the first day of the coaching. On that day the current week, which a
+ * request without a date is about, has days that the coach may not read.
+ */
+const CLOCKS = [new Date(), new Date(`${START_DATE}T12:00:00Z`)];
 
 /** One test changes every column of every row, one at a time. */
 const SLOW = 60_000;
@@ -99,7 +111,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       clients: [client],
       calls: harness.paths
         .filter((path) => isAsClient(path) && !harness.isMutation(path))
-        .map((path): Call => ({ path, caller: client, target: {} })),
+        .flatMap((path) =>
+          harness.targetsOf(path).map((target): Call => ({ path, caller: client, target }))
+        ),
     })),
     // Everyone's templates, so that a refusal depends on nothing hidden either.
     ...clients.map((client) => ({
@@ -140,17 +154,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     );
   });
 
+  // The weekly one belongs to the right relationship, so only its week hides it.
+  it("holds a check-in from before the start for hidden", async () => {
+    const { isReadable } = createDisturbance(db, world, "coachActive", "coach");
+    const rows = (await harness.storedRows()).filter((row) => isReadable(row, ["client"]));
+    const read = (table: string) => rows.filter((row) => row.table === table);
+    expect(read("daily_checkins").map(({ row }) => row.local_date)).toEqual([START_DATE]);
+    expect(read("weekly_checkins").map(({ row }) => row.id)).toEqual([
+      world.weeklyId("active", 0),
+    ]);
+  });
+
   it.each(scopes)("$name comes from nothing hidden", async ({ reader, side, clients, calls }) => {
     const disturbance = createDisturbance(db, world, reader, side);
     // Their own rows about people who are not their client now.
     const everyInvite = side === "coach" && clients.length > 1;
     const answers = async () => {
-      const all = await Promise.all(calls.map(harness.call));
-      return calls.map((call, index) => ({
-        ...call,
-        ...all[index],
-        body: withoutOtherFiles(all[index].body),
-      }));
+      const found = [];
+      for (const now of CLOCKS) {
+        vi.useFakeTimers({ toFake: ["Date"], now });
+        const all = await Promise.all(calls.map(harness.call));
+        found.push(
+          ...calls.map((call, index) => ({
+            ...call,
+            now,
+            ...all[index],
+            body: withoutOtherFiles(all[index].body),
+          }))
+        );
+      }
+      return found;
     };
     const before = await answers();
     expect(before.length).toBeGreaterThan(0);
@@ -203,7 +236,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
             !harness.isMutation(path) || path === "coaching.invite.read" || path in WRITES
         )
         .flatMap((path) => harness.targetsOf(path).map((target): Call => ({ path, caller, target })))
-        .filter(({ target }) => (target.athlete ?? caller) === caller);
+        .filter(({ target }) => (target.athlete ?? caller) === caller)
+        // They run at the same time, so two saves must not differ in what they send.
+        .filter(({ path, target }) => !harness.isMutation(path) || !target.empty);
       const answers = async () => {
         const all = await Promise.all(calls.map(harness.call));
         return calls.map((call, index) => ({
@@ -218,10 +253,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       const before = await answers();
       const works = (path: string) =>
         before.some((one) => one.path === path && one.status === 200);
-      expect(calls.map(({ path }) => path).filter((path) => !works(path))).toEqual(
-        // They have no coach, so there is no intake to save.
-        caller === "client" || caller === "sibling" ? [] : ["coaching.profile.updateIntake"]
-      );
+      // Who has no coach has no intake to save, and no check-in.
+      const isRefused = (path: string) =>
+        calls.every((one) => one.path !== path || requiredRefusal(one) !== null);
+      const paths = [...new Set(calls.map(({ path }) => path))];
+      expect(paths.filter((path) => !works(path))).toEqual(paths.filter(isRefused));
+      expect(paths.some(isRefused)).toBe(caller !== "client" && caller !== "sibling");
 
       for (const [what, change] of NOTES) {
         const { rowCount } = await (change

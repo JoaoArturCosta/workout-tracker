@@ -31,7 +31,10 @@ export function renderWithApi(
   { wrapper = English }: Pick<RenderOptions, "wrapper"> = {}
 ) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000 } },
+    // As in `Providers`, except that nothing is tried again.
+    defaultOptions: {
+      queries: { retry: false, staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false },
+    },
   });
   const request = vi.fn((path: string, input: unknown) => {
     const handler = handlers[path];

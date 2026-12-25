@@ -2,13 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   formatDate,
+  formatDayName,
   formatDecimal,
   formatDayAndMonth,
   formatPlainDate,
+  formatPlainRange,
   formatTime,
   parseDecimal,
   parseInteger,
   plainDateOf,
+  shortWeekdayName,
   weekdayName,
 } from "./format";
 import { LOCALES } from "./locale";
@@ -157,3 +160,19 @@ describe.each(["Atlantic/Azores", "Europe/Lisbon", "Pacific/Kiritimati"])(
     });
   }
 );
+
+describe("the days of a week", () => {
+  // Some browsers put thin spaces around the dash.
+  const plain = (text: string) => text.replace(/\s/g, " ");
+
+  it.each([
+    ["en", "Feb 1 – 7, 2027", "Wednesday, February 3", "Wed"],
+    ["pt-PT", "01/02/2027 – 07/02/2027", "quarta-feira, 3 de fevereiro", "qua"],
+  ] as const)("are named in %s, wherever the device is", (locale, range, day, short) => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    expect(plain(formatPlainRange(locale, "2027-02-01", "2027-02-07"))).toBe(range);
+    expect(formatDayName(locale, "2027-02-03")).toBe(day);
+    expect(shortWeekdayName(locale, 3)).toBe(short);
+    vi.unstubAllEnvs();
+  });
+});

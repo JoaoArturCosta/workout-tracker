@@ -31,7 +31,7 @@ import { createTestContext, signedInAs } from "@/test/server-context";
 import { writeAsClient } from "./access";
 import { saveIntake } from "./profiles";
 import { edgesOf } from "./testing/edges";
-import { untilBlockedBy } from "./testing/locks";
+import { failBlockedBy, untilBlockedBy } from "./testing/locks";
 import {
   checkinWeekday,
   createWorld,
@@ -707,10 +707,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("client profiles", { timeout: 60
     });
 
     it("holds the statement of a failed query without its values", async () => {
-      const slow = createTestDatabase({ options: "-c lock_timeout=200" });
       const other = await pool.connect();
       const logged = spyOnLog();
       try {
+        const { rows } = await other.query("select pg_backend_pid() as pid");
+        const fail = async (name: Person, path: string, input: object) => {
+          const answer = post(name, path, input);
+          await failBlockedBy(pool, rows[0].pid);
+          return answer;
+        };
         await other.query("begin");
         for (const table of ["client_profiles", "coach_notes"]) {
           await other.query(
@@ -719,23 +724,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("client profiles", { timeout: 60
           );
         }
         const answers = [
-          await post("client", "coaching.profile.updateIntake", secret, slow.db),
-          await post(
-            "coachActive",
-            "coach.clients.updateNotes",
-            { clientId, ...NOTES, notes: SECRET },
-            slow.db
-          ),
+          await fail("client", "coaching.profile.updateIntake", secret),
+          await fail("coachActive", "coach.clients.updateNotes", {
+            clientId,
+            ...NOTES,
+            notes: SECRET,
+          }),
         ];
         expect(answers.map(({ status }) => status)).toEqual([500, 500]);
         expect(answers.map(({ body }) => body).join()).not.toContain(SECRET);
       } finally {
         other.release(true);
-        await slow.pool.end();
       }
       const lines = logged();
       expect(lines).toHaveLength(2);
-      expect(lines[0]).toMatch(/55P03/);
+      expect(lines[0]).toMatch(/57P01/);
       expect(lines[0]).toContain('insert into "client_profiles"');
       expect(lines[1]).toContain('insert into "coach_notes"');
       expect(lines.join()).not.toMatch(/Invented|71\.35/);

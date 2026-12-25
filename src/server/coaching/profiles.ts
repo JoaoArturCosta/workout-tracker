@@ -15,9 +15,10 @@ import { refuse } from "./relationships";
 // relationship and never on the athlete.
 
 type ReadDatabase = Pick<Database, "select">;
-type Reader = Membership | Subject;
+/** Either side of an Active relationship. */
+export type Reader = Membership | Subject;
 
-const relationshipOf = (reader: Reader) =>
+export const relationshipOf = (reader: Reader) =>
   "actor" in reader ? reader.actor.relationshipId : reader.relationshipId;
 
 /** All Daily targets of the relationship, the oldest first. */

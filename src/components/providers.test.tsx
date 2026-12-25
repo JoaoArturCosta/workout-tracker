@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { render } from "@/test/locale";
+import { useCheckinDrafts } from "./checkins/drafts";
 import { AccountScope } from "./providers";
 
 const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
@@ -73,6 +74,30 @@ describe("AccountScope", () => {
     as(undefined);
     expect(as("bea")).not.toBe(first);
   });
+});
+
+it("gives what one person typed in a check-in to nobody else", async () => {
+  const Probe = () => {
+    const { days, typeDay } = useCheckinDrafts();
+    return (
+      <button onClick={() => typeDay("2027-02-03", "2027-02-03", () => ({ steps: "9000" }))}>
+        {JSON.stringify(days)}
+      </button>
+    );
+  };
+  const as = (userId?: string) => {
+    session.userId = userId;
+    return <AccountScope><Probe /></AccountScope>;
+  };
+  const typed = '{"2027-02-03":{"steps":"9000"}}';
+  const view = render(as("ana"));
+  await userEvent.click(screen.getByRole("button"));
+  expect(screen.getByRole("button")).toHaveTextContent(typed);
+  // A lost connection looks like signing out, and loses nothing.
+  view.rerender(as());
+  expect(screen.getByRole("button")).toHaveTextContent(typed);
+  view.rerender(as("bea"));
+  expect(screen.getByRole("button")).toHaveTextContent("{}");
 });
 
 it("does not show the own words of an error that no mutation handles", async () => {

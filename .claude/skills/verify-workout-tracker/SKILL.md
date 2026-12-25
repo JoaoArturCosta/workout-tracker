@@ -1,11 +1,11 @@
 ---
 name: verify-workout-tracker
-description: Launch a disposable Workout Tracker (TanStack Start web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress, coaching invites, the client list, a coach's programme and training log, client profiles, Daily targets, sign-in.
+description: Launch a disposable Workout Tracker (TanStack Start web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress, coaching invites, the client list, a coach's programme and training log, client profiles, Daily targets, check-ins, sign-in.
 ---
 
 # Verify Workout Tracker
 
-The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`, `/coach`, `/coach/clients/<id>`, `/profile`, `/invite/<token>`, `/sign-in`). One script gives you a disposable instance: its own Postgres cluster, seeded users, a local QStash stand-in and `vite dev`. It never reads or writes the database in `.env.local`.
+The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`, `/coach`, `/coach/clients/<id>`, `/profile`, `/check-in`, `/invite/<token>`, `/sign-in`). One script gives you a disposable instance: its own Postgres cluster, seeded users, a local QStash stand-in and `vite dev`. It never reads or writes the database in `.env.local`.
 
 Load the `agent-browser` skill first, then read [features/README.md](features/README.md) and the file for the feature you are proving. Domain words (Current set, Partial, Controlling device) are defined in `CONTEXT.md`.
 

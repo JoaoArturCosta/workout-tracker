@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithApi } from "@/test/api";
+import { checkinServer } from "@/test/checkins";
 import { Marked, Portuguese, untranslatedText } from "@/test/locale";
 import HomePage from "./home";
 
@@ -99,9 +100,11 @@ it("shows a person's coach, and nothing of coaching to one without", async () =>
   };
   const { unmount } = renderWithApi(<HomePage />, {
     ...full,
+    ...checkinServer().handlers(),
     "coaching.status": () => ({ coach: null, relationship }),
   });
   expect(await screen.findByText("Rui Fictício")).toBeVisible();
+  expect(await screen.findByText("You have not logged today yet.")).toBeVisible();
   unmount();
   renderWithApi(<HomePage />, {
     ...full,
@@ -109,4 +112,5 @@ it("shows a person's coach, and nothing of coaching to one without", async () =>
   });
   expect(await screen.findByText("Recent Activity")).toBeVisible();
   expect(screen.queryByText("Your coach")).toBeNull();
+  expect(screen.queryByText("Your check-in")).toBeNull();
 });

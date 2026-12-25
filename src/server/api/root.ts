@@ -1,4 +1,5 @@
 import { createTRPCRouter } from "@/server/api/trpc";
+import { checkinRouter } from "@/server/api/routers/checkin";
 import { coachRouter } from "@/server/api/routers/coach";
 import { coachingRouter } from "@/server/api/routers/coaching";
 import { exerciseRouter } from "@/server/api/routers/exercise";
@@ -16,6 +17,7 @@ import { preferencesRouter } from "@/server/api/routers/preferences";
 export const appRouter = createTRPCRouter({
   coach: coachRouter,
   coaching: coachingRouter,
+  checkin: checkinRouter,
   exercise: exerciseRouter,
   template: templateRouter,
   session: sessionRouter,

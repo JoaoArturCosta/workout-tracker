@@ -188,3 +188,79 @@ export const ClientProfileOutput = z.object({
     .nullable(),
   targets: TargetWeeksOutput,
 });
+
+const DayOutput = z.object({
+  localDate: z.string(),
+  weightKg: z.number().nullable(),
+  caloriesKcal: z.number().nullable(),
+  proteinG: z.number().nullable(),
+  carbsG: z.number().nullable(),
+  fatG: z.number().nullable(),
+  sleepHours: z.number().nullable(),
+  steps: z.number().nullable(),
+  cardioMinutes: z.number().nullable(),
+});
+const WeeklyOutput = z.object({
+  adherence: z.number().nullable(),
+  hunger: z.number().nullable(),
+  sleepQuality: z.number().nullable(),
+  energy: z.number().nullable(),
+  stress: z.number().nullable(),
+  drive: z.number().nullable(),
+  summary: z.string().nullable(),
+});
+const AverageOutput = z.object({ average: z.number().nullable(), days: z.number() });
+export const ClientWeekOutput = z.object({
+  weekStart: z.string(),
+  days: z.array(DayOutput),
+  /** Null until the client sends it. */
+  checkin: WeeklyOutput.nullable(),
+  /** Those in force on the first day of the week. */
+  targets: TargetsOutput.shape.values.nullable(),
+  /** Only from what the coach can see, for the client too. */
+  summary: z.object({
+    averages: z.object({
+      weightKg: AverageOutput,
+      caloriesKcal: AverageOutput,
+      proteinG: AverageOutput,
+      carbsG: AverageOutput,
+      fatG: AverageOutput,
+      sleepHours: AverageOutput,
+      steps: AverageOutput,
+    }),
+    fromTarget: z.object({
+      caloriesKcal: z.number().nullable(),
+      proteinG: z.number().nullable(),
+      carbsG: z.number().nullable(),
+      fatG: z.number().nullable(),
+      sleepHours: z.number().nullable(),
+    }),
+    weightChangeKg: z.number().nullable(),
+    cardioMinutes: z.object({ total: z.number().nullable(), days: z.number() }),
+    workouts: z.number(),
+    met: z.object({
+      steps: z.boolean().nullable(),
+      cardio: z.boolean().nullable(),
+      workouts: z.boolean().nullable(),
+    }),
+  }),
+  /** Its last day has passed in the time zone of the relationship. */
+  ended: z.boolean(),
+  /**
+   * The last save of a check-in that these numbers use. Days of the week before are
+   * among them, for the weight change. Workouts and targets are not.
+   */
+  changedAt: z.date().nullable(),
+});
+
+/** The client reads this. Nothing in it may come from `coach_notes`. */
+export const OwnWeekOutput = ClientWeekOutput.extend({
+  /** The first day that the coach sees. An earlier one counts in no number. */
+  sharedFrom: z.string(),
+  /** The date where the client is. */
+  today: z.string(),
+  /** The first and the last day that a screen lets them log. */
+  openDays: z.object({ from: z.string(), to: z.string() }),
+  /** What the weekly form is about, with what they sent. Null: no week has ended yet. */
+  report: z.object({ weekStart: z.string(), checkin: WeeklyOutput.nullable() }).nullable(),
+});

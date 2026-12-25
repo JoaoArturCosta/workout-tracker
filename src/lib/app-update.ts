@@ -4,12 +4,17 @@
  */
 
 let replaced = false;
+let holds = false;
 
-/** The next move to another page must load the document again. */
-export const appWasReplaced = () => replaced;
 export const markAppReplaced = () => {
   replaced = true;
 };
+/** While something that was typed is only in the memory of the page, it does not reload. */
+export const holdReload = (hold: boolean) => {
+  holds = hold;
+};
+/** The next move to another page must load the document again. */
+export const mustReload = () => replaced && !holds;
 
 /** A new version that installs slower than this no longer keeps anyone waiting. */
 const INSTALL_LIMIT_MS = 30_000;
@@ -19,6 +24,7 @@ const reloadKey = () => `reloaded-from-${__BUILD_ID__}`;
 
 /** Whether this tab may still reload. Not if nothing would stop the next one. */
 function canReload(): boolean {
+  if (holds) return false;
   try {
     return !window.sessionStorage.getItem(reloadKey());
   } catch {
@@ -56,7 +62,7 @@ export function reloadIntoNewVersion(giveUp: () => void): () => void {
     }
     window.location.reload();
   };
-  if (appWasReplaced()) {
+  if (replaced) {
     reload();
     return stop;
   }

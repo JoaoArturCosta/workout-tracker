@@ -1,0 +1,250 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
+
+import { DayForm } from "@/components/checkins/day-form";
+import { DayStrip } from "@/components/checkins/day-strip";
+import { useCheckinDrafts } from "@/components/checkins/drafts";
+import { isLogged } from "@/components/checkins/is-logged";
+import { WeekForm } from "@/components/checkins/week-form";
+import { WeekNumbers } from "@/components/checkins/week-numbers";
+import { useLocaleChoice } from "@/components/locale-provider";
+import { message } from "@/components/message";
+import { ReadStatus } from "@/components/read-status";
+import { SignInRequired } from "@/components/sign-in-required";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "@/components/ui/toast";
+import { useDeviceDate } from "@/hooks/use-device-date";
+import { useReportFailure } from "@/hooks/use-report-failure";
+import { addDays, weekdayOf, weekStartOf } from "@/lib/coaching/weeks";
+import { formatDayName, formatPlainDate, formatPlainRange } from "@/lib/i18n/format";
+import { useSession } from "@/lib/session-client";
+import { api, type RouterOutputs } from "@/lib/trpc";
+
+type OwnWeek = RouterOutputs["checkin"]["week"];
+
+/** The coach can change the targets. Health data does not stay after the page is left. */
+const FRESH = { staleTime: 0, gcTime: 0 } as const;
+
+/** What a client logs for their coach. */
+export default function CheckInPage() {
+  const t = useTranslations("checkin");
+  const session = useSession();
+  const [device, readDeviceDate] = useDeviceDate();
+  const { holdsDraft, holdsUnsaved } = useCheckinDrafts();
+  const query = api.checkin.week.useQuery(
+    { date: device, today: device },
+    { enabled: session.status === "authenticated", ...FRESH }
+  );
+  const [last, setLast] = useState(query.data);
+  if (query.data && query.data !== last) setLast(query.data);
+  // On a new day the last answer stays until there is another, also when the read
+  // fails, but only for what is being typed: it would offer yesterday to someone who
+  // starts today.
+  const hasNoCoach = query.error?.data?.domainErrorCode === "RELATIONSHIP_NOT_FOUND";
+  const first = query.data ?? (holdsUnsaved || hasNoCoach ? last : undefined);
+  // Someone whose coaching ends while they type can still read and copy it.
+  const staysToCopy = hasNoCoach && holdsDraft && first !== undefined;
+
+  if (session.status === "unauthenticated") {
+    return <SignInRequired>{t("signIn")}</SignInRequired>;
+  }
+  return (
+    <div className="container mx-auto max-w-2xl space-y-6 p-4 sm:p-6">
+      <h1 className="text-3xl font-bold">{t("title")}</h1>
+      {hasNoCoach && !staysToCopy ? (
+        <>
+          <p>{t("noCoach")}</p>
+          <Link to="/" className={buttonVariants({ variant: "outline" })}>
+            {t("home")}
+          </Link>
+        </>
+      ) : (
+        <>
+          {staysToCopy ? (
+            <p role="status">{t("ended")}</p>
+          ) : (
+            (!first || query.isError) && <ReadStatus what="checkin" query={query} />
+          )}
+          {first && (
+            <CheckIn first={first} readDeviceDate={readDeviceDate} canSave={!hasNoCoach} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** `first` is the answer for the date of the device. The server corrects that date. */
+function CheckIn({
+  first,
+  readDeviceDate,
+  canSave,
+}: {
+  first: OwnWeek;
+  readDeviceDate: () => void;
+  canSave: boolean;
+}) {
+  const report = useReportFailure();
+  const drafts = useCheckinDrafts();
+  const { checkin } = api.useUtils();
+  const { today, openDays, sharedFrom, report: due } = first;
+  const day = drafts.shownOn(today);
+
+  const startOf = (date: string) => weekStartOf(date, weekdayOf(openDays.from));
+  const weekDrafts = drafts.weeksOf(sharedFrom);
+  const unsentWeeks = Object.keys(weekDrafts);
+  const others = [
+    ...new Set([openDays.from, startOf(today), startOf(day), ...unsentWeeks]),
+  ].filter((weekStart) => weekStart !== first.weekStart);
+  const queries = api.useQueries((t) =>
+    others.map((date) => t.checkin.week({ date, today }, FRESH))
+  );
+  const missing = queries.find(({ data }) => data === undefined);
+  const weeks = [first, ...queries.flatMap(({ data }) => data ?? [])];
+  const weekFrom = (start: string) => weeks.find(({ weekStart }) => weekStart === start);
+  const week = weekFrom(startOf(day));
+  // With an earlier one, if something was typed there and not sent.
+  const formWeeks = [...new Set([...unsentWeeks, ...(due ? [due.weekStart] : [])])].sort();
+  // It is what the day is for when the week has just ended, on its last day or the next.
+  const weeklyFirst =
+    due !== null && !due.checkin && today <= addDays(due.weekStart, 7);
+
+  const options = {
+    // Offline it fails at once instead of waiting for a connection: a save that
+    // waits could arrive when the day means something else.
+    networkMode: "always",
+    // What was sent is health data too.
+    gcTime: 0,
+    onSuccess: () => toast.success(message("draftForm.saved"), { id: "saved" }),
+    onError: (error: { data?: { domainErrorCode?: string | null } | null }) => {
+      report(error);
+      // It can have closed because a new week started here.
+      if (error.data?.domainErrorCode?.endsWith("_NOT_OPEN")) readDeviceDate();
+      // The coaching may have ended.
+      void checkin.week.invalidate();
+    },
+  } as const;
+  const saveDay = api.checkin.saveDay.useMutation(options);
+  const saveWeek = api.checkin.saveWeek.useMutation(options);
+  const readAgain = () =>
+    checkin.week.refetch(undefined, { type: "active" }, { throwOnError: true }).then(
+      () => true,
+      () => false
+    );
+
+  const weekForms = formWeeks.map((weekStart) => {
+    const isDue = weekStart === due?.weekStart;
+    // What they sent is not known yet.
+    if (!isDue && !weekFrom(weekStart)) return null;
+    return (
+      <WeekForm
+        key={weekStart}
+        weekStart={weekStart}
+        isOver={!isDue}
+        saved={(isDue ? due.checkin : weekFrom(weekStart)?.checkin) ?? null}
+        typed={weekDrafts[weekStart] ?? {}}
+        setTyped={(change) => drafts.typeWeek(sharedFrom, weekStart, change)}
+        stillSaving={drafts.isSaving(`${sharedFrom} ${weekStart}`)}
+        disabled={!canSave}
+        save={(answers) =>
+          drafts.whileSaving(`${sharedFrom} ${weekStart}`, async () => {
+            await saveWeek.mutateAsync(answers);
+            return readAgain();
+          })
+        }
+      />
+    );
+  });
+  const dayCard = (
+    <Card key="day">
+      <CardContent className="space-y-4">
+        <DayStrip
+          open={openDays}
+          chosen={day}
+          logged={new Set(weeks.flatMap(({ days }) => days.filter(isLogged).map((row) => row.localDate)))}
+          unsaved={Object.keys(drafts.days)}
+          onChoose={(date) => drafts.choose(date, today)}
+        />
+        {missing && <ReadStatus what="checkin" query={missing} />}
+        {week && (
+          <>
+            <Notes day={day} openDays={openDays} sharedFrom={week.sharedFrom} />
+            <DayForm
+              key={day}
+              date={day}
+              saved={week.days.find(({ localDate }) => localDate === day) ?? null}
+              targets={week.targets}
+              cardio={week.summary.cardioMinutes}
+              typed={drafts.days[day] ?? {}}
+              setTyped={(change) => drafts.typeDay(day, today, change)}
+              stillSaving={drafts.isSaving(day)}
+              disabled={!canSave}
+              save={(values) =>
+                drafts.whileSaving(day, async () => {
+                  await saveDay.mutateAsync({ date: day, values });
+                  drafts.stayOn(day, today);
+                  return readAgain();
+                })
+              }
+            />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+  // One list, so a form that moves keeps the focus.
+  const forms = weeklyFirst ? [...weekForms, dayCard] : [dayCard, ...weekForms];
+  return (
+    <>
+      {forms}
+      {week && <Numbers week={week} />}
+    </>
+  );
+}
+
+/** The week of the chosen day. */
+function Numbers({ week }: { week: OwnWeek }) {
+  const t = useTranslations("week");
+  const { locale } = useLocaleChoice();
+  const end = addDays(week.weekStart, 6);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle role="heading" aria-level={2} className="leading-snug">
+          {t("title", { range: formatPlainRange(locale, week.weekStart, end) })}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <WeekNumbers week={week} sharedFrom={week.sharedFrom} />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** What to know about the chosen day before logging it. */
+function Notes({
+  day,
+  openDays: { from, to },
+  sharedFrom,
+}: Pick<OwnWeek, "openDays" | "sharedFrom"> & { day: string }) {
+  const t = useTranslations("checkin");
+  const { locale } = useLocaleChoice();
+  const isOpen = from <= day && day <= to;
+  return (
+    <div className="space-y-2">
+      <h2 className="text-lg font-semibold">{formatDayName(locale, day)}</h2>
+      {!isOpen && (
+        <p role="status" className="text-sm">
+          {t("closed", { range: formatPlainRange(locale, from, to) })}
+        </p>
+      )}
+      {day < sharedFrom && (
+        <p className="text-sm text-muted-foreground">
+          {t("notShared", { date: formatPlainDate(locale, sharedFrom) })}
+        </p>
+      )}
+    </div>
+  );
+}

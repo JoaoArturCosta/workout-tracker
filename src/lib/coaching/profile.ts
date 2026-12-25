@@ -15,7 +15,7 @@ import {
 // strict, so a field sent to the wrong place is an error and not lost silently.
 
 /** Stored without the spaces around it. A blank text clears the field. */
-const text = ({ maxLength }: TextLimit) =>
+export const text = ({ maxLength }: TextLimit) =>
   z
     .string()
     .trim()
@@ -25,7 +25,7 @@ const text = ({ maxLength }: TextLimit) =>
     .nullable();
 
 /** Postgres would round a number with more decimals. */
-const number = ({ min, max, decimals }: NumberLimit) =>
+export const number = ({ min, max, decimals }: NumberLimit) =>
   z
     .number()
     .min(min)
@@ -36,7 +36,7 @@ const number = ({ min, max, decimals }: NumberLimit) =>
     )
     .nullable();
 
-const date = ({ min, max }: DateLimit) =>
+export const date = ({ min, max }: DateLimit) =>
   z
     .string()
     .date()

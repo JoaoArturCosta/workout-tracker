@@ -27,6 +27,15 @@ export function formatDecimal(locale: Locale, value: number | string): string {
   }).format(Number(value));
 }
 
+/** With its sign, unless it is zero. `decimals` is how many the two values have. */
+export function formatDifference(locale: Locale, value: number, decimals: number): string {
+  return new Intl.NumberFormat(locale, {
+    useGrouping: false,
+    maximumFractionDigits: decimals,
+    signDisplay: "exceptZero",
+  }).format(value);
+}
+
 /**
  * The day of a moment, in the time zone of the device unless one is given.
  * Takes no text: "2026-12-01" would show the day before in the Azores.
@@ -59,11 +68,29 @@ export function formatPlainDate(locale: Locale, day: string): string {
   return formatDate(locale, new Date(`${day}T00:00:00Z`), "UTC");
 }
 
-/** The same without the year, for where there is little room. */
+/** The same for the days from `from` to `to`, both included. */
+export function formatPlainRange(locale: Locale, from: string, to: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
+    new Date(`${from}T00:00:00Z`),
+    new Date(`${to}T00:00:00Z`)
+  );
+}
+
+/** The day without the year, for where there is little room. */
 export function formatDayAndMonth(locale: Locale, day: string): string {
   return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** A day near today with its weekday, such as "Wednesday, February 3". */
+export function formatDayName(locale: Locale, day: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${day}T00:00:00Z`));
 }
@@ -82,3 +109,7 @@ export function weekdayName(locale: Locale, weekday: number): string {
     // 4 January 2027 is a Monday.
   }).format(new Date(Date.UTC(2027, 0, 3 + weekday)));
 }
+
+/** Its first three letters, such as "Wed", for a narrow column. */
+export const shortWeekdayName = (locale: Locale, weekday: number) =>
+  weekdayName(locale, weekday).slice(0, 3);

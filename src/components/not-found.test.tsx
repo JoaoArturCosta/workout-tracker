@@ -7,6 +7,7 @@ import { Portuguese } from "@/test/locale";
 // Fresh for each test: a page remembers that a new version took over.
 let NotFound: typeof import("./not-found").NotFound;
 let markAppReplaced: typeof import("@/lib/app-update").markAppReplaced;
+let holdReload: typeof import("@/lib/app-update").holdReload;
 
 const update = vi.fn(async () => undefined);
 const reload = vi.fn();
@@ -41,7 +42,7 @@ describe("NotFound", () => {
   beforeEach(async () => {
     vi.resetModules();
     ({ NotFound } = await import("./not-found"));
-    ({ markAppReplaced } = await import("@/lib/app-update"));
+    ({ markAppReplaced, holdReload } = await import("@/lib/app-update"));
     update.mockReset().mockResolvedValue(undefined);
     reload.mockReset();
     sessionStorage.clear();
@@ -139,6 +140,15 @@ describe("NotFound", () => {
     markAppReplaced();
     open();
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("does not reload while something that was typed is not saved", () => {
+    stubWorker();
+    markAppReplaced();
+    holdReload(true);
+    open();
+    expect(unknown()).toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("reloads this version once in a tab, however often another takes over", () => {
