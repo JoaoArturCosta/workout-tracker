@@ -4,17 +4,22 @@
  */
 
 let replaced = false;
-let holds = false;
+const holds = new Set<symbol>();
 
 export const markAppReplaced = () => {
   replaced = true;
 };
-/** While something that was typed is only in the memory of the page, it does not reload. */
-export const holdReload = (hold: boolean) => {
-  holds = hold;
+/**
+ * While something that was typed is only in the memory of the page, it does not reload.
+ * Returns how to let go. Others can hold it at the same time.
+ */
+export const holdReload = () => {
+  const hold = Symbol();
+  holds.add(hold);
+  return () => void holds.delete(hold);
 };
 /** The next move to another page must load the document again. */
-export const mustReload = () => replaced && !holds;
+export const mustReload = () => replaced && holds.size === 0;
 
 /** A new version that installs slower than this no longer keeps anyone waiting. */
 const INSTALL_LIMIT_MS = 30_000;
@@ -24,7 +29,7 @@ const reloadKey = () => `reloaded-from-${__BUILD_ID__}`;
 
 /** Whether this tab may still reload. Not if nothing would stop the next one. */
 function canReload(): boolean {
-  if (holds) return false;
+  if (holds.size > 0) return false;
   try {
     return !window.sessionStorage.getItem(reloadKey());
   } catch {
