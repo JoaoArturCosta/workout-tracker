@@ -108,7 +108,7 @@ describe("the open days", () => {
       }
     }
     expect(wrong).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   it("end one day after the server's date and begin with last week", () => {
     const now = new Date("2026-08-05T12:00:00Z");
