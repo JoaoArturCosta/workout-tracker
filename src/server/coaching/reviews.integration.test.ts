@@ -2,6 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONSENT_VERSION } from "@/lib/coaching";
 import { addDays } from "@/lib/coaching/weeks";
 import {
   coachingRelationships,
@@ -18,7 +19,15 @@ import { appRouter } from "@/server/api/root";
 import { createTestDatabase } from "@/test/db";
 import { createTestContext } from "@/test/server-context";
 import { ClientWeekOutput } from "./outputs";
-import { createWorld, type Person, type RelationshipName } from "./testing/world";
+import { untilBlockedBy } from "./testing/locks";
+import {
+  checkinWeekday,
+  createWorld,
+  currentWeek,
+  START_DATE,
+  type Person,
+  type RelationshipName,
+} from "./testing/world";
 
 const SCORES = { adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9 };
 const NO_TARGETS = {
@@ -32,6 +41,8 @@ const NO_TARGETS = {
   workoutsWeek: null,
   waterL: null,
 };
+/** How often everything that touches one week happens at the same time. */
+const ROUNDS = 25;
 const past = new Date("2026-06-01T10:00:00Z");
 /** Monday weeks in Lisbon from 6 July. The one under review is 27 July to 2 August. */
 const START = "2026-07-06";
@@ -909,5 +920,145 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       const writes = [mark("x", "x", CURRENT), draft("x"), reopen()];
       expect(await Promise.all(writes.map(refusal))).toEqual(Array(3).fill("CLIENT_NOT_FOUND"));
     });
+  });
+
+  // What a write checks can change while it waits. Then it must look again.
+  describe("a write that waits for another", () => {
+    const REVIEWED = `insert into weekly_reviews
+      (relationship_id, week_start, reviewed_at, reviewed_version, updated_at)
+      values ('${relationship?.active}', '${WEEK}', now(), '1-invented', now())`;
+    const DAY = `update daily_checkins set steps = 1
+      where user_id = '${clientId}' and local_date = '2026-08-02'`;
+    const DRAFT = `insert into weekly_reviews (relationship_id, week_start, draft, updated_at)
+      values ('${relationship?.active}', '${WEEK}', 'Laptop', now())`;
+
+    it.each<[string, string, string, () => Promise<() => Promise<unknown>>]>([
+      [
+        "a mark, for a day",
+        DAY,
+        "WEEK_CHANGED",
+        async () => {
+          const { version } = await seen();
+          return () =>
+            coach.reviews.mark({ clientId, weekStart: WEEK, was: "", text: "", version });
+        },
+      ],
+      [
+        "a mark, for a draft of another device",
+        DRAFT,
+        "REVIEW_CHANGED",
+        async () => {
+          const { version } = await seen();
+          return () =>
+            coach.reviews.mark({ clientId, weekStart: WEEK, was: "", text: "x", version });
+        },
+      ],
+      ["a draft, for one of another device", DRAFT, "REVIEW_CHANGED", async () => () => draft("x")],
+      [
+        "a day, for a mark",
+        REVIEWED,
+        "WEEK_REVIEWED",
+        async () => () => mine.saveDay({ date: "2026-08-02", values: { steps: 5 } }),
+      ],
+      [
+        "the answers, for a mark",
+        REVIEWED,
+        "WEEK_REVIEWED",
+        async () => () => mine.saveWeek({ weekStart: WEEK, stress: 9 }),
+      ],
+    ])("is refused: %s", async (_, change, code, prepare) => {
+      const write = await prepare();
+      const other = await pool.connect();
+      try {
+        const { rows } = await other.query("select pg_backend_pid() as pid");
+        await other.query("begin");
+        await other.query("select 1 from coaching_relationships where id = $1 for update", [
+          relationship.active,
+        ]);
+        await other.query(change);
+        const answer = refusal(write());
+        await untilBlockedBy(pool, rows[0].pid);
+        await other.query("commit");
+        expect(await answer).toBe(code);
+      } finally {
+        other.release(true);
+      }
+    });
+  });
+
+  it("every write of a week at the same time ends, and no closed week has other numbers", async () => {
+    vi.useRealTimers();
+    const weekStart = addDays(currentWeek("active"), -7);
+    const answers: Record<string, number> = {};
+    const count = async (name: string, answer: Promise<unknown>) => {
+      const key = `${name}: ${await refusal(answer)}`;
+      answers[key] = (answers[key] ?? 0) + 1;
+    };
+    /** Another coach invited this client again. It works once the end is committed. */
+    const accept = async () => {
+      for (;;) {
+        const accepted = as("client").coaching.invite.accept({
+          token: world.token("invited"),
+          consentVersion: CONSENT_VERSION,
+          startDate: START_DATE,
+          checkinWeekday: checkinWeekday("invited"),
+          locale: "pt-PT",
+          timeZone: "Europe/Lisbon",
+        });
+        if ((await refusal(accepted)) !== "HAS_COACH") return accepted;
+      }
+    };
+    let closed = 0;
+    // On, until a mark has won at least once.
+    for (let round = 0; round < ROUNDS || closed === 0; round++) {
+      await world.seed();
+      const { version } = await seen(weekStart);
+      const ends = round % 3 === 0;
+      const actions = [
+        () => count("mark", coach.reviews.mark({ clientId, weekStart, was: "", text: "x", version })),
+        () =>
+          count("day", mine.saveDay({ date: addDays(weekStart, 6), values: { steps: round } })),
+        () => count("week", mine.saveWeek({ weekStart, ...SCORES, stress: 1 + (round % 9) })),
+        () => count("draft", draft("y", "", weekStart)),
+        () =>
+          count(
+            "targets",
+            coach.clients.setTargets({
+              clientId,
+              effectiveFrom: currentWeek("active"),
+              values: { ...NO_TARGETS, steps: round },
+            })
+          ),
+        () => count("read", seen(weekStart)),
+        () => count("own", mine.week({ date: weekStart, today: currentWeek("active") })),
+        ...(round % 3 === 1 ? [() => count("reopen", reopen(weekStart))] : []),
+        ...(ends ? [() => count("end", coach.clients.end({ clientId }))] : []),
+        ...(ends ? [() => count("accept", accept())] : []),
+      ];
+      // Another one goes first in each round.
+      const from = round % actions.length;
+      await Promise.all(
+        [...actions.slice(from), ...actions.slice(0, from)].map((action) => action())
+      );
+      if (ends) continue;
+      const { review } = await seen(weekStart);
+      if (review.state !== "reviewed") continue;
+      closed++;
+      expect(review.changedSince).toBe(false);
+    }
+    const known = Object.entries({
+      mark: ["accepted", "WEEK_CHANGED", "REVIEW_CHANGED", "CLIENT_NOT_FOUND"],
+      day: ["accepted", "WEEK_REVIEWED", "RELATIONSHIP_NOT_FOUND"],
+      // The new coach has other Coaching weeks.
+      week: ["accepted", "WEEK_REVIEWED", "RELATIONSHIP_NOT_FOUND", "CHECKIN_WEEK_NOT_OPEN"],
+      draft: ["accepted", "REVIEW_CHANGED", "CLIENT_NOT_FOUND"],
+      targets: ["accepted", "CLIENT_NOT_FOUND"],
+      read: ["accepted", "CLIENT_NOT_FOUND"],
+      own: ["accepted", "RELATIONSHIP_NOT_FOUND"],
+      reopen: ["accepted"],
+      end: ["accepted"],
+      accept: ["accepted"],
+    }).flatMap(([name, all]) => all.map((answer) => `${name}: ${answer}`));
+    expect(Object.keys(answers).filter((answer) => !known.includes(answer))).toEqual([]);
   });
 });
