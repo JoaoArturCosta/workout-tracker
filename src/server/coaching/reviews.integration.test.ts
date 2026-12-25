@@ -708,4 +708,94 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
     expect(after.week).toEqual(before.week);
     expect(after.review.changedSince).toBe(false);
   });
+
+  describe("a reviewed week", () => {
+    const day = (date: string) => refusal(mine.saveDay({ date, values: { steps: 5 } }));
+    const week = (answers: object = SCORES, weekStart = WEEK) =>
+      refusal(mine.saveWeek({ weekStart, ...answers }));
+    const daysStored = () =>
+      db.select().from(dailyCheckins).where(eq(dailyCheckins.userId, clientId));
+    const isClosed = async (weekStart = WEEK) =>
+      (await mine.week({ date: weekStart, today: "2026-08-04" })).reviewed;
+
+    it("takes no day and no answers of the client until it is opened again", async () => {
+      await mark();
+      const before = await daysStored();
+      // The whole answers, one of them, and one that was never sent.
+      const answers = [SCORES, { stress: 9 }, { summary: "Other" }];
+      for (const refused of [
+        await day(WEEK),
+        await day("2026-07-30"),
+        await day("2026-08-02"),
+        ...(await Promise.all(answers.map((one) => week(one)))),
+      ]) {
+        expect(refused).toBe("WEEK_REVIEWED");
+      }
+      expect(await daysStored()).toEqual(before);
+      expect(await day(CURRENT)).toBe("accepted");
+      expect(await mine.week({ date: WEEK, today: "2026-08-04" })).toMatchObject({
+        reviewed: true,
+        // Nothing is left to send.
+        report: null,
+      });
+
+      await reopen();
+      expect([await day("2026-08-02"), await week()]).toEqual(["accepted", "accepted"]);
+      expect(await mine.week({ date: WEEK, today: "2026-08-04" })).toMatchObject({
+        reviewed: false,
+        report: { weekStart: WEEK },
+      });
+    });
+
+    it("needs no answers of the client, and still refuses the first ones", async () => {
+      await db
+        .delete(weeklyCheckins)
+        .where(eq(weeklyCheckins.relationshipId, relationship.active));
+      await mark("");
+      expect(await week()).toBe("WEEK_REVIEWED");
+      expect(await week({ stress: 9 })).toBe("WEEK_REVIEWED");
+      await reopen();
+      expect(await week({ stress: 9 })).toBe("CHECKIN_WEEK_INCOMPLETE");
+      expect(await week()).toBe("accepted");
+    });
+
+    it("is not one that only has a draft", async () => {
+      await draft("Rascunho");
+      expect(await isClosed()).toBe(false);
+      expect([await day("2026-08-02"), await week()]).toEqual(["accepted", "accepted"]);
+    });
+
+    // On the first day of a week the server still takes the last day of two weeks ago.
+    it("does not close the week before it, and the coach learns what moved", async () => {
+      vi.setSystemTime(new Date("2026-08-03T09:00:00Z"));
+      await mark();
+      expect(await isClosed(BEFORE)).toBe(false);
+      expect(await day("2026-07-26")).toBe("accepted");
+      expect((await seen()).review).toMatchObject({ state: "reviewed", changedSince: true });
+    });
+
+    // Nobody could open it again: the coach no longer reaches it.
+    it("from before a later start closes nothing", async () => {
+      await mark();
+      await at(TUESDAY, { startDate: "2026-08-02" });
+      expect(await isClosed()).toBe(true);
+      expect(await day("2026-08-01")).toBe("WEEK_REVIEWED");
+      await at(TUESDAY, { startDate: CURRENT });
+      expect(await isClosed()).toBe(false);
+      expect(await day("2026-08-01")).toBe("accepted");
+    });
+
+    it("of a former coach does not stop the days of a new one, nor of another client", async () => {
+      const marked = { reviewedAt: past, reviewedVersion: "1-invented", updatedAt: past };
+      await db.insert(weeklyReviews).values(
+        (["ended", "sibling", "other"] as const).map((name) => ({
+          relationshipId: relationship[name],
+          weekStart: WEEK,
+          ...marked,
+        }))
+      );
+      expect(await isClosed()).toBe(false);
+      expect([await day("2026-08-02"), await week()]).toEqual(["accepted", "accepted"]);
+    });
+  });
 });

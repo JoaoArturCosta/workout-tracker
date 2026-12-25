@@ -93,6 +93,7 @@ export function checkinServer({
             weekStart,
             ...rest,
             days: listed(weekStart, addDays(weekStart, 6)),
+            reviewed: false,
             sharedFrom,
             today,
             openDays: offeredDays(today, 1),

@@ -260,13 +260,18 @@ export const LatestWeightOutput = z
 
 /** The client reads this. Nothing in it may come from `coach_notes`. */
 export const OwnWeekOutput = ClientWeekOutput.extend({
+  /** Their coach marked this week, so its days and its answers are closed. */
+  reviewed: z.boolean(),
   /** The first day that the coach sees. An earlier one counts in no number. */
   sharedFrom: z.string(),
   /** The date where the client is. */
   today: z.string(),
   /** The first and the last day that a screen lets them log. */
   openDays: z.object({ from: z.string(), to: z.string() }),
-  /** What the weekly form is about, with what they sent. Null: no week has ended yet. */
+  /**
+   * What the weekly form is about, with what they sent. Null: no week has ended yet, or
+   * the coach marked those that did.
+   */
   report: z.object({ weekStart: z.string(), checkin: WeeklyOutput.nullable() }).nullable(),
 });
 

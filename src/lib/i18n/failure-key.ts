@@ -100,6 +100,7 @@ export const SERVER_CODES: Record<ServerErrorCode, FailureKey> = {
   CHECKIN_DAY_NOT_OPEN: "checkinDayNotOpen",
   CHECKIN_WEEK_NOT_OPEN: "checkinWeekNotOpen",
   CHECKIN_WEEK_INCOMPLETE: "checkinWeekIncomplete",
+  WEEK_REVIEWED: "weekReviewed",
   WEEK_NOT_THEIRS: "weekNotTheirs",
   WEEK_NOT_ENDED: "weekNotEnded",
   WEEK_CHANGED: "weekChanged",

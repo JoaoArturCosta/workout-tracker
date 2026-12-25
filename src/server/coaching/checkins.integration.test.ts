@@ -624,6 +624,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         },
         ended: false,
         changedAt: past,
+        reviewed: false,
         sharedFrom: "2026-07-01",
         today: "2026-08-05",
         openDays: { from: "2026-07-27", to: "2026-08-05" },

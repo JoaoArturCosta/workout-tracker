@@ -309,6 +309,7 @@
     "checkinDayNotOpen": "Agora não é possível alterar este dia. Escolhe um dos dias abertos.",
     "deviceDateWrong": "O teu peso não foi guardado, porque a data deste dispositivo parece estar errada. Corrige-a e tenta novamente.",
     "checkinWeekNotOpen": "Agora não é possível enviar o check-in desta semana.",
+    "weekReviewed": "O teu treinador já reviu esta semana. Para a alterares, pede-lhe que a reabra.",
     "weekNotTheirs": "O acompanhamento não abrange esta semana.",
     "weekNotEnded": "Esta semana ainda não acabou.",
     "weekChanged": "Os números mudaram desde que abriste esta semana. Revê-os e volta a marcar.",

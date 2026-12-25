@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import {
@@ -19,7 +19,12 @@ import {
 import { targetsInForce } from "@/lib/coaching/targets";
 import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
-import { dailyCheckins, weeklyCheckins, workoutSessions } from "@/lib/db/schema";
+import {
+  dailyCheckins,
+  weeklyCheckins,
+  weeklyReviews,
+  workoutSessions,
+} from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { inTurn, type ReadOrder } from "@/server/effect/reads";
 import { isOwn, type LockedAthlete, type Membership, type SignedInUserId, type Subject } from "./access";
@@ -65,6 +70,31 @@ const listWeeklies = (db: ReadDatabase, reader: Reader, weeks: string[]) =>
         gte(weeklyCheckins.weekStart, addDays(reader.since, -6))
       )
     );
+
+/**
+ * Which of these weeks the client cannot change, because their coach marked them as
+ * reviewed. A former coach's review, or one from before a later start, closes nothing:
+ * nobody could open it again.
+ */
+const listReviewed = async (
+  db: ReadDatabase,
+  { relationshipId, since }: Membership,
+  weeks: string[]
+) => {
+  const rows = await db
+    .select({ weekStart: weeklyReviews.weekStart })
+    .from(weeklyReviews)
+    .where(
+      and(
+        eq(weeklyReviews.relationshipId, relationshipId),
+        inArray(weeklyReviews.weekStart, weeks),
+        gte(weeklyReviews.weekStart, addDays(since, -6)),
+        isNotNull(weeklyReviews.reviewedAt),
+        isNull(weeklyReviews.reopenedAt)
+      )
+    );
+  return rows.map(({ weekStart }) => weekStart);
+};
 
 /** How many workouts each Coaching week has, by its first day. Both dates are included. */
 const countWorkouts = async (
@@ -181,9 +211,11 @@ export const readOwnWeek = async (
   const { checkinWeekday, since, timeZone } = own;
   const today = readToday(device, now, timeZone);
   const week = await readWeek(db, own, weekStartOf(date, checkinWeekday), now);
-  const reportable = weeksToReport(today, checkinWeekday).filter((weekStart) =>
+  const due = weeksToReport(today, checkinWeekday).filter((weekStart) =>
     reachesStart(weekStart, own)
   );
+  const reviewed = await listReviewed(db, own, [week.weekStart, ...due]);
+  const reportable = due.filter((weekStart) => !reviewed.includes(weekStart));
   const sent = await listWeeklies(db, own, reportable);
   const reports = reportable.map((weekStart) => ({
     weekStart,
@@ -192,6 +224,7 @@ export const readOwnWeek = async (
   return {
     ...week,
     days: await listDays(db, own, week.weekStart, addDays(week.weekStart, 6)),
+    reviewed: reviewed.includes(week.weekStart),
     sharedFrom: since,
     today,
     openDays: offeredDays(today, checkinWeekday),
@@ -217,9 +250,17 @@ export const readLatestWeight = async (db: ReadDatabase, self: SignedInUserId) =
 
 const ok = { ok: true as const };
 
+/** Call it after the lock: the coach can mark the week while a save waits. */
+const refuseReviewed = (membership: Membership, weekStart: string) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const reviewed = yield* tx.run((q) => listReviewed(q, membership, [weekStart]));
+    if (reviewed.length > 0) return yield* refuse("WEEK_REVIEWED");
+  });
+
 /**
  * Changes only the values that were sent, in one statement. Someone without a coach
- * has no Coaching weeks, so only today is open to them.
+ * has no Coaching weeks, so only today is open to them, and no review closes it.
  */
 export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values }: DayToSave) =>
   Effect.gen(function* () {
@@ -230,6 +271,9 @@ export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values
       ? isDayOpen(date, updatedAt, membership.checkinWeekday)
       : isTodaySomewhere(date, updatedAt);
     if (!isOpen) return yield* refuse("CHECKIN_DAY_NOT_OPEN");
+    if (membership) {
+      yield* refuseReviewed(membership, weekStartOf(date, membership.checkinWeekday));
+    }
     const changes = { ...values, updatedAt };
     yield* tx.run((q) =>
       q
@@ -259,6 +303,7 @@ export const saveWeek = (
     ) {
       return yield* refuse("CHECKIN_WEEK_NOT_OPEN");
     }
+    yield* refuseReviewed(membership, weekStart);
     const changes = { ...answers, updatedAt };
     if (hasEveryScore(answers)) {
       yield* tx.run((q) =>
