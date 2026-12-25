@@ -804,6 +804,7 @@
     "new": "Novo",
     "noComment": "O teu treinador reviu esta semana e não deixou comentários.",
     "reopened": "O teu treinador reabriu esta semana. Podes corrigi-la no teu check-in.",
+    "reopenedWeek": "O teu treinador reabriu a semana de {range}. Podes corrigi-la no teu check-in.",
     "read": "Ler feedback",
     "readNew": "{count, plural, one {Ler feedback (# novo)} other {Ler feedback (# novos)}}",
     "fromYourCoach": "Feedback do teu treinador",

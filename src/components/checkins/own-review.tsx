@@ -10,12 +10,16 @@ import { cn } from "@/lib/utils";
 
 export type OwnReview = RouterOutputs["checkin"]["reviews"]["reviews"][number];
 
+const useWeekRange = () => {
+  const { locale } = useLocaleChoice();
+  return ({ weekStart }: OwnReview) => formatPlainRange(locale, weekStart, addDays(weekStart, 6));
+};
+
 /** The name of the week that a review is about. */
 export function useWeekTitle() {
   const t = useTranslations("ownFeedback");
-  const { locale } = useLocaleChoice();
-  return ({ weekStart }: OwnReview) =>
-    t("week", { range: formatPlainRange(locale, weekStart, addDays(weekStart, 6)) });
+  const rangeOf = useWeekRange();
+  return (review: OwnReview) => t("week", { range: rangeOf(review) });
 }
 
 /** Some words about it, and when the coach published it. "New" ends by itself. */
@@ -35,7 +39,6 @@ export function ReviewMeta({ review, children }: { review: OwnReview; children: 
 /** What the coach wrote, and what the client can do now. */
 export function ReviewText({ review, isCut = false }: { review: OwnReview; isCut?: boolean }) {
   const t = useTranslations("ownFeedback");
-  const checkin = useTranslations("checkin");
   return (
     <>
       {review.feedback === null ? (
@@ -45,14 +48,22 @@ export function ReviewText({ review, isCut = false }: { review: OwnReview; isCut
           {review.feedback}
         </p>
       )}
-      {review.canChange && (
-        <p>
-          {t("reopened")}{" "}
-          <Link to="/check-in" className="underline underline-offset-4">
-            {checkin("open")}
-          </Link>
-        </p>
-      )}
+      {review.canChange && <OpenedAgain />}
     </>
+  );
+}
+
+/** That the client can correct a week. Name it where the text around is about another. */
+export function OpenedAgain({ week }: { week?: OwnReview }) {
+  const t = useTranslations("ownFeedback");
+  const checkin = useTranslations("checkin");
+  const rangeOf = useWeekRange();
+  return (
+    <p>
+      {week ? t("reopenedWeek", { range: rangeOf(week) }) : t("reopened")}{" "}
+      <Link to="/check-in" className="underline underline-offset-4">
+        {checkin("open")}
+      </Link>
+    </p>
   );
 }

@@ -77,11 +77,11 @@ export const readFeedback = async (
           asc(weeklyReviews.relationshipId)
         )
         .limit(FEEDBACK_WEEKS + 1),
-    // A mark without a word does not cover the last one that has a text.
+    // A mark without a word does not cover a text that is still new.
     () =>
       selectPublished(db, received, { until: null, newSince })
         .orderBy(
-          desc(isNotNull(weeklyReviews.feedback)),
+          desc(sql`${and(isNotNull(weeklyReviews.feedback), gt(weeklyReviews.reviewedAt, newSince))}`),
           desc(weeklyReviews.reviewedAt),
           desc(weeklyReviews.weekStart),
           asc(weeklyReviews.relationshipId)

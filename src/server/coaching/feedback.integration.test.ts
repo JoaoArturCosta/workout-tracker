@@ -192,12 +192,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the feedback someone was given"
     const { latest, newCount } = await read("client");
     expect(latest).toMatchObject({ weekStart: "2026-07-20", isNew: true });
     expect(newCount).toBe(3);
-    // Without any text it is the latest mark.
+    // Once the text is no longer new, or without any, it is the latest mark.
+    at("2026-08-09T11:00:00Z");
+    expect((await read("client")).latest).toMatchObject({ weekStart: "2026-07-13", isNew: true });
+    at(TUESDAY);
     await db
       .update(weeklyReviews)
       .set({ feedback: null })
       .where(eq(weeklyReviews.relationshipId, relationship.active));
     expect((await read("client")).latest).toMatchObject({ weekStart: "2026-07-13", feedback: null });
+  });
+
+  it("does not hide a week that was opened again behind an older text", async () => {
+    await reviewed("active", "2026-07-13");
+    const reviewedAt = new Date("2026-08-03T10:00:00Z");
+    await reviewed("active", LAST, { feedback: null, reviewedAt, reopenedAt: reviewedAt });
+    const opened = { weekStart: LAST, feedback: null, canChange: true, isNew: true };
+    expect((await read("client")).latest).toMatchObject(opened);
+    // A text that is new too comes first, and the week is still among the answers.
+    await change("2026-07-13", { reviewedAt: new Date("2026-08-02T10:00:00Z") });
+    const { latest, reviews } = await read("client");
+    expect(latest).toMatchObject({ weekStart: "2026-07-13", canChange: false });
+    expect(reviews[0]).toMatchObject(opened);
   });
 
   it("is new for seven days after the mark, and again after the next one", async () => {

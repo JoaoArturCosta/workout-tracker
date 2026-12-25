@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { MessageSquareText } from "lucide-react";
 import { useTranslations } from "use-intl";
 
-import { ReviewMeta, ReviewText, useWeekTitle } from "@/components/checkins/own-review";
+import { OpenedAgain, ReviewMeta, ReviewText, useWeekTitle } from "@/components/checkins/own-review";
 import { wasCoached } from "@/components/coaching/coach-card";
 import { ReadStatus } from "@/components/read-status";
 import { buttonVariants } from "@/components/ui/button";
@@ -26,7 +26,7 @@ export function FeedbackCard({ userId }: { userId: string }) {
     const isKnown = Boolean(relationship) || wasCoached(userId);
     return isKnown ? <ReadStatus what="feedback" query={query} /> : null;
   }
-  const { latest, newCount } = query.data;
+  const { reviews, latest, newCount } = query.data;
   if (!latest) return null;
   if (newCount === 0) {
     return (
@@ -38,8 +38,9 @@ export function FeedbackCard({ userId }: { userId: string }) {
       </p>
     );
   }
-  // The newest text is shown also if a week was marked without one after it.
-  const showsAllNew = latest.isNew && newCount === 1;
+  // The card can be about the text of another week. Their check-in offers only the last
+  // ended one, so there is one at most, and it is among the newest.
+  const opened = latest.canChange ? null : reviews.find((one) => one.isNew && one.canChange);
   return (
     <Card>
       <CardHeader>
@@ -51,8 +52,9 @@ export function FeedbackCard({ userId }: { userId: string }) {
       </CardHeader>
       <CardContent className="space-y-4">
         <ReviewText review={latest} isCut />
+        {opened && <OpenedAgain week={opened} />}
         <Link to="/feedback" className={buttonVariants({ size: "sm" })}>
-          {showsAllNew ? t("read") : t("readNew", { count: newCount })}
+          {newCount === 1 ? t("read") : t("readNew", { count: newCount })}
         </Link>
       </CardContent>
     </Card>

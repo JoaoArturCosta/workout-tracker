@@ -94,12 +94,6 @@ describe("the feedback card on home", () => {
     );
   });
 
-  it("does not call an older text new because a week was marked without one", async () => {
-    open({ latest: review({ isNew: false }), newCount: 1 });
-    expect(await screen.findByRole("link", { name: "Read feedback (1 new)" })).toBeVisible();
-    expect(screen.queryByText("New")).toBeNull();
-  });
-
   it("leads to the check-in for a week that was opened again", async () => {
     open({ latest: review({ isNew: true, canChange: true }), newCount: 1 });
     expect(await screen.findByText(/^Your coach opened this week again/)).toBeVisible();
@@ -107,6 +101,29 @@ describe("the feedback card on home", () => {
       "href",
       "/check-in"
     );
+  });
+
+  it("says so of a week that was opened again also under the text of another one", async () => {
+    const latest = review({ weekStart: "2027-01-11", feedback: "Rest the knee.", isNew: true });
+    const opened = review({ feedback: null, isNew: true, canChange: true });
+    const answer = (...reviews: ReturnType<typeof review>[]) => ({
+      "checkin.reviews": () => ({ reviews, earlier: null, latest, newCount: 2 }),
+    });
+    const { unmount } = open({ latest, newCount: 2 }, answer(opened, latest));
+    expect(await screen.findByText("Rest the knee.")).toBeVisible();
+    // It names the week, because the card is about another one.
+    expect(screen.getByText(/^Your coach opened the week of Jan 25 – 31, 2027 again/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open check-in" })).toHaveAttribute(
+      "href",
+      "/check-in"
+    );
+    unmount();
+    // Not of one that was marked long ago, or that the client can no longer change.
+    const old = { ...opened, isNew: false };
+    const closed = { ...opened, canChange: false };
+    open({ latest, newCount: 2 }, answer(old, closed, latest));
+    expect(await screen.findByText("Rest the knee.")).toBeVisible();
+    expect(screen.queryByText(/opened/)).toBeNull();
   });
 
   it("is one line once nothing is new", async () => {
@@ -170,7 +187,11 @@ it("reads again on each focus, and leaves nothing in memory or on the device", a
 
 describe("the text of the card", () => {
   it("comes from the messages", async () => {
-    open({ latest: review({ isNew: true, canChange: true }), newCount: 2 }, {}, { wrapper: Marked });
+    const latest = review({ isNew: true });
+    const reviews = [review({ weekStart: "2027-02-01", isNew: true, canChange: true }), latest];
+    open({ latest, newCount: 2 }, {
+      "checkin.reviews": () => ({ reviews, earlier: null, latest, newCount: 2 }),
+    }, { wrapper: Marked });
     await screen.findByText("⟦New⟧");
     const data = [
       "Good week. Drink more water.",

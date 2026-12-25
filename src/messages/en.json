@@ -804,6 +804,7 @@
     "new": "New",
     "noComment": "Your coach reviewed this week and left no comment.",
     "reopened": "Your coach opened this week again. You can correct it in your check-in.",
+    "reopenedWeek": "Your coach opened the week of {range} again. You can correct it in your check-in.",
     "read": "Read feedback",
     "readNew": "Read feedback ({count} new)",
     "fromYourCoach": "Feedback from your coach",

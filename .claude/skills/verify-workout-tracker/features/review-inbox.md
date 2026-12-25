@@ -10,7 +10,7 @@ A coach opens `Clients` and sees which week of each client needs a look: ready, 
 - `inbox-reopened` waits for the client after the coach opened a week again, and is ready once they saved.
 - `inbox-changed` says that a number changed after the mark.
 - `inbox-ended` drops a client at once when the coaching ends.
-- `feedback-home` shows the newest text on the client's Home, with `New` for seven days, and one line after that.
+- `feedback-home` shows the last text on the client's Home while it is new, or else the last mark. `New` lasts seven days, and one line stays after that. A week that the coach opened again is always named, with the way to the check-in.
 - `feedback-page` lists every reviewed week with its text, also for a former client.
 - `feedback-draft` shows the client nothing of a draft.
 - `inbox-timed` is the time and the page loads of one weekly cycle with three clients.
