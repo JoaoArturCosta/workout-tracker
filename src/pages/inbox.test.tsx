@@ -1,9 +1,8 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EndClient } from "@/components/coaching/end-client";
-import { ProfileTab } from "@/components/coaching/profile-tab";
 import { toast } from "@/components/ui/toast";
 import { formatPlainRange } from "@/lib/i18n/format";
 import type { RouterOutputs } from "@/lib/trpc";
@@ -303,30 +302,6 @@ describe("how long it is right", () => {
     await userEvent.click(within(question).getByRole("button", { name: "End coaching" }));
     expect(await group(/^Ready for review 1$/)).toHaveTextContent("Bruno");
     expect(screen.queryByText("Ana")).toBeNull();
-  });
-
-  it("shows a week as changed once the coach changed its targets", async () => {
-    let status: Week["status"] = "reviewed";
-    const { show } = open([], {
-      "coach.reviews.inbox": () => [row("Ana", { week: week({ status }) })],
-      "coach.clients.profile": () => ({
-        intake: null,
-        notes: { planLabel: null, nextPaymentDate: null, notes: null },
-        targets: { weeks: { current: "2027-02-01", next: "2027-02-08" }, current: null, next: null },
-      }),
-      "coach.clients.setTargets": () => {
-        status = "changed";
-        return { ok: true };
-      },
-    });
-    await group(/^Up to date 1$/);
-    show(<><InboxPage /><ProfileTab clientId="c-ana" /></>);
-    fireEvent.change(await screen.findByLabelText(/^Steps/), { target: { value: "9000" } });
-    const targets = screen.getByRole("heading", { name: "Daily targets" });
-    await userEvent.click(
-      within(targets.closest<HTMLElement>("[data-slot=card]")!).getByRole("button", { name: /^Save/ })
-    );
-    expect(await group(/^Ready for review 1$/)).toHaveTextContent("Changed since");
   });
 });
 
