@@ -100,6 +100,7 @@ const COACHING_TABLES = [
   "dailyTargets",
   "dailyCheckins",
   "weeklyCheckins",
+  "weeklyReviews",
 ];
 const noCoachingTableMember = {
   selector: `MemberExpression[property.name=/^(${COACHING_TABLES.join("|")})$/]`,

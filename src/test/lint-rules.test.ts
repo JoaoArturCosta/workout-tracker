@@ -101,6 +101,7 @@ describe("the coaching tables", () => {
     "dailyTargets",
     "dailyCheckins",
     "weeklyCheckins",
+    "weeklyReviews",
   ];
   const imports = [
     ...tables.map(

@@ -869,6 +869,47 @@ export const weeklyCheckins = pgTable(
 );
 weeklyCheckins.enableRLS();
 
+/**
+ * What a coach wrote about one Coaching week. `draft` is theirs alone. The client reads
+ * `feedback`, and the state check keeps it empty until the week is marked as reviewed.
+ */
+export const weeklyReviews = pgTable(
+  "weekly_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    /** The first day of that Coaching week. */
+    weekStart: date("week_start").notNull(),
+    /** Null: the same as `feedback`. Empty: the coach cleared the text. */
+    draft: text("draft"),
+    feedback: text("feedback"),
+    /** When it was last marked. It stays when the week is opened again. */
+    reviewedAt: timestamp("reviewed_at"),
+    /** Set while the client may change the week again. */
+    reopenedAt: timestamp("reopened_at"),
+    /** Names what the coach saw when they marked it. */
+    reviewedVersion: text("reviewed_version"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    weekUniqueIdx: uniqueIndex("uq_weekly_reviews_week").on(
+      table.relationshipId,
+      table.weekStart
+    ),
+    rangeCheck: rangeCheck("weekly_reviews_range_check", table, {
+      weekStart: CHECKIN_DATE_LIMIT,
+    }),
+    stateCheck: check(
+      "weekly_reviews_state_check",
+      sql`("reviewed_at" IS NULL) = ("reviewed_version" IS NULL) AND
+        ("reviewed_at" IS NOT NULL OR ("feedback" IS NULL AND "reopened_at" IS NULL))`
+    ),
+  })
+);
+weeklyReviews.enableRLS();
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
