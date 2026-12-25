@@ -50,7 +50,7 @@ const daysOf = (week: WeekRead | undefined) =>
  * Nothing in it is hidden from the coach. The time of a save is not in it either: the
  * same values saved again are no change.
  */
-const versionOf = (
+export const versionOf = (
   { relationshipId, since }: { relationshipId: string; since: string },
   { week, before, workouts }: { week: WeekRead; before?: WeekRead; workouts: Workouts }
 ) => {
@@ -62,6 +62,8 @@ const versionOf = (
     [filled(week.checkin, SCORE_LIMITS), week.checkin?.summary ?? null],
     filled(week.targets, TARGET_LIMITS),
     daysOf(before),
+    // Without the note of that week, which the coach does not see here.
+    filled(before?.checkin ?? null, SCORE_LIMITS),
     workouts.map(({ id, status, localDate, exercises }) => [
       id,
       status,

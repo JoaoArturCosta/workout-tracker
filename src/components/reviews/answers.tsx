@@ -2,7 +2,7 @@ import { useTranslations } from "use-intl";
 
 import { useFieldText } from "@/components/coaching/profile-fields";
 import { Changed } from "@/components/reviews/changed";
-import { answerId } from "@/components/reviews/changes";
+import { answerId, lastScoreId } from "@/components/reviews/changes";
 import type { TrendWeek } from "@/components/reviews/types";
 import { SCORE_LIMITS } from "@/lib/coaching/limits";
 
@@ -30,7 +30,7 @@ export function Answers({ checkin, before }: { checkin: Weekly; before: Weekly }
                 </span>{" "}
                 {last !== null && (
                   <span className="text-xs text-muted-foreground">
-                    {t("lastScore", { score: last })}
+                    <Changed id={lastScoreId(name)}>{t("lastScore", { score: last })}</Changed>
                   </span>
                 )}
               </dd>

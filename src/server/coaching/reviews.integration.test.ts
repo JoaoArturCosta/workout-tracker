@@ -102,11 +102,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       summary: "Invented",
       updatedAt: past,
     });
-  const changeAnswers = (values: object) =>
+  const changeAnswers = (values: object, weekStart = WEEK) =>
     db
       .update(weeklyCheckins)
       .set(values)
-      .where(eq(weeklyCheckins.relationshipId, relationship.active));
+      .where(
+        and(
+          eq(weeklyCheckins.relationshipId, relationship.active),
+          eq(weeklyCheckins.weekStart, weekStart)
+        )
+      );
   const setTargets = (effectiveFrom: string, steps: number) =>
     db.insert(dailyTargets).values({
       relationshipId: relationship.active,
@@ -180,6 +185,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
   });
 
   describe("the version of a week", () => {
+    beforeEach(async () => void (await answered(BEFORE)));
+
     const CHANGES: [what: string, isOther: boolean, change: () => Promise<unknown>][] = [
       ["nothing", false, async () => {}],
       ["a day of the week", true, () => logDays({ "2026-08-01": { proteinG: 100 } })],
@@ -189,6 +196,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       ["a day of the next week", false, () => logDays({ "2026-08-04": { weightKg: 70 } })],
       ["a score", true, () => changeAnswers({ stress: 9 })],
       ["what they wrote about the week", true, () => changeAnswers({ summary: "Other" })],
+      // It stands beside the score of this week, and the note does not.
+      ["a score of the week before", true, () => changeAnswers({ stress: 9 }, BEFORE)],
+      ["what they wrote about the week before", false, () => changeAnswers({ summary: "Other" }, BEFORE)],
       ["a weight of the week before", true, () => changeDay("2026-07-26", { weightKg: 90 })],
       // No number of this week uses it. It stands beside this one.
       ["the food of the week before", true, () => changeDay("2026-07-26", { caloriesKcal: 1 })],

@@ -11,11 +11,11 @@ A coach reads one Coaching week, writes about it and marks it as reviewed. The c
 
 ## The digest
 
-- `versionOf` in `src/server/coaching/reviews.ts` makes it from the relationship, the week, a start date inside the week, the days of this week and of the one before, the weekly check-in, the targets in force, and the workouts of both weeks with their completed sets.
-- It covers the week before because the coach sees both. A change of last week's food is a conflict too, although no number of this week uses it.
+- `versionOf` in `src/server/coaching/reviews.ts` makes it from the relationship, the week, a start date inside the week, the days of this week and of the one before, the weekly check-in, the scores of the one before, the targets in force, and the workouts of both weeks with their completed sets.
+- It covers the week before because the coach sees both. A change of last week's food is a conflict too, although no number of this week uses it. The note of the week before is not on the page, so it is not in the digest.
 - It holds no number that our code computes. A release that rounds another way must not say that the client changed something.
 - Nothing hidden from the coach is in it, not even a count of hidden days. The coach receives the digest, so it would tell.
-- It starts with a prefix that names its recipe. Change the prefix with the recipe. A stored digest with another prefix cannot be compared, so `changedSince` is then null, for "unknown", and the screen says nothing. A page that was open during such a release gets `WEEK_CHANGED` once.
+- It starts with a prefix that names its recipe. Change the prefix with the recipe. `reviews.test.ts` holds the digest of one fixed week and fails when the recipe changes. A stored digest with another prefix cannot be compared, so `changedSince` is then null, for "unknown", and the screen says nothing. A page that was open during such a release gets `WEEK_CHANGED` once.
 
 ## A mark
 

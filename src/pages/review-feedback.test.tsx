@@ -802,6 +802,28 @@ describe("marking a week as reviewed", () => {
     expect(document.querySelector("mark")).toHaveTextContent("82 (changed)");
   });
 
+  it("marks a score of the week before that changed", async () => {
+    const all = clients();
+    const scores = { adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9 };
+    for (const week of [EARLIER, WEEK]) {
+      all["c-ines"].weeklies.set(week, { ...scores, summary: "Escrito" });
+    }
+    const { queryClient } = open(all);
+    await markButton();
+    // The page does not show the note of that week, so it is no change here.
+    all["c-ines"].weeklies.set(EARLIER, { ...scores, summary: "Outro" });
+    await act(() => queryClient.refetchQueries());
+    expect(screen.queryByText(/^This week changed after you opened it/)).toBeNull();
+
+    all["c-ines"].weeklies.set(EARLIER, { ...scores, stress: 8, summary: "Outro" });
+    await act(() => queryClient.refetchQueries());
+    expect(await screen.findByText(/^This week changed after you opened it/)).toBeVisible();
+    const marks = [...document.querySelectorAll("mark")];
+    expect(marks.map(({ textContent }) => textContent)).toEqual(["last week 8 (changed)"]);
+    await user.click(screen.getByRole("button", { name: "Go to the first change" }));
+    expect(marks[0]).toHaveFocus();
+  });
+
   it("keeps the text when it fails", async () => {
     const all = clients();
     open(all, { handlers: { "coach.reviews.mark": down } });

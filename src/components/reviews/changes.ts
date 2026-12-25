@@ -3,7 +3,7 @@ import { DAY_FIELDS } from "@/components/checkins/is-logged";
 import { numbersOf, type NumberName } from "@/components/reviews/numbers";
 import type { ReviewWeek } from "@/components/reviews/types";
 import type { DayField } from "@/lib/checkins/summary";
-import { WEEKLY_LIMITS } from "@/lib/coaching/limits";
+import { SCORE_LIMITS, WEEKLY_LIMITS } from "@/lib/coaching/limits";
 import { addDays } from "@/lib/coaching/weeks";
 
 // What is different in a week since the coach looked at it. Each value on the page has
@@ -16,6 +16,7 @@ export type TrainingColumn = "thisWeek" | "lastWeek";
 
 export const numberId = (name: NumberName, cell: NumberCell) => `number-${name}-${cell}`;
 export const answerId = (name: AnswerName) => `answer-${name}`;
+export const lastScoreId = (name: keyof typeof SCORE_LIMITS) => `last-score-${name}`;
 export const dayId = (date: string, field: DayField) => `day-${date}-${field}`;
 export const setsId = (exercise: string, column: TrainingColumn) => `sets-${exercise}-${column}`;
 
@@ -26,12 +27,15 @@ export const workoutsIn = (column: TrainingColumn, weekStart: string, workouts: 
 /** Every value that the page shows, by its id, in the order of the page. */
 const valuesOf = ({ week, trend, training: { workouts } }: ReviewWeek) => {
   const values = new Map<string, unknown>();
-  for (const row of numbersOf(week, trend.at(-2))) {
+  const before = trend.at(-2);
+  for (const row of numbersOf(week, before)) {
     for (const cell of NUMBER_CELLS) values.set(numberId(row.name, cell), row[cell]);
   }
-  for (const name of Object.keys(WEEKLY_LIMITS) as AnswerName[]) {
+  for (const name of Object.keys(SCORE_LIMITS) as (keyof typeof SCORE_LIMITS)[]) {
     values.set(answerId(name), week.checkin?.[name] ?? null);
+    values.set(lastScoreId(name), before?.checkin?.[name] ?? null);
   }
+  values.set(answerId("summary"), week.checkin?.summary ?? null);
   for (let day = 0; day < 7; day++) {
     const date = addDays(week.weekStart, day);
     const logged = week.days.find(({ localDate }) => localDate === date);

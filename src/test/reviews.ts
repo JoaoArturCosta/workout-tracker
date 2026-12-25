@@ -49,10 +49,13 @@ export function reviewedClient({
     const shown = starts.slice(-2).reverse();
     const done = workouts.filter((workout) => shown.includes(workout.weekStart));
     const seen = checkins.clientWeek(weekStart);
+    const last = checkins.clientWeek(addDays(weekStart, -7));
     const version = JSON.stringify([
       seen.days,
       seen.checkin,
-      checkins.clientWeek(addDays(weekStart, -7)).days,
+      last.days,
+      // The page shows no note of that week.
+      last.checkin && { ...last.checkin, summary: null },
       done,
     ]);
     const review = reviewOf(weekStart);
