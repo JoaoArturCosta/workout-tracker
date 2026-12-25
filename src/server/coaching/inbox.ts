@@ -9,18 +9,29 @@ import type { InboxWeek } from "./outputs";
 import { listAllTargets, relationshipOf } from "./profiles";
 import {
   daysOf,
+  isComparable,
   listAllReviews,
   stateOf,
   TREND_WEEKS,
+  versionOf,
   weeksOf,
   type StoredWeek,
 } from "./reviews";
+import { listWorkouts } from "./training";
 
 // What a coach has to look at, of all their Active clients at once. A week that ended
 // stays here until the coach marks it, however old it is, so that none is forgotten.
+// Nothing stores that a marked week changed: this compares it on every read, with the
+// digest of the review screen, so that the two cannot disagree.
 
 type ReadDatabase = Pick<Database, "select">;
 type ListedSubject = Awaited<ReturnType<typeof listSubjects>>[number];
+
+/**
+ * How many of the last ended weeks are compared with what the coach marked, as many as
+ * the review screen shows at once. A change of an older one shows only on that screen.
+ */
+const COMPARED_WEEKS = TREND_WEEKS;
 
 /** Whether the coach has to do something about it. */
 const needsLook = ({ status }: InboxWeek) => status !== "waiting" && status !== "reviewed";
@@ -41,6 +52,7 @@ interface Stored {
   weeklies: Awaited<ReturnType<typeof listAllWeeklies>>;
   targets: Awaited<ReturnType<typeof listAllTargets>>;
   reviews: Awaited<ReturnType<typeof listAllReviews>>;
+  workouts: Awaited<ReturnType<typeof listWorkouts>>;
 }
 
 /** Of one client: the newest week that needs a look, and the older ones that do. */
@@ -52,6 +64,7 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
   const weeklies = own(stored.weeklies);
   const targets = own(stored.targets);
   const reviews = own(stored.reviews);
+  const workouts = stored.workouts.get(subject.athleteId) ?? [];
 
   const { current, first } = weeksOf(subject, now);
   const today = localDateIn(subject.timeZone, now);
@@ -66,17 +79,39 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
     targets: targetsInForce(targets, weekStart),
   });
 
+  /** Whether the review screen would show other numbers than those that were marked. */
+  const isChanged = (week: StoredWeek, marked: string | null) => {
+    if (marked === null || !isComparable(marked)) return false;
+    const weekBefore = addDays(week.weekStart, -7);
+    const version = versionOf(
+      { relationshipId, since: subject.since },
+      {
+        week,
+        before: storedWeek(weekBefore),
+        workouts: workouts.filter(({ weekStart }) =>
+          [week.weekStart, weekBefore].includes(weekStart)
+        ),
+      }
+    );
+    return version !== marked;
+  };
+
   const listed = endedWeeks(subject, now).flatMap((weekStart, index): InboxWeek[] => {
     const review = reviews.find((row) => row.weekStart === weekStart);
     const week = storedWeek(weekStart);
     const state = stateOf(review);
+    const isRead = index < COMPARED_WEEKS;
     // A start date can lie before the day they accepted. Nobody waits for a week that
     // ended before it, unless something is left of it from an earlier period.
     const isEarlier = addDays(weekStart, 6) < accepted;
     if (isEarlier && !week.checkin && state === "none") return [];
 
     const statusOf = (): InboxWeek["status"] => {
-      if (state === "reviewed") return "reviewed";
+      if (review && state === "reviewed") {
+        if (isRead && isChanged(week, review.reviewedVersion)) return "changed";
+        // Also a text that was taken out: the client still reads the one before.
+        return review.draft === null ? "reviewed" : "unpublished";
+      }
       // The coach waits for them, as long as they can still do it.
       const reopenedAt = review?.reopenedAt;
       const saves = [...week.days, ...(week.checkin ? [week.checkin] : [])];
@@ -91,7 +126,7 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
         weekStart,
         status: statusOf(),
         checkin: week.checkin !== null,
-        daysLogged: index < TREND_WEEKS ? daysOf(week).length : null,
+        daysLogged: isRead ? daysOf(week).length : null,
         draft: Boolean(review?.draft),
         reopened: state === "reopened",
       },
@@ -125,15 +160,18 @@ export const readInbox = async (
     const { current } = weeksOf(subject, now);
     return {
       subject,
-      from: addDays(current, -7 * TREND_WEEKS),
+      // With the week before the oldest, which the coach compared it with.
+      from: addDays(current, -7 * (COMPARED_WEEKS + 1)),
       to: addDays(current, -1),
     };
   });
-  const [days, weeklies, targets, reviews] = await inOrder(
+  const [days, weeklies, targets, reviews, workouts] = await inOrder(
     () => listAllDays(db, spans),
     () => listAllWeeklies(db, subjects),
     () => listAllTargets(db, subjects),
-    () => listAllReviews(db, subjects)
+    () => listAllReviews(db, subjects),
+    () => listWorkouts(db, spans)
   );
-  return clients.map((client) => rowOf(client, { days, weeklies, targets, reviews }, now));
+  const stored = { days, weeklies, targets, reviews, workouts };
+  return clients.map((client) => rowOf(client, stored, now));
 };

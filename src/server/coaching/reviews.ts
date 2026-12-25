@@ -30,7 +30,7 @@ const FEEDBACK_WEEKS = 12;
 
 /** Names what goes into the digest. Change it with `versionOf`. */
 const VERSION_PREFIX = "1-";
-const isComparable = (version: string) => version.startsWith(VERSION_PREFIX);
+export const isComparable = (version: string) => version.startsWith(VERSION_PREFIX);
 
 /** The filled fields, by name. A column that is added later changes no old digest. */
 const filled = (values: object | null, fields: object) => {
@@ -58,7 +58,7 @@ export const daysOf = (week: StoredWeek | undefined) =>
  */
 export const versionOf = (
   { relationshipId, since }: { relationshipId: string; since: string },
-  { week, before, workouts }: { week: WeekRead; before?: WeekRead; workouts: Workouts }
+  { week, before, workouts }: { week: StoredWeek; before?: StoredWeek; workouts: Workouts }
 ) => {
   const seen = [
     relationshipId,

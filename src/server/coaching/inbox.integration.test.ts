@@ -1,6 +1,7 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { addDays } from "@/lib/coaching/weeks";
 import {
   coachingRelationships,
   dailyCheckins,
@@ -54,6 +55,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the review inbox", () => {
     });
   const logged = (localDate: string, steps = 1000, userId = clientId) =>
     db.insert(dailyCheckins).values({ userId, localDate, steps, updatedAt: past });
+  const train = (startTime: string, userId = clientId) =>
+    db.insert(workoutSessions).values({
+      userId,
+      templateId: world.athleteIds.client.templateId,
+      templateName: "Invented",
+      status: "Completed",
+      startTime: new Date(startTime),
+    });
+  const targets = (effectiveFrom: string, steps: number, name: "active" | "sibling" = "active") =>
+    db.insert(dailyTargets).values({
+      relationshipId: relationship[name],
+      effectiveFrom,
+      steps,
+      updatedAt: past,
+    });
   const mark = async (weekStart: string, text = "Well done", id = clientId) => {
     const { version, review } = await coach.reviews.week({ clientId: id, date: weekStart });
     const was = review.text;
@@ -299,5 +315,157 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the review inbox", () => {
       expect(await weeks(marked)).toEqual([`${LAST} reviewed`]);
       expect(await weeks(other)).toEqual([`${LAST} waiting`]);
     }
+  });
+
+  it("says that a number changed after the mark, until it is marked again", async () => {
+    await answered(LAST);
+    await logged("2026-07-28");
+    await logged("2026-07-21");
+    await mark(LAST);
+    expect(await weeks()).toEqual([`${LAST} reviewed`]);
+    await train("2026-07-30T18:00:00Z");
+    expect(await weeks()).toEqual([`${LAST} changed`]);
+    await mark(LAST);
+    expect(await weeks()).toEqual([`${LAST} reviewed`]);
+    // Of the week before, which the coach compared it with.
+    await db
+      .update(dailyCheckins)
+      .set({ steps: 2 })
+      .where(and(eq(dailyCheckins.userId, clientId), eq(dailyCheckins.localDate, "2026-07-21")));
+    expect(await weeks()).toEqual([`${LAST} changed`]);
+  });
+
+  it("keeps a changed week for eight weeks", async () => {
+    await mark(LAST);
+    await train("2026-07-30T18:00:00Z");
+    for (const now of [MONDAY, "2026-08-10T09:00:00Z", "2026-09-21T09:00:00Z"]) {
+      at(now);
+      expect(await weeks()).toContain(`${LAST} changed`);
+    }
+    // After that only the review screen says so.
+    at("2026-09-28T09:00:00Z");
+    expect(await weeks()).not.toContain(`${LAST} changed`);
+    const { review } = await coach.reviews.week({ clientId, date: LAST });
+    expect(review.changedSince).toBe(true);
+  });
+
+  it("says so of both weeks that a late workout changed", async () => {
+    await terms({ acceptedAt: past });
+    for (const weekStart of [START, "2026-07-13", "2026-07-20", LAST]) await mark(weekStart);
+    await train("2026-07-14T18:00:00Z");
+    expect(await row()).toMatchObject({
+      week: { weekStart: "2026-07-20", status: "changed" },
+      older: [{ weekStart: "2026-07-13", status: "changed" }],
+      newer: null,
+    });
+  });
+
+  it("does not call the oldest week changed for what came before it", async () => {
+    await terms({ startDate: "2026-05-04", acceptedAt: past });
+    await logged("2026-06-02");
+    await train("2026-06-03T18:00:00Z");
+    // The eighth of the weeks that ended.
+    await mark("2026-06-08");
+    expect((await weeks()).filter((one) => one.startsWith("2026-06-08"))).toEqual([]);
+  });
+
+  it("keeps a reviewed week whose newer text was not published, at any age", async () => {
+    await mark(LAST);
+    const draft = (was: string, text: string) =>
+      coach.reviews.saveDraft({ clientId, weekStart: LAST, was, text });
+    await draft("Well done", "More");
+    expect((await row()).week).toMatchObject({ status: "unpublished", draft: true });
+    at("2026-12-07T09:00:00Z");
+    expect(await weeks()).toContain(`${LAST} unpublished`);
+    // The client still reads the text that the coach took out.
+    await draft("More", "");
+    expect((await row()).older.at(-1)).toMatchObject({ status: "unpublished", draft: false });
+    // Typed back, so there is nothing to publish.
+    await draft("", "Well done");
+    expect(await weeks()).not.toContain(`${LAST} unpublished`);
+    await draft("Well done", "More");
+    await mark(LAST, "More");
+    expect(await weeks()).not.toContain(`${LAST} unpublished`);
+  });
+
+  it("calls a week with both changed, and does not hide the text", async () => {
+    await mark(LAST);
+    await train("2026-07-30T18:00:00Z");
+    await coach.reviews.saveDraft({ clientId, weekStart: LAST, was: "Well done", text: "More" });
+    expect((await row()).week).toMatchObject({ status: "changed", draft: true });
+  });
+
+  it("calls a review of an older release reviewed", async () => {
+    await mark(LAST);
+    await train("2026-07-30T18:00:00Z");
+    await db
+      .update(weeklyReviews)
+      .set({ reviewedVersion: "0-older" })
+      .where(eq(weeklyReviews.relationshipId, relationship.active));
+    expect(await weeks()).toEqual([`${LAST} reviewed`]);
+  });
+
+  it("takes no workout or target of one client for another", async () => {
+    for (const id of [person.client, person.sibling]) await mark(LAST, "", id);
+    await train("2026-07-30T18:00:00Z", person.sibling);
+    expect(await weeks()).toEqual([`${LAST} reviewed`]);
+    expect(await weeks(person.sibling)).toEqual([`${LAST} changed`]);
+    await mark(LAST, "", person.sibling);
+    await targets(START, 8000);
+    expect(await weeks()).toEqual([`${LAST} changed`]);
+    expect(await weeks(person.sibling)).toEqual([`${LAST} reviewed`]);
+  });
+
+  it("compares each client with their own numbers, zone and Check-in day", async () => {
+    const lisbon = { timeZone: "Europe/Lisbon", checkinWeekday: 1, acceptedAt: past };
+    const tokyo = { timeZone: "Asia/Tokyo", checkinWeekday: 3, acceptedAt: past };
+    // The first minutes of a week and the last evening of it, in both places.
+    const times = ["2026-07-21T15:30", "2026-07-26T23:30", "2026-07-28T14:30", "2026-08-02T18:00"];
+    for (const id of [person.client, person.sibling]) {
+      for (const time of times) await train(`${time}:00Z`, id);
+    }
+    await targets(START, 8000);
+    await targets(START, 5000, "sibling");
+    // Of a later week, so they are not in the one that was marked.
+    await targets("2026-08-10", 1);
+    await targets("2026-08-12", 2, "sibling");
+    for (const [first, second] of [
+      [lisbon, tokyo],
+      [tokyo, lisbon],
+    ]) {
+      await terms(first);
+      await terms(second, "sibling");
+      for (const id of [person.client, person.sibling]) {
+        const { week, newer } = await row(id);
+        const { weekStart } = newer ?? week!;
+        await mark(weekStart, "Well done", id);
+        const all = [(await row(id)).week, ...(await row(id)).older];
+        // Marked and not changed, so it is not among those that need a look.
+        expect(all.filter((one) => one?.weekStart === weekStart)).toEqual([]);
+      }
+    }
+  });
+
+  // The two screens may not disagree about one week. `reviews.integration.test.ts` asks
+  // the same after every kind of change.
+  it("agrees with the review screen, also in the week of the start", async () => {
+    const both = async () => {
+      const { review } = await coach.reviews.week({ clientId, date: LAST });
+      const listed = (await weeks()).includes(`${LAST} changed`);
+      return { shown: review.changedSince, listed };
+    };
+    await answered(LAST);
+    for (let n = 0; n < 14; n++) await logged(addDays("2026-07-20", n), 1000 + n);
+    await train("2026-07-22T18:00:00Z");
+    await train("2026-07-30T18:00:00Z");
+    await targets(START, 8000);
+    // The first days of the last two are hidden.
+    for (const startDate of [START, LAST, "2026-07-29"]) {
+      await terms({ startDate });
+      await mark(LAST);
+      expect(await both()).toEqual({ shown: false, listed: false });
+    }
+    await terms({ startDate: "2026-07-30" });
+    expect(await both()).toEqual({ shown: true, listed: true });
   });
 });

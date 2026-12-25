@@ -228,6 +228,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       expect((await seen()).version !== version).toBe(isOther);
     });
 
+    // The inbox reads the rows of all clients at once, and may not come to another answer.
+    it.each(CHANGES)("after %s, the inbox says of a marked week: %s", async (_, isOther, change) => {
+      await mark();
+      await change();
+      const row = (await coach.reviews.inbox()).find((one) => one.clientId === clientId)!;
+      const listed = [row.week, ...row.older].find((one) => one?.weekStart === WEEK)!;
+      expect(listed.status).toBe(isOther ? "changed" : "reviewed");
+      expect((await seen()).review.changedSince).toBe(isOther);
+    });
+
     it("is another one after a set of a workout changed", async () => {
       const sessionId = await train("2026-08-01T18:00:00Z");
       const [exercise] = await db

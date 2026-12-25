@@ -321,14 +321,20 @@ const InboxWeekOutput = z.object({
   /**
    * - `ready`: never marked, or opened again. The client answered, or cannot any more.
    * - `waiting`: the client can still answer. Only the last week that ended.
+   * - `changed`: marked, and something of it is not what the coach marked. Only of the
+   *   last eight weeks that ended.
+   * - `unpublished`: marked, and the coach typed another text since.
    * - `reviewed`: marked. Only the last week that ended.
    */
-  status: z.enum(["ready", "waiting", "reviewed"]),
+  status: z.enum(["ready", "waiting", "changed", "unpublished", "reviewed"]),
   /** Whether the weekly check-in was sent. */
   checkin: z.boolean(),
   /** The days that hold something. Null: too old to count. */
   daysLogged: z.number().nullable(),
-  /** The coach typed something that was not published. */
+  /**
+   * The text box holds something that was not published. It can be true of any status but
+   * `reviewed`, and it is false for a text that was cleared.
+   */
   draft: z.boolean(),
   /** The coach opened it again, and did not mark it since. */
   reopened: z.boolean(),
