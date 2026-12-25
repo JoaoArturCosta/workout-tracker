@@ -471,12 +471,15 @@ describe("marking a week as reviewed", () => {
     ]);
     await user.click(within(note).getByRole("button", { name: "Go to the first change" }));
     expect(marked[0]).toHaveFocus();
+    const refusedToast = /^The numbers changed since you opened this week/;
+    expect(screen.getByText(refusedToast)).toBeVisible();
     // The coach has seen it now.
     await user.click(await markButton());
     expect(await screen.findByText("You marked this week on Feb 3, 2027.")).toBeVisible();
     expect(sent("mark")).toHaveLength(2);
     expect(all["c-ines"].reviewWeek(WEEK).review.published).toBe("Boa semana");
     await waitFor(() => expect(document.querySelector("mark")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(refusedToast)).toBeNull(), { timeout: 500 });
   });
 
   it("names a change that came with a look at the page, before anyone marks", async () => {

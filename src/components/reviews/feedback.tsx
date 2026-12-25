@@ -122,7 +122,7 @@ export function Feedback({
         <Textarea
           id={textId}
           aria-label={t("feedback")}
-          rows={6}
+          className="min-h-36"
           value={text}
           aria-invalid={tooLong}
           aria-describedby={tooLong ? errorId : undefined}

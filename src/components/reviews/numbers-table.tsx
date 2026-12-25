@@ -61,9 +61,9 @@ export function NumbersTable({
           </th>
           {head(t("thisWeek"))}
           {head(t("lastWeek"))}
-          {head(t("change"), CHANGE)}
+          {head(t("change"), "col-start-3")}
           {head(t("target"), "col-start-4 row-start-1")}
-          {head(t("difference"), DIFFERENCE)}
+          {head(t("difference"), "col-start-4")}
         </tr>
       </thead>
       <tbody role="rowgroup" className="block divide-y border-y md:table-row-group">

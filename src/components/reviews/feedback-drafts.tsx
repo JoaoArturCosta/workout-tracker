@@ -16,11 +16,15 @@ import {
   type WeekOfClient,
 } from "@/components/reviews/feedback-boxes";
 import type { ReviewWeek } from "@/components/reviews/types";
+import { toast } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import { holdReload } from "@/lib/app-update";
 import { api, type RouterInputs } from "@/lib/trpc";
 
 const FeedbackContext = createContext<FeedbackBoxes | null>(null);
+
+/** One toast for all failures here. It goes when the next save or mark succeeds. */
+const FAILURE = "feedback";
 
 /** The key of `coach.reviews.week` with its input, as tRPC makes it. */
 type WeekKey = readonly [unknown, { input?: RouterInputs["coach"]["reviews"]["week"] }?];
@@ -76,6 +80,7 @@ export function FeedbackDrafts({ children }: { children: ReactNode }) {
     return createFeedbackBoxes({
       saveDraft: async (written) => {
         await saveDraft.mutate(written);
+        toast.dismiss(FAILURE);
         await noteStored(queryClient, written, (now) => ({
           ...now,
           text: written.text,
@@ -84,6 +89,7 @@ export function FeedbackDrafts({ children }: { children: ReactNode }) {
       },
       mark: async (written) => {
         await mark.mutate(written);
+        toast.dismiss(FAILURE);
         await noteStored(queryClient, written, () => ({
           text: written.text,
           published: written.text || null,
@@ -96,7 +102,7 @@ export function FeedbackDrafts({ children }: { children: ReactNode }) {
       readText: async ({ clientId, weekStart }) =>
         (await week.query({ clientId, date: weekStart })).review.text,
       report: (error, { clientId }) => {
-        report(error, { id: "feedback" });
+        report(error, { id: FAILURE });
         readAgain(queryClient, clientId);
       },
     });

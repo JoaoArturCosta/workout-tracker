@@ -58,6 +58,7 @@ export function DraftFields<Name extends FieldName>({
               // The two rows are the grid's own, so a label on two lines moves its neighbour too.
               className={cn(
                 "row-span-2 grid grid-rows-subgrid gap-2",
+                readOnly && "[&_input]:bg-muted [&_textarea]:bg-muted",
                 long && (compact ? "col-span-2" : "sm:col-span-2")
               )}
             >
