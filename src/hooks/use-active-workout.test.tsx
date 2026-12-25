@@ -127,7 +127,7 @@ describe("useActiveWorkout", () => {
     expect(screen.getAllByText(sentence, inToast)).toHaveLength(1);
   });
 
-  it.fails("shows the refusal of a change that the page before it still had to save", async () => {
+  it("shows the refusal of a change that the page before it still had to save", async () => {
     const { enqueue, beginAttempt } = store;
     const [save, read, answer] = [1, 2, 3].map(() => Promise.withResolvers<void>());
     vi.spyOn(store, "enqueue").mockImplementation(async (...change) => {
