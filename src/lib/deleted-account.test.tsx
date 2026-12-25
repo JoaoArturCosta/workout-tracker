@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AccountScope } from "@/components/providers";
 import { LocaleProvider } from "@/components/locale-provider";
-import { deleteOfflineDb, getDeviceId } from "@/lib/offline-workouts/db";
+import { deleteOfflineDb, getDeviceId, transact } from "@/lib/offline-workouts/db";
 import {
   complete,
   DEVICE_A,
@@ -236,6 +236,23 @@ describe("a device that learns of a deleted account", () => {
     open();
     await waitFor(async () => expect(await stored(ANA)).toBe(false));
     await waitFor(() => expect(cookie).toBeNull());
+  });
+
+  it("does not leave the page before the removal has ended", async () => {
+    let release = false;
+    // As a save in another tab does, which the removal has to wait for.
+    const save = transact(["snapshots"], async (tx) => {
+      while (!release) await tx.objectStore("snapshots").count();
+    });
+    sayDeleted();
+    open();
+    await waitFor(() => expect(local.getItem("accounts-to-forget")).not.toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(replace).not.toHaveBeenCalled();
+    expect(cookie).toBe(ANA);
+    release = true;
+    await save;
+    await expectForgotten();
   });
 
   it("removes the data and leaves also when it cannot sign out", async () => {

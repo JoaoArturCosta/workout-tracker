@@ -96,6 +96,29 @@ it("finds the owner in a queued change or an archive when the workout is gone", 
   expect(sessions(syncMetadata)).toEqual(new Set([id(6)]));
 });
 
+it("goes by the workout itself when what is stored beside it names someone else", async () => {
+  const conflicted = id(3);
+  await seed(USER_A, ofA);
+  // The server gave this workout to Bea after the archive of Ana's changes was made.
+  await transact(["snapshots", "outbox"], async (tx) => {
+    const workout = serverWorkout({ id: conflicted, userId: USER_B });
+    const store = tx.objectStore("snapshots");
+    await store.put({ ...(await store.get(conflicted))!, data: workout });
+    await tx.objectStore("outbox").clear();
+  });
+  const before = await contents();
+  expect(before.recovery).toHaveLength(1);
+
+  await removeWorkoutsOf(USER_A);
+  const { snapshots, recovery } = await contents();
+  expect(snapshots).toEqual([expect.objectContaining({ sessionId: conflicted })]);
+  expect(recovery).toEqual(before.recovery);
+
+  await removeWorkoutsOf(USER_B);
+  const after = await contents();
+  expect([...after.snapshots, ...after.recovery]).toEqual([]);
+});
+
 it("takes the changes of older versions, which name nobody, with their workout", async () => {
   await seed(USER_A, ofA);
   await transact(["outbox"], async (tx) => {

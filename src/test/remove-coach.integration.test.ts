@@ -75,11 +75,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
       asClient,
       athleteIds.coachOther.templateId,
     ]);
-    const [shared, unused] = [randomUUID(), randomUUID()];
+    const [shared, trained, unused] = [randomUUID(), randomUUID(), randomUUID()];
     await pool.query(
       `insert into exercises (id, user_id, name, muscle_group, is_custom)
-        values ($1, $3, 'Shared', 'back', null), ($2, $3, 'Unused', 'back', true)`,
-      [shared, unused, person.coachOther]
+        values ($1, $4, 'Shared', 'back', null), ($2, $4, 'Unused', 'back', true),
+          ($3, $4, 'Trained', 'back', true)`,
+      [shared, unused, trained, person.coachOther]
+    );
+    // The client trained with it once, and no template has it any more.
+    await pool.query(
+      `insert into session_exercises (session_id, exercise_id, exercise_name, order_index, mode, reps_min, reps_max)
+        values ($1, $2, 'Trained', 7, 'Reps', 5, 8)`,
+      [athleteIds.otherClient.sessionId, trained]
     );
     await pool.query(
       `insert into template_exercises (template_id, exercise_id, order_index, sets, mode, reps_min, reps_max)
@@ -89,7 +96,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
     await pool.query("insert into verification_tokens values ($1, 'theirs', now())", [
       `coachOther@${BLOCK}.invalid`,
     ]);
-    return { shared };
+    return { shared, trained };
   };
 
   it("shows what would go and what stays, and writes nothing", async () => {
@@ -111,7 +118,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
         "  The name, the email address, the picture and the settings",
         "Stays:",
         "  Clients, with their check-ins, reviews and records of consent: 1",
-        "  Exercises that others use, without an owner: 1",
+        "  Exercises that others use, without an owner: 2",
         "  The empty account, which the rows of the clients name",
         `Nothing written. To remove this coach, add --apply --user-id ${world.person.coachOther} --confirm ${target}`,
       ].join("\n")
@@ -121,7 +128,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
   });
 
   it("removes everything of the coach, and nothing of a client", async () => {
-    const { shared } = await prepare();
+    const { shared, trained } = await prepare();
     const { pool } = own;
     const userId = world.person.coachOther;
     const before = await snapshot(pool);
@@ -130,6 +137,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
       `users ${userId}`,
       `coach_profiles ${userId}`,
       `exercises ${shared}`,
+      `exercises ${trained}`,
       ...(await rowsOf(pool, before, world.person.otherClient)),
     ]);
     const theirs = (await rowsOf(pool, before, userId)).filter((row) => !kept.has(row));
@@ -171,9 +179,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
           name: `exercises ${shared}`,
           to: expect.objectContaining({ name: "Shared", user_id: null, is_custom: true }),
         },
+        {
+          name: `exercises ${trained}`,
+          to: expect.objectContaining({ name: "Trained", user_id: null, is_custom: true }),
+        },
       ])
     );
-    expect(changed).toHaveLength(3);
+    expect(changed).toHaveLength(4);
     const texts = [`coachOther@${BLOCK}`, `${BLOCK}-coachOther-`, "Their own goal", "Unused"];
     expect(await columnsWith(pool, texts)).toEqual([]);
 

@@ -234,6 +234,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("deleting an account", () => {
     expect(rows).toEqual([]);
   });
 
+  it("writes no line for a deletion that fails at the very end", async () => {
+    const { pool } = own;
+    // It fails while it commits, after every statement went well.
+    await pool.query(`
+      create function refuse_late() returns trigger language plpgsql as
+        $$ begin raise exception 'too late'; end $$;
+      create constraint trigger refuse_late after insert on deleted_accounts
+        deferrable initially deferred for each row execute function refuse_late()`);
+    try {
+      const before = await snapshot(pool);
+      await expect(as("solo").account.delete()).rejects.toThrow();
+      expect(compare(before, await snapshot(pool))).toEqual({ removed: [], added: [], changed: [] });
+      expect(info).not.toHaveBeenCalled();
+    } finally {
+      await pool.query("drop trigger refuse_late on deleted_accounts; drop function refuse_late");
+    }
+    await as("solo").account.delete();
+    expect(info).toHaveBeenCalledOnce();
+  });
+
   it("writes no record of someone who was never there", async () => {
     const unknown = appRouter.createCaller(
       createTestContext({ db: own.db, userId: world.unknown })

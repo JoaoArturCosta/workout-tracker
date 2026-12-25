@@ -43,8 +43,7 @@ const envSchema = z.object({
     })
     .optional(),
 
-  // Turns off that devices remove the data of a deleted account: they only sign out
-  // then. Any value but "on" does, so that a slip in a hurry cannot leave it on.
+  // Turns off that devices are told of a deleted account and remove its data. Any value but "on" does, so that a slip in a hurry cannot leave it on.
   DELETED_ACCOUNT_WIPE: z
     .string()
     .optional()

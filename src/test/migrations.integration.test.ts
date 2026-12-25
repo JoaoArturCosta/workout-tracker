@@ -51,10 +51,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
   it("build the database from nothing, in the order of the journal", async () => {
     await apply();
     const client = await connect();
-    const { rows } = await client
-      .query("select count(*)::int as applied from drizzle.__drizzle_migrations")
-      .finally(() => client.end());
-    expect(rows).toEqual([{ applied: journal.entries.length }]);
+    try {
+      const { rows } = await client.query(
+        "select count(*)::int as applied from drizzle.__drizzle_migrations"
+      );
+      expect(rows).toEqual([{ applied: journal.entries.length }]);
+      // Supabase opens a table without row security to anyone who has its public key.
+      const { rows: open } = await client.query(
+        `select relname from pg_class c where relnamespace = 'public'::regnamespace and relkind = 'r'
+           and (not relrowsecurity or exists (select from pg_policy where polrelid = c.oid))`
+      );
+      expect(open).toEqual([]);
+      const { rowCount } = await client.query(
+        "select from pg_class where oid = 'public.deleted_accounts'::regclass and relrowsecurity"
+      );
+      expect(rowCount).toBe(1);
+    } finally {
+      await client.end();
+    }
   });
 
   it("the one for Coached templates gives up when a workout holds a table", async () => {

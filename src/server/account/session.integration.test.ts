@@ -232,6 +232,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
     expect(reads).toEqual([]);
   });
 
+  it("lets nobody keep a copy of an answer about a session that is not to be used", async () => {
+    const cacheOf = async (userId: string) => {
+      const headers = { cookie: await cookieOf(userId) };
+      const response = await handleAuth(new Request(`${origin}/api/auth/session`, { headers }));
+      return [response.status, response.headers.get("cache-control")];
+    };
+    const never = "private, no-store";
+    for (const userId of [deleted, unknown, removed]) {
+      expect(await cacheOf(userId)).toEqual([200, never]);
+    }
+    env.DELETED_ACCOUNT_WIPE = false;
+    expect(await cacheOf(deleted)).toEqual([200, never]);
+    const pool = new Pool({ connectionString: "postgresql://nobody@127.0.0.1:1/none" });
+    target.db = drizzle(pool, { schema });
+    expect(await cacheOf(here)).toEqual([503, never]);
+    await pool.end();
+  });
+
   it("knows a restored account by its row, whatever the record says", async () => {
     const cookie = await cookieOf(restored);
     expect((await call("template.getAll", { cookie })).status).toBe(200);
