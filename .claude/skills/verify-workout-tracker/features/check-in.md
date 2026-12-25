@@ -146,7 +146,7 @@ Preconditions:
   ```bash
   numbers() { "$1" eval "[...document.querySelectorAll('dl')].find((list) => list.innerText.includes('Weight change')).innerText"; } # person
   own() { client eval "[...document.querySelectorAll('dl > div')].filter((row) => !/^(Weight change|Water)/.test(row.innerText)).map((row) => row.querySelector('dd').innerText.split(' ')[0]).join(' ')"; }
-  seen() { coach eval "[...document.querySelectorAll('table[aria-label=\"This week\"] tbody tr')].map((row) => row.querySelector('td').innerText).join(' ')"; }
+  seen() { coach eval "[...document.querySelectorAll('table[aria-label=\"This week\"] tbody tr:has(th)')].map((row) => row.querySelector('td').innerText).join(' ')"; }
   coach open "$CLIENT"; profile; coach wait --text "Private notes"; coach find label "Private notes" fill "Ligar na sexta"
   coach find role tab click --name "Check-ins"; coach wait 'table[aria-label=Weeks]'; [ "$(coach get count 'table[aria-label=Weeks] tbody tr')" = 2 ]; shoot coach checkin-coach-list-en
   profile; coach wait 300; coach eval "[...document.querySelectorAll('textarea')].some((field) => field.value === 'Ligar na sexta')" | grep -q true

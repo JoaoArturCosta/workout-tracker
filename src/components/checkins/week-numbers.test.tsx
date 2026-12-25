@@ -40,6 +40,13 @@ describe("the numbers of a week", () => {
     expect(row("Sleep")).toEqual(["7.8 h", "2 days. Target: 7.5 h (+0.3)"]);
   });
 
+  it("give the average weight both decimals, as the coach reads it", () => {
+    const { summary, ...rest } = week();
+    const averages = { ...summary.averages, weightKg: { average: 80.4, days: 2 } };
+    render(<WeekNumbers week={{ ...rest, summary: { ...summary, averages } }} />);
+    expect(row("Weight")).toEqual(["80.40 kg", "2 days"]);
+  });
+
   it("have a verdict on steps, cardio and workouts only", () => {
     render(<WeekNumbers week={week()} />);
     expect(row("Steps per day")).toEqual(["8500", "2 days. Target: 9000", "Not met"]);

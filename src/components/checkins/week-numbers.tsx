@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import type { ComparedField } from "@/lib/checkins/summary";
 import { DAY_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
 import type { TargetValues } from "@/lib/coaching/profile";
-import { formatDifference, formatPlainDate } from "@/lib/i18n/format";
+import { formatDifference, formatPlainDate, formatWeightAverage } from "@/lib/i18n/format";
 import type { RouterOutputs } from "@/lib/trpc";
 
 type OwnWeek = RouterOutputs["checkin"]["week"];
@@ -60,10 +60,12 @@ export function WeekNumbers({
     });
   };
 
+  const weight = averages.weightKg.average;
   const rows: Row[] = [
     {
       name: text.name("weightKg"),
-      value: day("weightKg", averages.weightKg.average),
+      value:
+        weight === null ? null : text.withUnit("weightKg", formatWeightAverage(locale, weight)),
       about: [days(averages.weightKg.days)],
     },
     {

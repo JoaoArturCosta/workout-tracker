@@ -53,7 +53,7 @@ Preconditions:
   [ "$(coach get count 'table[aria-label=Weeks] tbody tr')" = 8 ]; shoot coach review-list-en
   coach find role button click --name "Earlier weeks"; coach wait --fn "document.querySelectorAll('table[aria-label=Weeks] tbody tr').length === 9"
   coach click "a[href$='/weeks/$WEEK']"; coach wait --text "Feedback on the week before"; shoot coach review-open-en
-  coach eval "[...document.querySelectorAll('table[aria-label=\"This week\"] tbody tr')].map((row) => row.querySelector('td').innerText).join(' ')" > "$EVIDENCE/review-coach.txt"
+  coach eval "[...document.querySelectorAll('table[aria-label=\"This week\"] tbody tr:has(th)')].map((row) => row.querySelector('td').innerText).join(' ')" > "$EVIDENCE/review-coach.txt"
   client open $BASE/check-in; client wait "button[aria-pressed][aria-label^='$(words "$WEEK")']"; client click "button[aria-pressed][aria-label^='$(words "$WEEK")']"; client wait 500
   client eval "[...document.querySelectorAll('dl > div')].filter((row) => !/^(Weight change|Water)/.test(row.innerText)).map((row) => row.querySelector('dd').innerText.split(' ')[0]).join(' ')" > "$EVIDENCE/review-client.txt"; diff "$EVIDENCE/review-client.txt" "$EVIDENCE/review-coach.txt"
   ```
