@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ACCOUNT_HEADER } from "@/lib/account-header";
 import type { Database } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import { deletedAccounts, users } from "@/lib/db/schema";
+import { coachProfiles, coachingRelationships, deletedAccounts, users } from "@/lib/db/schema";
 import { encodeSessionToken, sessionCookieName } from "@/server/auth/session-cookie";
 import { ownDatabase } from "@/test/scratch-database";
 
@@ -39,6 +39,9 @@ const here = id(1);
 const deleted = id(2);
 const restored = id(3);
 const unknown = id(4);
+/** A coach whom the script removed, and someone who only has no address. */
+const removed = id(5);
+const nameless = id(6);
 
 const name = sessionCookieName(origin);
 const cookieOf = async (userId: string) =>
@@ -85,7 +88,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
     await own.db.insert(users).values([
       { id: here, email: "here@session.invalid" },
       { id: restored, email: "restored@session.invalid" },
+      { id: removed, removedAt: new Date() },
+      { id: nameless },
     ]);
+    await own.db.insert(coachProfiles).values({ userId: removed, displayName: "Removed" });
     await own.db.insert(deletedAccounts).values([{ userId: deleted }, { userId: restored }]);
   }, 60_000);
   afterAll(() => own?.remove());
@@ -172,6 +178,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("no deletion record"), {
       userId: unknown,
     });
+  });
+
+  describe("of a removed coach", () => {
+    it.each([
+      ["a read", "template.getAll", undefined],
+      ["the client list", "coach.clients.list", undefined],
+      ["a new invite", "coach.invites.create", { label: "Ana", startDate: "2027-01-04", checkinWeekday: 1 }],
+      ["a deletion", "account.delete", {}],
+    ])("refuses %s, and says nothing about a deletion", async (_, path, body) => {
+      const cookie = await splitCookieOf(removed);
+      const init = body && { method: "POST", body: JSON.stringify(body) };
+      const answer = await call(path, { cookie }, init);
+      expect(answer).toMatchObject({ status: 401, error: unauthorized });
+      expect(answer.error.deletedAccountId ?? null).toBeNull();
+      expect(await own.db.select().from(coachingRelationships)).toEqual([]);
+      expect(await own.db.select().from(deletedAccounts)).toHaveLength(2);
+    });
+
+    it("ends the session, never renews it, and logs one line", async () => {
+      const answer = await session(await splitCookieOf(removed));
+      expect(answer).toMatchObject({ status: 200, body: null });
+      expect(answer.cleared.sort()).toEqual([`${name}.0`, `${name}.1`]);
+      expect(answer.set).toHaveLength(2);
+      expect(errors.mock.calls).toEqual([["Signed out a removed coach", { userId: removed }]]);
+      // Nothing about them is asked but the row.
+      expect(reads).toHaveLength(1);
+    });
+  });
+
+  it("keeps someone without an address signed in, whom nobody removed", async () => {
+    const cookie = await cookieOf(nameless);
+    expect((await call("template.getAll", { cookie })).status).toBe(200);
+    const answer = await session(cookie);
+    expect(answer.body.user.id).toBe(nameless);
+    expect(answer.cleared).toEqual([]);
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it("signs out an id that no account can have, and asks nothing about it", async () => {

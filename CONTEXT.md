@@ -139,7 +139,7 @@ The id of a deleted account and the time, and nothing else. The person's other d
 _Avoid_: Tombstone, audit log
 
 **Removed coach**:
-A Coach with former Clients whose own training, check-ins, name and address a script removed at their request. The empty account stays, because the Clients' data hangs on it.
+A Coach with former Clients whose own training, check-ins, name and address a script removed at their request. The empty account stays, because the Clients' data hangs on it, and it is marked as removed. Nobody can be signed in to it.
 _Avoid_: Deleted coach, inactive coach
 
 **Invite**:

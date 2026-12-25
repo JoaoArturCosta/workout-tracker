@@ -22,7 +22,11 @@ import {
 
 export const AUTH_BASE_PATH = "/api/auth";
 
-/** The app asks Google who someone is, once. So it keeps none of the tokens it gets. */
+/**
+ * The app asks Google who someone is, once. So it keeps none of the tokens it gets. And a
+ * removed coach is nobody here: Auth.js links a Google account to the user of the cookie
+ * that is left, and that person could then never sign in.
+ */
 function adapter(): Adapter {
   const drizzle: Adapter = DrizzleAdapter(db, {
     usersTable: users,
@@ -32,6 +36,10 @@ function adapter(): Adapter {
   });
   return {
     ...drizzle,
+    getUser: async (id) => {
+      const user = await drizzle.getUser?.(id);
+      return user && !(user as typeof users.$inferSelect).removedAt ? user : null;
+    },
     linkAccount: (account) =>
       drizzle.linkAccount?.({
         ...account,

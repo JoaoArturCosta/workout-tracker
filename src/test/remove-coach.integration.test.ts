@@ -134,7 +134,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
     ]);
     const theirs = (await rowsOf(pool, before, userId)).filter((row) => !kept.has(row));
     const { code, text } = await run("coachOther", ...applyTo("coachOther"));
-    expect(text).toContain(`Done. Coach ${userId} is removed.`);
+    // The operator keeps this line for a restore.
+    expect(text.split("\n").at(-1)).toBe(
+      `Coach removed: ${userId}. Keep this id: after a restored backup they have to go again.`
+    );
     expect(code).toBe(0);
 
     const after = await snapshot(pool);
@@ -157,6 +160,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
             image: null,
             locale: null,
             time_zone: null,
+            removed_at: expect.anything(),
           },
         },
         {
@@ -177,8 +181,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("remove-coach", () => {
     const { templateId } = world.athleteIds.otherClient;
     const template = await caller("otherClient").template.getById({ id: templateId });
     expect(template.template_exercises).toHaveLength(2);
-    const again = await run("coachOther");
-    expect(again.text).toContain("Refused: 0 accounts have this email.");
+    // Only a deletion of the app writes a record, and only that makes a device forget.
+    expect((await pool.query("select from deleted_accounts")).rowCount).toBe(0);
+
+    for (const more of [["--user-id", userId], applyTo("coachOther")]) {
+      const again = await run("coachOther", ...more);
+      expect(again.text).toContain(`This coach is already removed: ${userId}`);
+      expect(again.code).toBe(0);
+    }
+    const byAddress = await run("coachOther");
+    expect(byAddress.text).toContain("Refused: 0 accounts have this email.");
+    expect(byAddress.text).toContain("add --user-id <id>");
+    expect(byAddress.code).toBe(1);
+    expect(compare(after, await snapshot(pool))).toEqual(NO_CHANGE);
   });
 
   it.each([

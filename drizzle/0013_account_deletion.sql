@@ -1,11 +1,17 @@
 -- Apply this while nobody trains. It gives up after 3 seconds of waiting for a lock, for
 -- each lock, and then changes nothing. Until it gives up or ends, nobody can write to the
--- tables of the first list, and nobody can even read those of the second.
+-- tables that are locked first, and nobody can even read those of the last two lists. The
+-- app reads "users" on every request of a signed-in person, so it stands still meanwhile.
 SET LOCAL lock_timeout = '3s';--> statement-breakpoint
 -- Added by hand: every lock at once, in the order in which a sync and a push take theirs.
--- So this waits for one that is running, and does not deadlock with it.
-LOCK TABLE "accounts", "sessions", "coaching_relationships", "coaching_consents", "workout_sessions" IN SHARE MODE;--> statement-breakpoint
+-- So this waits for one that is running, and does not deadlock with it. "users" comes last,
+-- because almost every save ends up holding it, through the key that names the person. A
+-- start can hold it before "workout_sessions", but it holds its template before both.
+LOCK TABLE "accounts", "sessions", "coaching_relationships", "coaching_consents" IN SHARE MODE;--> statement-breakpoint
+LOCK TABLE "workout_templates" IN EXCLUSIVE MODE;--> statement-breakpoint
+LOCK TABLE "workout_sessions" IN SHARE MODE;--> statement-breakpoint
 LOCK TABLE "rest_periods", "readiness_attempts", "delivery_events" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
+LOCK TABLE "users" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 CREATE TABLE "deleted_accounts" (
 	"user_id" uuid PRIMARY KEY NOT NULL,
 	"deleted_at" timestamp DEFAULT now() NOT NULL
@@ -16,6 +22,7 @@ ALTER TABLE "delivery_events" DROP CONSTRAINT "delivery_events_rest_period_id_re
 --> statement-breakpoint
 ALTER TABLE "delivery_events" DROP CONSTRAINT "delivery_events_readiness_attempt_id_readiness_attempts_id_fk";
 --> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "removed_at" timestamp;--> statement-breakpoint
 ALTER TABLE "delivery_events" ADD CONSTRAINT "delivery_events_rest_period_id_rest_periods_id_fk" FOREIGN KEY ("rest_period_id") REFERENCES "public"."rest_periods"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "delivery_events" ADD CONSTRAINT "delivery_events_readiness_attempt_id_readiness_attempts_id_fk" FOREIGN KEY ("readiness_attempt_id") REFERENCES "public"."readiness_attempts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 -- Added by hand: events whose rest or readiness test is gone. Nothing names their owner.

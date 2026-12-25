@@ -15,6 +15,7 @@ A person deletes their account and it is gone when the answer arrives. One trans
 - **A coach who has or ever had a client is refused** with `COACH_HAS_CLIENTS`, whatever the status of the relationship is now. The check-ins and the feedback of those clients hang on the coach's rows. The keys to `coach_profiles` and from it are `restrict`, so a bug in this check fails and deletes nothing.
 - A coach with only open first invites can go. Nobody accepted them, so they hold no data of a client.
 - `scripts/remove-coach.ts` removes the others by hand. It keeps the account without a name, and the rows of the clients.
+- It marks that account with `users.removed_at`, and only this makes someone a removed coach. We rejected to tell it from a missing address: Google can leave the address out, and that person would be locked out. We rejected a row in `deleted_accounts`: the account is still there, so the record would be false, and a restore would try to delete it.
 
 ## Locks
 
@@ -31,6 +32,7 @@ A person deletes their account and it is gone when the answer arrives. One trans
 A session is a signed cookie that lasts 30 days, so deleting the rows ends none of them. `src/server/account/session-check.ts` looks the account up for each signed-in request.
 
 - **An account with a user row is signed in, whatever the records say.** A restored account is an account. The record is read only when the user is missing.
+- **A row with `removed_at` is nobody's account.** Its sessions end, no device removes anything, and a new sign-in with Google opens a new account. Auth.js would link the Google account to the user that a leftover cookie names, so the adapter does not find a removed one.
 - **No user and a record:** the session endpoint and every tRPC request answer `ACCOUNT_DELETED` with the id. **No user and no record:** the request counts as signed out, and a log line says so. No device removes anything for it.
 - **No answer from the database within 2 seconds:** 503, and the cookie stays. An outage signs nobody out. The app then does what it does without a connection: it keeps the session it has and shows the stored workouts. The limit is there because the app shows nothing until the session endpoint answers, and a database that is slow, not down, would leave every signed-in person on that empty page.
 - The check asks about the account that the request names, which is the one its tab shows. The cookie can already belong to someone else.

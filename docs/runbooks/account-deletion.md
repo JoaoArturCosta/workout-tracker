@@ -9,8 +9,9 @@ Each deletion writes a row to `deleted_accounts` (the id and the time) and one l
 
 ## Before and after the deploy
 
-1. Apply migration `0013` first. Without `deleted_accounts` a session whose account is gone
-   gets a 503. Everyone else is not affected.
+1. Apply migration `0013` first. The new code reads `users.removed_at` on every request of a
+   signed-in person, so without it they all get a 503. This also holds for a preview that
+   uses the same database. The code that runs now works with the new columns.
 2. After the deploy, clear the Google tokens that earlier sign-ins stored. Start with a dry
    run, which prints the target and two counts:
 
@@ -40,6 +41,7 @@ The log lines that matter:
 | --- | --- |
 | `Account deleted` | Someone deleted their account. |
 | `Signed out an account that is gone and has no deletion record` | A session without a user and without a record. Many of these at once mean a wrong database address, a restored backup, or a role that reads no rows. No device removed anything. |
+| `Signed out a removed coach` | Someone still had a session of a coach whom the script removed. It is over now. No device removed anything. |
 | `Session check failed` | The database did not answer within 2 seconds. The app answered 503 and signed nobody out. People see what they see without a connection: their stored workouts. |
 
 ## Remove a coach
@@ -52,8 +54,9 @@ own training, check-ins, name and address, and keeps the rows of the clients.
    account.
 2. End the coaching of every Active client and cancel every open invite. The coach does
    this in the app, or each client ends it on their side. The script refuses until then.
-3. Ask the coach to sign out on every device. A browser that stays signed in still opens
-   the empty account until its session ends. It shows nothing of a client.
+3. Tell the coach that every device of theirs will be signed out, and that a device keeps the
+   workouts it stored. The app shows those to nobody. To clear them, they remove the site's
+   data in the browser.
 4. Set the address in a variable of its own, and start with a dry run:
 
    ```sh
@@ -65,7 +68,14 @@ own training, check-ins, name and address, and keeps the rows of the clients.
    another machine it asks for `--confirm <user>@<host>:<port>/<database>`.
 5. Compare the account and the numbers with what you expect. Then run it again with the
    options it prints: `--apply --user-id <id> --confirm <target>`.
-6. Unset the variable.
+6. Copy the last line, `Coach removed: <id>`, to where you keep the notes of the app. If the
+   database is lost, only that line says that this coach has to go again.
+7. Unset the variable.
+
+The script sets `users.removed_at`. From then on the coach's sessions end at their next
+request, and none of them opens anything or makes an invite. To see whether a coach is
+removed, run the script with `--email <address> --user-id <id>`: it says so and changes
+nothing.
 
 What stays: the account's id without a name or an address, a coach profile named
 `Removed`, what the coach wrote about their clients, and the coach's name in each client's
@@ -79,11 +89,12 @@ before anyone can open the app.
 
 1. Close the app: nobody may write or sign in until step 6.
 2. Copy the records out of the database you are about to replace. If it is lost, collect
-   the ids from the `Account deleted` log lines instead, one line `<id>,<time>` for each.
+   the ids from the `Account deleted` log lines instead, one line `<id>,<time>` for each,
+   and those of removed coaches from the `Coach removed` lines you kept.
 
    ```sh
    psql "$ADDRESS" -c "\copy public.deleted_accounts to 'deleted-accounts.csv' csv"
-   psql "$ADDRESS" -c "\copy (select u.id from public.users u join public.coach_profiles c on c.user_id = u.id where u.email is null) to 'removed-coaches.csv' csv"
+   psql "$ADDRESS" -c "\copy (select id from public.users where removed_at is not null) to 'removed-coaches.csv' csv"
    ```
 
 3. Restore the backup, and apply the migrations that it lacks.
@@ -115,7 +126,8 @@ before anyone can open the app.
    commit;
    ```
 
-5. Remove each coach of `removed-coaches.csv` again, as above. The backup has their address:
+5. Run `scripts/remove-coach.ts` again for each coach of `removed-coaches.csv`, as above. They
+   have no row in `deleted_accounts`, so step 4 does not do it. The backup has their address:
    `select email from public.users where id = '<id>'`.
 6. Check that this answers 0, and open the app:
 

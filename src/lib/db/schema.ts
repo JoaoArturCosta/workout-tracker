@@ -85,6 +85,11 @@ export const users = pgTable("users", {
   locale: varchar("locale", { length: 10 }),
   /** An IANA name, as the browser last reported it. */
   timeZone: varchar("time_zone", { length: 64 }),
+  /**
+   * When a script removed this coach (`scripts/remove-coach.ts`). The row is left for the
+   * rows of their clients, and nobody can be signed in to it any more.
+   */
+  removedAt: timestamp("removed_at"),
 });
 users.enableRLS();
 

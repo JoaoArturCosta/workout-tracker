@@ -6,12 +6,13 @@ import { readTarget, Refusal, reportError } from "./read-target";
 
 // Removes a coach who has or had clients, which the app refuses. Everything about the
 // coach as a person goes. The account stays without a name and an address, because the
-// rows of the clients hang on it. Run it once without --apply, check what it shows, then
+// rows of the clients hang on it. It is marked as removed, which signs the coach out on
+// every device. Run it once without --apply, check what it shows, then
 // run it again as it says. The steps around it are in docs/runbooks/account-deletion.md.
 
 const USAGE = `Usage: REMOVE_COACH_DATABASE_URL=... tsx scripts/remove-coach.ts
   --email <email of the coach>
-  [--confirm <user>@<host>:<port>/<database>] [--apply --user-id <account id>]
+  [--confirm <user>@<host>:<port>/<database>] [--user-id <account id> [--apply]]
 It needs --confirm to write, and to read a database that is not on this machine.`;
 
 const readArguments = (argv: string[]) => {
@@ -96,7 +97,7 @@ const remove = async (client: Client, id: string) => {
   );
   await client.query(
     `update public.users set name = null, email = null, email_verified = null, image = null,
-      locale = null, time_zone = null where id = $1`,
+      locale = null, time_zone = null, removed_at = now() where id = $1`,
     [id]
   );
 };
@@ -135,6 +136,15 @@ export async function removeCoach(
       // Postgres itself refuses a write in a dry run.
       await client.query(apply ? "begin" : "begin read only");
       await client.query("set local lock_timeout = '5s'; set local statement_timeout = '60s'");
+      // Their address is gone, so only the id can still find them.
+      const { rowCount: already } = await client.query(
+        "select from public.users where id::text = $1 and removed_at is not null",
+        [userId ?? null]
+      );
+      if (already) {
+        print(`Nothing written. This coach is already removed: ${userId}`);
+        return 0;
+      }
       const { rows } = await client.query<{ id: string; coach: boolean }>(
         `select u.id, c.user_id is not null as coach
           from public.users u left join public.coach_profiles c on c.user_id = u.id
@@ -142,7 +152,10 @@ export async function removeCoach(
         [email]
       );
       if (rows.length !== 1) {
-        throw new Refusal(`${rows.length} accounts have this email.`);
+        const hint = " If you removed this coach before, add --user-id <id> to see it.";
+        throw new Refusal(
+          `${rows.length} accounts have this email.${rows.length ? "" : hint}`
+        );
       }
       const [{ id, coach }] = rows;
       print(`Account: ${id}`);
@@ -189,7 +202,9 @@ export async function removeCoach(
       if (apply) {
         await remove(client, id);
         await client.query("commit");
-        print(`Done. Coach ${id} is removed.`);
+        print(
+          `Coach removed: ${id}. Keep this id: after a restored backup they have to go again.`
+        );
       } else {
         print(
           `Nothing written. To remove this coach, add --apply --user-id ${id} --confirm ${target}`

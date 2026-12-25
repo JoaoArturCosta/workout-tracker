@@ -159,6 +159,71 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
       await apply();
     }, 15_000);
 
+    /** Returns once the migration waits for a lock. Other suites use the same server. */
+    const applyWaits = () =>
+      vi.waitFor(async () => {
+        const { rows } = await client.query(
+          "select 1 from pg_locks where not granted and database = (select oid from pg_database where datname = current_database())"
+        );
+        expect(rows).toHaveLength(1);
+      });
+
+    // Each half as the app writes it. The first already holds the person's row when the
+    // second needs a table that the migration may have locked.
+    it.each([
+      [
+        "a start",
+        `select from workout_templates where id = '${ana}' for share;
+         update workout_devices set last_seen_at = now() where id = '${ana}';
+         insert into workout_devices (user_id, device_id) values ('${ana}', 'laptop')`,
+        `insert into workout_sessions (user_id, template_id, status) values ('${ana}', '${ana}', 'Completed');
+         select from rest_periods`,
+      ],
+      [
+        "a start that ends another workout",
+        `select from workout_templates where id = '${ana}' for share;
+         update workout_sessions set revision = 1 where id = '${ana}';
+         update rest_periods set due_at = now()`,
+        `insert into workout_devices (user_id, device_id) values ('${ana}', 'laptop');
+         insert into workout_sessions (user_id, template_id, status) values ('${ana}', '${ana}', 'Completed');
+         select from rest_periods`,
+      ],
+      [
+        "an accepted invite",
+        `select from coaching_relationships where id = '${ana}' for update;
+         update coaching_relationships set status = 'Active', client_id = '${ana}', time_zone = 'UTC', consent_version = 'x',
+           consented_at = now(), accepted_at = now(), invite_token_hash = null, invite_expires_at = null where id = '${ana}'`,
+        `insert into coaching_consents (relationship_id, consent_version, locale, coach_name, start_date, checkin_weekday, time_zone, consented_at)
+           values ('${ana}', 'x', 'en', 'Coach', '2026-12-01', 1, 'UTC', now())`,
+      ],
+    ])("waits for %s that ends in time, and neither of them fails", async (_, first, second) => {
+      const coach = ana.replace("21", "24");
+      await client.query(`
+        insert into users (id) values ('${coach}');
+        insert into coach_profiles (user_id, display_name) values ('${coach}', 'Coach');
+        insert into coaching_relationships (id, coach_id, client_label, start_date, checkin_weekday, invite_token_hash, invite_expires_at)
+          values ('${ana}', '${coach}', 'Label', '2026-12-01', 1, 'x', now())`);
+      const save = await connect();
+      try {
+        await save.query(`begin; ${first}`);
+        const applied = apply();
+        // Judged below. A deadlock can end it before that.
+        applied.catch(() => {});
+        await applyWaits();
+        await save.query(`${second}; commit`);
+        await applied;
+      } finally {
+        await save.end();
+      }
+      expect(await counts()).toMatchObject({ deleted_accounts: 0, delivery_events: 2 });
+    });
+
+    it("marks nobody as removed", async () => {
+      await apply();
+      const { rows } = await client.query("select id, email, removed_at from users");
+      expect(rows).toEqual([{ id: ana, email: "ana@example.test", removed_at: null }]);
+    });
+
     it("waits for a push that ends in time, and neither of them fails", async () => {
       const push = await connect();
       try {

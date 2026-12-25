@@ -11,8 +11,9 @@ import { appRuntime } from "@/server/effect/runtime";
  * What a session is worth, because its cookie outlives its account.
  *
  * - `deleted`: there is a deletion record. Only this lets a device remove data.
- * - `gone`: no such account and nothing that says why, as with a wrong database or a
- *   restored one. It signs out and removes nothing.
+ * - `gone`: nobody can be signed in to it. Either a script removed this coach, or there is
+ *   no such account and nothing says why, as with a wrong database or a restored one. It
+ *   signs out and removes nothing.
  * - `unknown`: the database did not answer in time, which says nothing about the account.
  */
 export type SessionCheck = "valid" | "deleted" | "gone" | "unknown";
@@ -35,10 +36,10 @@ const look = (userId: string) =>
   Effect.gen(function* () {
     const db = yield* Db;
     const [user] = yield* db.run((q) =>
-      q.select({ id: users.id }).from(users).where(eq(users.id, userId))
+      q.select({ removedAt: users.removedAt }).from(users).where(eq(users.id, userId))
     );
     // Also if there is a record: then a backup brought the account back.
-    if (user) return "valid" as const;
+    if (user) return user.removedAt ? ("removed" as const) : ("valid" as const);
     // Only now, so that a problem with this table concerns nobody who has an account.
     const [record] = yield* db.run((q) =>
       q.select().from(deletedAccounts).where(eq(deletedAccounts.userId, userId))
@@ -54,6 +55,10 @@ export async function checkSession(userId: string): Promise<SessionCheck> {
   if (Exit.isFailure(exit)) {
     console.error("Session check failed", describeForLog(Cause.squash(exit.cause)));
     return "unknown";
+  }
+  if (exit.value === "removed") {
+    console.error("Signed out a removed coach", { userId });
+    return "gone";
   }
   if (exit.value === "gone") {
     console.error("Signed out an account that is gone and has no deletion record", { userId });

@@ -183,4 +183,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("signing in with Google", () => 
       accountId: old,
     });
   });
+
+  // Auth.js would link the Google account to whomever the cookie names.
+  it("opens a new account for a removed coach, whatever cookie is left", async () => {
+    const device = browser();
+    await device.signIn();
+    const old = (await device.session()).user.id;
+    await own.db.delete(accounts);
+    await own.db.update(users).set({ name: null, email: null, removedAt: new Date() });
+
+    await device.signIn();
+    const next = (await device.session())?.user.id;
+    expect(next).toEqual(expect.any(String));
+    expect(next).not.toBe(old);
+    expect((await own.db.select().from(accounts)).map(({ userId }) => userId)).toEqual([next]);
+  });
 });
