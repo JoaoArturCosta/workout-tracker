@@ -29,10 +29,6 @@ import { api, type RouterOutputs } from "@/lib/trpc";
 
 type OwnWeek = RouterOutputs["checkin"]["week"];
 
-/**
- * The coach can change the targets, and review a week or open it again while this page
- * is open. Health data does not stay after the page is left.
- */
 const NOTHING_LOGGED = Object.fromEntries(DAY_FIELDS.map((field) => [field, null])) as DayValues;
 
 const saysNoCoach = (error: unknown) =>
