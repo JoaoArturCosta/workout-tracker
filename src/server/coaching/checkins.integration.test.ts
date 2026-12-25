@@ -224,9 +224,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
     it("changes one date of one person and nothing else", async () => {
       const dates = [-8, -7, -1, 0, 1].map((days) => addDays(today, days));
       const days = Object.fromEntries(dates.map((date) => [date, { steps: 4000 }]));
-      for (const name of ["client", "sibling", "otherClient", "solo"] as const) {
-        await logDays(name, days);
-      }
+      const names = ["client", "sibling", "otherClient", "solo"] as const;
+      // On a Friday the world has one of these dates already.
+      await db
+        .delete(dailyCheckins)
+        .where(inArray(dailyCheckins.userId, names.map((name) => person[name])));
+      for (const name of names) await logDays(name, days);
       const others = async () => {
         const { days, weeks } = await stored();
         return {
