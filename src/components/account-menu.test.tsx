@@ -13,6 +13,8 @@ vi.mock("@/lib/session-client", () => ({
   signOut: vi.fn(async () => true),
   useSession: () => ({ status: "authenticated", data: { user: { id: "me", name: "Vera" } } }),
 }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("@/hooks/use-device-id", () => ({ useDeviceId: () => "device" }));
 vi.mock("@/lib/offline-workouts/store", () => ({ listUnsyncedWorkouts: vi.fn(async () => []) }));
 
@@ -40,6 +42,11 @@ it("offers alert setup", async () => {
     }),
   });
   expect(await screen.findByText("Get rest-finished alerts")).toBeVisible();
+});
+
+it("leads to the page that deletes the account", async () => {
+  await choose("Delete account");
+  expect(navigate).toHaveBeenCalledWith({ to: "/delete-account" });
 });
 
 it("signs out at once when everything is synced", async () => {

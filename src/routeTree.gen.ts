@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as CheckInRouteImport } from './routes/check-in'
+import { Route as DeleteAccountRouteImport } from './routes/delete-account'
 import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProgressRouteImport } from './routes/progress'
@@ -43,6 +44,11 @@ const SplatRoute = SplatRouteImport.update({
 const CheckInRoute = CheckInRouteImport.update({
   id: '/check-in',
   path: '/check-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeleteAccountRoute = DeleteAccountRouteImport.update({
+  id: '/delete-account',
+  path: '/delete-account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FeedbackRoute = FeedbackRouteImport.update({
@@ -137,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/delete-account': typeof DeleteAccountRoute
   '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
@@ -159,6 +166,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/delete-account': typeof DeleteAccountRoute
   '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
@@ -182,6 +190,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/delete-account': typeof DeleteAccountRoute
   '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
@@ -206,6 +215,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/delete-account'
     | '/feedback'
     | '/profile'
     | '/progress'
@@ -228,6 +238,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/delete-account'
     | '/feedback'
     | '/profile'
     | '/progress'
@@ -250,6 +261,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/delete-account'
     | '/feedback'
     | '/profile'
     | '/progress'
@@ -273,6 +285,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   CheckInRoute: typeof CheckInRoute
+  DeleteAccountRoute: typeof DeleteAccountRoute
   FeedbackRoute: typeof FeedbackRoute
   ProfileRoute: typeof ProfileRoute
   ProgressRoute: typeof ProgressRoute
@@ -313,6 +326,13 @@ declare module '@tanstack/react-router' {
       path: '/check-in'
       fullPath: '/check-in'
       preLoaderRoute: typeof CheckInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/delete-account': {
+      id: '/delete-account'
+      path: '/delete-account'
+      fullPath: '/delete-account'
+      preLoaderRoute: typeof DeleteAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/feedback': {
@@ -441,6 +461,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   CheckInRoute: CheckInRoute,
+  DeleteAccountRoute: DeleteAccountRoute,
   FeedbackRoute: FeedbackRoute,
   ProfileRoute: ProfileRoute,
   ProgressRoute: ProgressRoute,

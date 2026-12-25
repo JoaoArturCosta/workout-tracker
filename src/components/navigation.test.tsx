@@ -7,6 +7,7 @@ import { Navigation } from "./navigation";
 const auth = vi.hoisted(() => ({ session: {} as Record<string, unknown> }));
 vi.mock("@/lib/session-client", () => ({ signOut: vi.fn(), useSession: () => auth.session }));
 vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
