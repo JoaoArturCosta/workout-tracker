@@ -90,9 +90,10 @@ beforeEach(async () => {
   vi.clearAllMocks();
 });
 afterEach(() => {
-  // First, or a page that is still open asks the real network.
   cleanup();
   vi.unstubAllGlobals();
+  // A refused read is tried again a second later, also when its page is gone.
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
 });
 
 function Page({ reads = false }: { reads?: boolean }) {
