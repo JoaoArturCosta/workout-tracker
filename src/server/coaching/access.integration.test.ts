@@ -2,15 +2,21 @@ import { eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
+import { CONSENT_VERSION } from "@/lib/coaching";
 import { coachingRelationships } from "@/lib/db/schema";
+import { appRouter } from "@/server/api/root";
 import { Db, Tx } from "@/server/effect/db";
 import type { DatabaseError } from "@/server/effect/errors";
 import { createTestRuntime } from "@/server/effect/testing";
+import { createTestContext, signedInAs } from "@/test/server-context";
 import {
   clientIdInput,
   findCoach,
+  findMembership,
   findSubject,
+  writeAsClient,
   writeAsCoach,
+  type LockedAthlete,
   type LockedSubject,
   type NoSubject,
 } from "./access";
@@ -212,5 +218,140 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching access", () => {
     );
     await ended;
     expect(seen).toEqual(["written", "ended"]);
+  });
+
+  describe("on the client's side", () => {
+    const writeOwn = <A>(
+      name: Person | "unknown",
+      run: (athlete: LockedAthlete) => Effect.Effect<A, DatabaseError, Tx> & NoSubject<A>
+    ) =>
+      runtime.runPromise(
+        Effect.flatMap(Db, (db) =>
+          db.transaction(
+            writeAsClient(signedInAs(name === "unknown" ? world.unknown : person[name]), run)
+          )
+        )
+      );
+    const rows = Object.entries(RELATIONSHIPS) as [RelationshipName, Relationship][];
+    const everyone = [...(Object.keys(person) as Person[]), "unknown" as const];
+    const membershipOf = (name: Person | "unknown") => {
+      const active = rows.find(([, row]) => row.client === name && row.status === "Active");
+      return active
+        ? {
+            athleteId: person[name as Person],
+            relationshipId: relationship[active[0]],
+            coachId: person[active[1].coach],
+            since: START_DATE,
+            timeZone: timeZoneOf(name as Person),
+            checkinWeekday: checkinWeekday(active[0]),
+          }
+        : null;
+    };
+    const lockedIds = async (run: (locked: string[]) => void) => {
+      const { rows: free } = await pool.query<{ id: string }>(
+        "select id from coaching_relationships where id = any($1) for update skip locked",
+        [Object.values(relationship)]
+      );
+      const ids = free.map(({ id }) => id);
+      run(rows.map(([name]) => name).filter((name) => !ids.includes(relationship[name])));
+    };
+
+    it("finds the Active relationship of a client and of nobody else", async () => {
+      expect(everyone.filter(membershipOf)).toEqual(["client", "sibling", "otherClient"]);
+      for (const name of everyone) {
+        const id = name === "unknown" ? world.unknown : person[name];
+        const own = await findMembership(db, signedInAs(id));
+        expect(own && { ...own }, name).toEqual(membershipOf(name));
+        const locked = await writeOwn(name, ({ athleteId, membership }) =>
+          Effect.succeed({ athleteId, own: membership && { ...membership } })
+        );
+        expect(locked, name).toEqual({ athleteId: id, own: membershipOf(name) });
+      }
+    });
+
+    it("cannot be pointed at another relationship after the check", async () => {
+      let locked: LockedAthlete | undefined;
+      await writeOwn("client", (athlete) => Effect.sync(() => void (locked = athlete)));
+      const own = await findMembership(db, signedInAs(person.client));
+      const other = { athleteId: person.otherClient, relationshipId: relationship.other };
+      for (const checked of [own!, locked!, locked!.membership!]) {
+        expect(() => Object.assign(checked, other)).toThrow(TypeError);
+      }
+    });
+
+    it.each([
+      ["client", ["ended", "invited", "active"]],
+      ["formerClient", ["former"]],
+      ["solo", []],
+    ] as const)("locks every relationship of %s, and no other", async (name, expected) => {
+      let seen: string[] = [];
+      await writeOwn(name, () =>
+        Effect.promise(() => lockedIds((locked) => void (seen = locked)))
+      );
+      expect(seen).toEqual(expected);
+      await lockedIds((locked) => expect(locked).toEqual([]));
+    });
+
+    it("sees no relationship after it waited for its end", async () => {
+      const client = await pool.connect();
+      try {
+        const { rows } = await client.query("select pg_backend_pid() as pid");
+        await client.query("begin");
+        await client.query(
+          "update coaching_relationships set status = 'Ended', ended_at = now() where id = $1",
+          [relationship.active]
+        );
+        const answer = writeOwn("client", ({ membership }) =>
+          Effect.succeed(membership ? "coached" : "alone")
+        );
+        await untilBlockedBy(pool, rows[0].pid);
+        await client.query("commit");
+        expect(await answer).toBe("alone");
+      } finally {
+        client.release(true);
+      }
+    });
+
+    const accept = (name: Person, invite: RelationshipName) =>
+      appRouter
+        .createCaller(createTestContext({ db, userId: person[name] }))
+        .coaching.invite.accept({
+          token: world.token(invite),
+          consentVersion: CONSENT_VERSION,
+          startDate: START_DATE,
+          checkinWeekday: checkinWeekday(invite),
+          locale: "pt-PT",
+          timeZone: "Europe/Lisbon",
+        });
+
+    it.each([
+      [
+        "an end",
+        "client",
+        () => db.update(coachingRelationships).set(end).where(isActive).then(() => {}),
+      ],
+      // They have no coach during the write, so the row it waits for is not Active.
+      [
+        "an accept",
+        "returningClient",
+        () => accept("returningClient", "returning").then(() => {}),
+      ],
+    ] as const)("makes %s wait until the write is committed", async (_, name, change) => {
+      const seen: string[] = [];
+      let changed: Promise<unknown> | undefined;
+      await writeOwn(name, () =>
+        Effect.gen(function* () {
+          const tx = yield* Tx;
+          const { rows } = yield* tx.run((q) =>
+            q.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)
+          );
+          changed = change().then(() => seen.push("changed"));
+          yield* Effect.promise(() => untilBlockedBy(pool, rows[0].pid));
+          seen.push("written");
+        })
+      );
+      await changed;
+      expect(seen).toEqual(["written", "changed"]);
+    });
   });
 });

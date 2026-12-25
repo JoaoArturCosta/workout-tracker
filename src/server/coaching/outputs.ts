@@ -5,7 +5,7 @@ import { z } from "zod";
 
 export const OkOutput = z.object({ ok: z.literal(true) });
 
-/** The account is there only while the client is Active. */
+/** The account and the payment date are there only while the client is Active. */
 export const ListedClientOutput = z.object({
   relationshipId: z.string(),
   clientId: z.string().nullable(),
@@ -16,6 +16,7 @@ export const ListedClientOutput = z.object({
   inviteExpiresAt: z.date().nullable(),
   name: z.string().nullable(),
   email: z.string().nullable(),
+  nextPaymentDate: z.string().nullable(),
 });
 
 export const ClientOutput = z.object({
@@ -68,3 +69,60 @@ export const InviteOutput = z.object({
 });
 
 export const AcceptedOutput = z.object({ coachName: z.string() });
+
+const IntakeOutput = z.object({
+  birthYear: z.number().nullable(),
+  heightCm: z.number().nullable(),
+  goal: z.string().nullable(),
+  targetWeightKg: z.number().nullable(),
+  targetDate: z.string().nullable(),
+  // No `z.enum` for what the client wrote: its error would put the value in the log.
+  activityLevel: z.string().nullable(),
+  allergies: z.string().nullable(),
+  dislikedFoods: z.string().nullable(),
+  foodRestrictions: z.string().nullable(),
+  medication: z.string().nullable(),
+});
+
+const TargetsOutput = z.object({
+  effectiveFrom: z.string(),
+  /** The client's local date on which the coach saved them last. */
+  setOn: z.string(),
+  values: z.object({
+    steps: z.number().nullable(),
+    caloriesKcal: z.number().nullable(),
+    proteinG: z.number().nullable(),
+    carbsG: z.number().nullable(),
+    fatG: z.number().nullable(),
+    sleepHours: z.number().nullable(),
+    cardioMinutesWeek: z.number().nullable(),
+    workoutsWeek: z.number().nullable(),
+    waterL: z.number().nullable(),
+  }),
+});
+const TargetWeeksOutput = z.object({
+  /** The first days of the two weeks that the coach can set targets for. */
+  weeks: z.object({ current: z.string(), next: z.string() }),
+  /** Those in force now. They can be from an earlier week. */
+  current: TargetsOutput.nullable(),
+  /** What replaces them next week, if the coach has set that already. */
+  next: TargetsOutput.nullable(),
+});
+
+/** The client reads this. Nothing in it may come from `coach_notes`. */
+export const OwnProfileOutput = z.object({
+  intake: IntakeOutput.nullable(),
+  targets: TargetWeeksOutput,
+});
+
+export const ClientProfileOutput = z.object({
+  intake: IntakeOutput.nullable(),
+  notes: z
+    .object({
+      planLabel: z.string().nullable(),
+      nextPaymentDate: z.string().nullable(),
+      notes: z.string().nullable(),
+    })
+    .nullable(),
+  targets: TargetWeeksOutput,
+});

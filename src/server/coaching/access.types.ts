@@ -3,19 +3,29 @@
 
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import type { z } from "zod";
+import { z } from "zod";
 
 import type { Database } from "@/lib/db";
 import { users, workoutSessions } from "@/lib/db/schema";
-import { coachClientProcedure, coachProcedure } from "@/server/api/trpc";
+import {
+  coachClientProcedure,
+  coachProcedure,
+  protectedProcedure,
+} from "@/server/api/trpc";
 import { Db, Tx } from "@/server/effect/db";
 import { listTemplates } from "@/server/templates/queries";
 import {
+  findMembership,
   findSubject,
+  writeAsClient,
   writeAsCoach,
   type clientIdInput,
   type Coach,
+  type LockedAthlete,
+  type LockedMembership,
   type LockedSubject,
+  type Membership,
+  type SignedInUserId,
   type Subject,
   type UncheckedClientId,
 } from "./access";
@@ -127,6 +137,106 @@ export const readsWithoutASubject = [
   (): string => clientId,
   // @ts-expect-error And nobody else can make one.
   (): UncheckedClientId => ({}),
+];
+
+declare const self: SignedInUserId;
+declare const membership: Membership;
+declare const athlete: LockedAthlete;
+declare const readOwn: (own: Membership) => void;
+declare const writeOwn: (athlete: LockedAthlete) => Effect.Effect<void, never, Tx>;
+declare const writeForCoach: (own: LockedMembership) => Effect.Effect<void, never, Tx>;
+const ownFields = {
+  athleteId: "a",
+  relationshipId: "r",
+  coachId: "c",
+  since: "2027-01-04",
+  timeZone: "Europe/Lisbon",
+  checkinWeekday: 1,
+};
+
+export const clientAccepted = [
+  () => findMembership(db, self),
+  () => protectedProcedure.query(({ ctx }) => findMembership(ctx.db, ctx.self)),
+  () => readOwn(membership),
+  () => Db.use((db) => db.transaction(writeAsClient(self, writeOwn))),
+  () =>
+    writeAsClient(self, ({ membership }) =>
+      membership ? writeForCoach(membership) : Effect.void
+    ),
+];
+
+export const clientForged = [
+  // @ts-expect-error The right fields do not make a `Membership`.
+  () => readOwn(ownFields),
+  // @ts-expect-error Nor does a copy with another relationship.
+  () => readOwn({ ...membership, relationshipId: "b" }),
+  // @ts-expect-error Nor a `LockedAthlete`.
+  () => writeOwn({ athleteId: "a", membership: null }),
+  // @ts-expect-error Nor one with someone else's membership.
+  () => writeOwn({ ...athlete, athleteId: "b" }),
+  // @ts-expect-error Only the types are exported, so there is nothing to call.
+  () => new LockedAthlete("a", null),
+  // @ts-expect-error The same for a membership.
+  () => new LockedMembership("a", ownFields),
+  // @ts-expect-error The relationship of a `Membership` does not change.
+  () => void (membership.relationshipId = "b"),
+];
+
+/** Neither side's check opens what belongs to the other. */
+export const clientConfused = [
+  // @ts-expect-error A read check does not allow a write.
+  () => writeForCoach(membership),
+  // @ts-expect-error A client does not write as their coach.
+  () => writeAsClient(self, (athlete) => write(athlete)),
+  // @ts-expect-error Nor with their membership.
+  () => writeAsClient(self, ({ membership }) => write(membership!)),
+  // @ts-expect-error Nor reads as one.
+  () => read(membership),
+  // @ts-expect-error A coach does not write as their client.
+  () => writeAsCoach(coach, clientId, (locked) => writeOwn(locked)),
+  // @ts-expect-error Nor with a membership.
+  () => writeAsCoach(coach, clientId, (locked) => writeForCoach(locked)),
+  // @ts-expect-error The sealed id of an input is nobody's session.
+  () => findMembership(db, clientId),
+  // @ts-expect-error Nor for a write.
+  () => writeAsClient(clientId, writeOwn),
+  // @ts-expect-error The lock needs the transaction of the write.
+  () => run(writeAsClient(self, writeOwn)),
+];
+
+/** Only the session says who is signed in, so an id from an input is refused. */
+export const clientNotSignedIn = [
+  () =>
+    coachProcedure
+      .input(z.object({ athleteId: z.string().uuid() }))
+      .mutation(({ input }) =>
+        // @ts-expect-error A coach's procedure does not write as the client it names.
+        Db.use((db) => db.transaction(writeAsClient(input.athleteId, writeOwn)))
+      ),
+  () =>
+    protectedProcedure
+      .input(z.object({ athleteId: z.string().uuid() }))
+      // @ts-expect-error Nor does anyone read as them.
+      .query(({ ctx, input }) => findMembership(ctx.db, input.athleteId)),
+  // @ts-expect-error The id in the session is a plain string too.
+  () => protectedProcedure.query(({ ctx }) => findMembership(ctx.db, ctx.session.user.id)),
+  // @ts-expect-error Nobody but access.ts can open it.
+  () => self.id,
+  // @ts-expect-error And nobody else can make one.
+  (): SignedInUserId => ({}),
+];
+
+export const clientLockTakenAlong = [
+  // @ts-expect-error A write does not hand out its `LockedAthlete`.
+  () => writeAsClient(self, (athlete) => Effect.succeed(athlete)),
+  // @ts-expect-error Nor its membership.
+  () => writeAsClient(self, ({ membership }) => Effect.succeed(membership)),
+  // @ts-expect-error Nor inside an object.
+  () => writeAsClient(self, (athlete) => Effect.succeed({ ok: true, athlete })),
+  // @ts-expect-error Nor the membership inside an object.
+  () => writeAsClient(self, ({ membership }) => Effect.succeed({ membership })),
+  // @ts-expect-error Nor in a list.
+  () => writeAsClient(self, (athlete) => Effect.succeed([athlete])),
 ];
 
 type Example = { from?: string; sets: { reps?: number | null }[] };

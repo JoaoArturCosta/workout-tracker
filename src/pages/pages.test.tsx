@@ -204,3 +204,12 @@ it("does not show the server's own words when a template action fails", async ()
   expect(await screen.findByText("This template is not available.")).toBeVisible();
   expect(screen.queryByText(/secret/)).toBeNull();
 });
+
+it("does not show the server's own words when the templates fail to load", async () => {
+  renderWithApi(<TemplatesPage />, {
+    ...empty,
+    "template.getAll": () => refuse(500, "INTERNAL_SERVER_ERROR", "Failed query: select secret"),
+  });
+  expect(await screen.findByText("Could not load your templates.")).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/secret|query/);
+});

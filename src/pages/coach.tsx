@@ -22,7 +22,7 @@ import {
 import { useCoachingStatus } from "@/hooks/use-coaching-status";
 import { useOnline } from "@/hooks/use-online";
 import { useReportFailure } from "@/hooks/use-report-failure";
-import { formatDate } from "@/lib/i18n/format";
+import { formatDate, formatPlainDate } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
 import { api, type RouterOutputs } from "@/lib/trpc";
 
@@ -268,7 +268,7 @@ function Group({
 }
 
 function ClientRow({
-  client: { clientId, status, label, name, email, inviteExpiresAt, ...terms },
+  client: { clientId, status, label, name, email, inviteExpiresAt, nextPaymentDate, ...terms },
   pending,
   onEdit,
   onReinvite,
@@ -318,6 +318,11 @@ function ClientRow({
         )}
       </div>
       <Terms startDate={terms.startDate} checkinWeekday={terms.checkinWeekday} />
+      {nextPaymentDate && (
+        <p className="text-sm">
+          {t("nextPayment", { date: formatPlainDate(locale, nextPaymentDate) })}
+        </p>
+      )}
       {expiry && (
         <p className="text-sm text-muted-foreground">
           {t(expiry > new Date() ? "linkUntil" : "linkExpired", {

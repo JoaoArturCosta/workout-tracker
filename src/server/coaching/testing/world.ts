@@ -2,11 +2,15 @@ import { randomUUID } from "node:crypto";
 
 import { inArray } from "drizzle-orm";
 
+import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import {
+  clientProfiles,
   coachingConsents,
   coachingRelationships,
+  coachNotes,
   coachProfiles,
+  dailyTargets,
   deliveryEvents,
   users,
 } from "@/lib/db/schema";
@@ -80,6 +84,15 @@ export type OwnedMarker = Marker & {
   owner: Person;
   /** What it names, where the rule for others depends on that. */
   about?: "accountId" | "coachName" | RelationshipName;
+  /** The relationship its row belongs to. The owner alone does not decide then. */
+  of?: RelationshipName;
+};
+
+/** The first day of the current Coaching week in a relationship with a client. */
+export const currentWeek = (name: RelationshipName) => {
+  const { client }: Relationship = RELATIONSHIPS[name];
+  if (!client) throw new Error(`${name} has no client`);
+  return weekStartOf(localDateIn(timeZoneOf(client), new Date()), checkinWeekday(name));
 };
 
 /**
@@ -118,6 +131,21 @@ export function createWorld(db: Database, block: string) {
   const email = (name: Person) => `${name}@${block}.invalid`;
   const text = (name: string, what: string) => `${block}-${name}-${what}`;
 
+  const withClient = names.filter((name) => RELATIONSHIPS[name].client);
+  /** 0 is the row in force now, 1 the one of next week. */
+  const targetId = (name: RelationshipName, n: 0 | 1) =>
+    id(names.indexOf(name) + 301 + 100 * n);
+  const steps = (name: RelationshipName, n: 0 | 1) => 70_000 + 100 * n + names.indexOf(name);
+  const paymentDate = (name: RelationshipName) => `2031-01-${10 + names.indexOf(name)}`;
+  const intakeTexts = (name: RelationshipName) => ({
+    goal: text(name, "goal"),
+    activityLevel: text(name, "activity"),
+    allergies: text(name, "allergies"),
+    dislikedFoods: text(name, "disliked"),
+    foodRestrictions: text(name, "restrictions"),
+    medication: text(name, "medication"),
+  });
+
   const markers: OwnedMarker[] = [
     ...PEOPLE.flatMap((owner): OwnedMarker[] => [
       { owner, about: "accountId", visibility: "shared", values: [person[owner]] },
@@ -141,6 +169,21 @@ export function createWorld(db: Database, block: string) {
         ...(status === "Invited"
           ? [{ owner: coach, visibility: "secret" as const, values: [tokenHash(name)] }]
           : []),
+      ];
+    }),
+    ...withClient.flatMap((of): OwnedMarker[] => {
+      const { client, coach }: Relationship = RELATIONSHIPS[of];
+      const targets = ([0, 1] as const).flatMap((n) => [
+        targetId(of, n),
+        // As JSON has it. The bare digits could also be part of a time.
+        `":${steps(of, n)}`,
+      ]);
+      const notes = [text(of, "plan"), text(of, "notes"), paymentDate(of)];
+      return [
+        { owner: client!, of, visibility: "shared", values: Object.values(intakeTexts(of)) },
+        { owner: client!, of, visibility: "shared", values: targets },
+        // The client never reads these.
+        { owner: coach, of, visibility: "private", values: notes },
       ];
     }),
     // The coach has no use for this record, so no `coach.*` answer shows it.
@@ -225,6 +268,45 @@ export function createWorld(db: Database, block: string) {
           endedAt: RELATIONSHIPS[name].status === "Active" ? null : past,
         }))
     );
+    await db.insert(clientProfiles).values(
+      withClient.map((name) => ({
+        relationshipId: relationship[name],
+        birthYear: 1990,
+        heightCm: 170.5,
+        targetWeightKg: 70.25,
+        targetDate: "2030-01-01",
+        ...intakeTexts(name),
+        updatedAt: past,
+      }))
+    );
+    await db.insert(coachNotes).values(
+      withClient.map((name) => ({
+        relationshipId: relationship[name],
+        planLabel: text(name, "plan"),
+        nextPaymentDate: paymentDate(name),
+        notes: text(name, "notes"),
+        updatedAt: past,
+      }))
+    );
+    await db.insert(dailyTargets).values(
+      withClient.flatMap((name) =>
+        ([0, 1] as const).map((n) => ({
+          id: targetId(name, n),
+          relationshipId: relationship[name],
+          effectiveFrom: addDays(currentWeek(name), n === 0 ? -14 : 7),
+          steps: steps(name, n),
+          caloriesKcal: 2000,
+          proteinG: 120,
+          carbsG: 200,
+          fatG: 60,
+          sleepHours: 7.5,
+          cardioMinutesWeek: 90,
+          workoutsWeek: 4,
+          waterL: 2.5,
+          updatedAt: past,
+        }))
+      )
+    );
   };
   /** Every athlete's templates, workouts and the rest. */
   const seedAthletes = () =>
@@ -234,6 +316,8 @@ export function createWorld(db: Database, block: string) {
     block,
     person,
     relationship,
+    targetId,
+    paymentDate,
     token,
     unknown: randomUUID(),
     athleteIds: Object.fromEntries(

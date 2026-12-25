@@ -5,6 +5,7 @@ import { useTranslations } from "use-intl";
 
 import { ClientTabs } from "@/components/coaching/client-tabs";
 import { EndClient } from "@/components/coaching/end-client";
+import { lostAccess } from "@/components/coaching/lost-access";
 import { Terms } from "@/components/coaching/terms";
 import { ReadStatus } from "@/components/read-status";
 import { SignInRequired } from "@/components/sign-in-required";
@@ -28,8 +29,7 @@ export default function ClientPage({ clientId }: { clientId: string }) {
     return <SignInRequired>{t("signIn")}</SignInRequired>;
   }
 
-  // A refusal wins over an earlier answer: the coach has lost the access.
-  const refused = [400, 403, 404].includes(query.error?.data?.httpStatus ?? 0);
+  const refused = lostAccess(query);
   const client = refused ? undefined : query.data;
   let page: ReactNode;
   if (refused || client === null) {

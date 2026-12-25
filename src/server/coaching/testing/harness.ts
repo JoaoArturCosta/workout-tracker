@@ -11,6 +11,7 @@ import type { AthleteIds } from "./athlete-rows";
 import {
   checkinWeekday,
   COACHES,
+  currentWeek,
   RELATIONSHIPS,
   START_DATE,
   type OwnedMarker,
@@ -61,6 +62,8 @@ export interface Ids extends AthleteIds {
   invite: { token: string; startDate: string; checkinWeekday: number };
   /** The last date the coach may not read, then the first one they may. */
   date: string;
+  /** The first day of the current Coaching week of the client that is named. */
+  weekStart: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = {
@@ -97,12 +100,59 @@ const isActivePair = (coach: Caller, client: Caller | "unknown") =>
   relationships.some(
     ([, row]) => row.status === "Active" && row.coach === coach && row.client === client
   );
-const isCoaching = (path: string) => /^coach(ing)?\./.test(path);
+/** The relationship this person is the Active client of. */
+const activeOf = (client: Target["client"] | Caller) =>
+  relationships.find(([, row]) => row.status === "Active" && row.client === client)?.[0];
+/**
+ * The routers where people work on their own data and no relationship opens
+ * anything. Every other router counts as coaching, so a new one gets the strict
+ * rules until someone adds it here.
+ */
+const ATHLETE_ROUTERS: readonly string[] = [
+  "exercise",
+  "template",
+  "session",
+  "progress",
+  "device",
+  "preferences",
+] satisfies (keyof Routes)[];
+const isAsCoach = (path: string) => path.startsWith("coach.");
+export const isCoaching = (path: string) => !ATHLETE_ROUTERS.includes(path.split(".")[0]);
+/** What a client, or someone who may become one, asks of the coaching routers. */
+export const isAsClient = (path: string) => isCoaching(path) && !isAsCoach(path);
 /** They need no account. */
 export const PUBLIC: readonly ProcedurePath[] = [
   "exercise.getAll",
   "coaching.invite.read",
 ];
+
+/**
+ * The one table with health data or private notes that each of these changes. No
+ * other request may change these tables. The matrix does not look for a value that
+ * was derived from them, such as a length, so each of these answers `OkOutput`.
+ */
+export const WRITES: Partial<Record<ProcedurePath, string>> = {
+  "coaching.profile.updateIntake": "client_profiles",
+  "coach.clients.updateNotes": "coach_notes",
+  "coach.clients.setTargets": "daily_targets",
+};
+
+/**
+ * The other mutations of the coaching routers, and why none of them needs a line in
+ * `WRITES`. `coach-outputs.test.ts` fails for a mutation that is in neither. An
+ * answer of these is only checked for whole values and by the tests its reason names.
+ */
+export const NOT_IN_WRITES: Partial<Record<ProcedurePath, string>> = {
+  "coach.clients.end": "Ends the relationship, and answers `OkOutput`.",
+  "coach.invites.create": "Adds a row without a client. The answer is the link.",
+  "coach.invites.update": "Changes the invite. The answer is the coach's own row.",
+  "coach.invites.renew": "Changes the link, which is the answer.",
+  "coach.invites.cancel": "Closes the invite, and answers `OkOutput`.",
+  "coach.invites.reinvite": "Opens the row again. The answer is the link.",
+  "coaching.invite.read": "Reads. The disturbance test compares its answers.",
+  "coaching.invite.accept": "Changes the relationship. The answer is the coach's name.",
+  "coaching.end": "Ends the relationship, and answers `OkOutput`.",
+};
 
 /** Why this person cannot accept this link, or null. */
 export function inviteProblem(invite: RelationshipName, caller: Person): string | null {
@@ -120,7 +170,7 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   if (caller === "signedOut" && !PUBLIC.includes(path)) return "UNAUTHORIZED";
   if (target.invite === "unknown") return "INVITE_NOT_VALID";
   if (caller === "signedOut") return null;
-  const asCoach = path.startsWith("coach.");
+  const asCoach = isAsCoach(path);
   if (asCoach && !isCoach(caller)) return "NOT_A_COACH";
   if (target.client && !isActivePair(caller, target.client)) return "CLIENT_NOT_FOUND";
   if (target.relationship) {
@@ -131,6 +181,9 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
       : row?.client === caller && row.status === "Active";
     if (!mine) return "RELATIONSHIP_NOT_FOUND";
   }
+  if (path === "coaching.profile.updateIntake" && !activeOf(caller)) {
+    return "RELATIONSHIP_NOT_FOUND";
+  }
   // Reading a link names the problem in its answer. Accepting it is refused.
   if (target.invite && path === "coaching.invite.accept") {
     return inviteProblem(target.invite, caller);
@@ -138,10 +191,24 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
   return null;
 }
 
+/** Whether these are the two people of this relationship, and it is Active. */
+function isBetween(name: RelationshipName, { path, caller, target }: Call) {
+  const { status, coach, client }: Relationship = RELATIONSHIPS[name];
+  if (status !== "Active") return false;
+  return isAsCoach(path)
+    ? coach === caller && (target.client ?? client) === client
+    : isAsClient(path) && client === caller;
+}
+
 /** Whether this caller may have this value in the answer to this call. */
-function mayReceive(marker: OwnedMarker, { path, caller, target }: Call) {
+function mayReceive(marker: OwnedMarker, one: Call) {
+  const { path, caller, target } = one;
   const { owner, visibility, about } = marker;
   if (visibility === "secret") return false;
+  // Its owner has no right to it either once that relationship has ended.
+  if (marker.of) {
+    return isBetween(marker.of, one) && (visibility === "shared" || owner === caller);
+  }
   if (owner === caller) return true;
   if (!isCoaching(path)) {
     // Signed out, `exercise.getAll` answers from the shared library only.
@@ -154,12 +221,12 @@ function mayReceive(marker: OwnedMarker, { path, caller, target }: Call) {
   }
   if (visibility === "shared" || visibility === "library") {
     return (
-      path.startsWith("coach.") &&
+      isAsCoach(path) &&
       isActivePair(caller, owner) &&
       (target.client ?? owner) === owner
     );
   }
-  if (path.startsWith("coaching.")) {
+  if (isAsClient(path)) {
     if (about === "coachName") {
       const invite = target.invite;
       return invite && invite !== "unknown"
@@ -225,6 +292,10 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       get: (values, key: keyof Ids) => {
         if (key === "invite") return inviteFor(invite);
         if (key === "date") return target.date ?? START_DATE;
+        if (key === "weekStart") {
+          const name = activeOf(client);
+          return name ? currentWeek(name) : START_DATE;
+        }
         if (key === "clientId") {
           return client && client !== "unknown" ? person[client] : unknown;
         }
@@ -244,7 +315,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         get: (_, key: string) => {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
-          return key === "date" ? PROBE_DATE : unknown;
+          return key === "date" || key === "weekStart" ? PROBE_DATE : unknown;
         },
       })
     );
@@ -272,6 +343,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const vary = (more: Target[]) => {
       targets = targets.flatMap((target) => more.map((one) => ({ ...target, ...one })));
     };
+    used.delete("weekStart");
     if (used.delete("clientId")) vary(people.map((client) => ({ client })));
     if (used.delete("relationshipId")) {
       vary(
@@ -351,6 +423,10 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   const mayChange = (one: Call, { table, row }: StoredRow) => {
     const { caller, target } = one;
     if (caller === "signedOut") return false;
+    if (one.path in WRITES || Object.values(WRITES).includes(table)) {
+      const of = relationships.find(([name]) => relationship[name] === row.relationship_id);
+      return WRITES[one.path] === table && !!of && isBetween(of[0], one);
+    }
     const isConsent = table === "coaching_consents";
     // Accepting adds a consent and ending closes it. An invite changes none.
     if (isConsent && one.path.startsWith("coach.invites.")) return false;

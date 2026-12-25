@@ -36,6 +36,7 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Account menu](./account.md): rest alert setup, signing out.
 - [Language](./language.md): switch, other devices, offline start, time zone, a whole workout in Portuguese.
 - [Coaching](./coaching.md): invite, consent, sign-in, the client list, ending, inviting again, a person without a coach.
+- [Client profile and Daily targets](./client-profile.md): intake, targets for two weeks, private notes, a week that passed, ending.
 - [App updates](./updates.md): a new page in an old tab, unknown addresses.
 - [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
 

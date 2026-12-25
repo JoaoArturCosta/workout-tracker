@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { message } from "@/components/message";
+import { notSynced } from "@/components/sessions/not-synced";
 import { useConfirm } from "@/components/ui/confirm";
 import { toast } from "@/components/ui/toast";
 
@@ -53,17 +54,17 @@ export function useStartWorkout() {
         staleTime: 0,
       });
       if (current) {
-        const name = workoutName.current(current.templateName);
         // The server says this one is ours, so whatever is queued for it is too.
         const hasUnsynced = async () => {
           const unsynced = await listUnsyncedWorkouts(ANY_ACCOUNT);
           if (!unsynced.some(({ sessionId }) => sessionId === current.id)) {
             return false;
           }
-          toast.error(message("startWorkout.notSynced", { name }));
+          toast.error(notSynced(current.templateName));
           return true;
         };
         if (await hasUnsynced()) return;
+        const name = workoutName.current(current.templateName);
         const replace = await confirm({
           title: t.current("replaceTitle", { name }),
           description: t.current("replaceBody"),

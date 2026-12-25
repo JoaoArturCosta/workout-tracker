@@ -93,7 +93,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
       const owners = new Set(marked.map(({ owner }) => owner));
       // The caller's own client, their other client, and another coach's.
       const needed: Person[] =
-        table === "coach_profiles" || table === "coaching_relationships"
+        ["coach_profiles", "coaching_relationships", "coach_notes"].includes(table)
           ? ["coachActive", "coachEnded", "coachOther"]
           : ["client", "sibling", "otherClient"];
       expect({ table, missing: needed.filter((name) => !owners.has(name)) }).toEqual({

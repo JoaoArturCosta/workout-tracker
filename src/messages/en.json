@@ -91,6 +91,16 @@
       "loading": "Loading your coaching…",
       "failed": "Could not load your coaching."
     },
+    "profile": {
+      "offline": "You are offline. Your profile opens only with a connection.",
+      "loading": "Loading your profile…",
+      "failed": "Could not load your profile."
+    },
+    "clientProfile": {
+      "offline": "You are offline. A client's profile opens only with a connection.",
+      "loading": "Loading the profile…",
+      "failed": "Could not load this profile."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -261,6 +271,7 @@
     "inviteStateChanged": "This invite changed in the meantime. Check the list and try again.",
     "inviteChanged": "Your coach changed this invite. Read it again before you accept.",
     "checkinDayFixed": "The Check-in day of a former client can't change.",
+    "targetsWeekPassed": "This week has passed, so its targets can't change. Choose a week and save again.",
     "signInFailed": "Could not start the sign-in. Check your connection and try again."
   },
   "workoutList": {
@@ -467,7 +478,8 @@
     "linkFor": "Invite link for {client}",
     "linkOnce": "Send it to your client now. You can't see this link again, but you can make a new one. It works once, until {date}.",
     "linkDone": "Done",
-    "linkReplaced": "The link you sent before no longer works."
+    "linkReplaced": "The link you sent before no longer works.",
+    "nextPayment": "Next payment on {date}"
   },
   "inviteForm": {
     "createTitle": "Invite a client",
@@ -487,12 +499,86 @@
   "client": {
     "signIn": "Sign in to see this client.",
     "back": "All clients",
-    "unnamed": "Client"
+    "unnamed": "Client",
+    "profile": "Profile"
   },
   "yourCoach": {
     "title": "Your coach",
     "end": "End coaching",
     "endTitle": "End coaching with {coach}?",
-    "endBody": "{coach} loses access to your data at once. To start again, you need a new invite."
+    "endBody": "{coach} loses access to your data at once. To start again, you need a new invite.",
+    "profile": "Your profile"
+  },
+  "profile": {
+    "signIn": "Sign in to see your profile.",
+    "title": "Your profile",
+    "noCoach": "You have no coach right now, so there is no profile to fill in.",
+    "home": "Back to home",
+    "intakeTitle": "About you",
+    "intakeHelp": "Your coach sees what you write here. Every field is optional, and you can change it later.",
+    "skip": "Skip for now"
+  },
+  "profileField": {
+    "withUnit": "{label} ({unit})",
+    "amount": "{value} {unit}",
+    "birthYear": "Birth year",
+    "heightCm": "Height",
+    "goal": "Goal",
+    "targetWeightKg": "Target weight",
+    "targetDate": "Target weight date",
+    "activityLevel": "Activity level",
+    "allergies": "Allergies",
+    "dislikedFoods": "Foods avoided",
+    "foodRestrictions": "Food restrictions",
+    "medication": "Medication",
+    "steps": "Steps per day",
+    "caloriesKcal": "Calories",
+    "proteinG": "Protein",
+    "carbsG": "Carbs",
+    "fatG": "Fat",
+    "sleepHours": "Sleep",
+    "cardioMinutesWeek": "Cardio per week",
+    "workoutsWeek": "Workouts per week",
+    "waterL": "Water",
+    "planLabel": "Plan name",
+    "nextPaymentDate": "Next payment date",
+    "notes": "Private notes"
+  },
+  "unit": {
+    "cm": "cm",
+    "kg": "kg",
+    "g": "g",
+    "kcal": "kcal",
+    "hours": "h",
+    "minutes": "min",
+    "liters": "L"
+  },
+  "targets": {
+    "title": "Daily targets",
+    "thisWeek": "This week",
+    "nextWeek": "Next week, from {date}",
+    "setOn": "Set on {date}",
+    "none": "No targets set."
+  },
+  "draftForm": {
+    "save": "Save",
+    "saved": "Saved",
+    "wholeRefused": "Enter a whole number from {min} to {max}.",
+    "decimalRefused": "Enter a number from {min} to {max}, with at most {decimals, plural, one {# decimal place} other {# decimal places}}.",
+    "dateRefused": "Enter a full date from {min} to {max}.",
+    "textRefused": "Write at most {max} characters."
+  },
+  "clientProfile": {
+    "intakeTitle": "About the client",
+    "intakeHelp": "Only your client can change this.",
+    "intakeEmpty": "Your client has not filled this in yet.",
+    "blank": "Not filled in",
+    "targetsHelp": "Your client sees these.",
+    "week": "Week",
+    "thisWeek": "This week, from {date}",
+    "nextWeek": "Next week, from {date}",
+    "inherited": "Next week keeps this week's targets until you save others.",
+    "notesTitle": "Your notes",
+    "notesHelp": "Only you see this. Your client does not."
   }
 }

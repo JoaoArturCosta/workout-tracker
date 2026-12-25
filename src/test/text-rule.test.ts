@@ -42,6 +42,8 @@ describe("the rule against text outside the messages", () => {
     ["an error's words, taken out", "{ const { message } = error; toast.error(message); }"],
     ["an error's words, renamed", "{ const { message: words } = query.error; return <p>{words}</p>; }"],
     ["a caught error's words", "{ try { save(); } catch ({ message }) { toast.error(message); } }"],
+    ["the words taken out of an err", "{ const { message } = err; return <p>{message}</p>; }"],
+    ["the words taken out of a cause", "{ const { message } = error.cause; return <p>{message}</p>; }"],
     ["the words of a refused promise", "save().catch(({ message }) => toast.error(message))"],
     ["the words given to a handler", "useSave({ onError: ({ message }) => toast.error(message) })"],
   ])("refuses %s", async (_name, code) => {

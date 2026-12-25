@@ -18,6 +18,15 @@ import {
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
+import {
+  EFFECTIVE_FROM_LIMIT,
+  INTAKE_LIMITS,
+  NOTES_LIMITS,
+  TARGET_LIMITS,
+  type Limit,
+  type NumberLimit,
+} from "../coaching/limits";
+
 // Enums
 export const muscleGroupEnum = pgEnum("muscle_group", [
   "chest",
@@ -673,6 +682,110 @@ export const coachingConsents = pgTable(
   })
 );
 coachingConsents.enableRLS();
+
+/** A decimal column that holds every value of its limit as it was given. */
+const limitedDecimal = (name: string, { max, decimals }: NumberLimit) =>
+  decimal(name, {
+    precision: String(max).length + decimals,
+    scale: decimals,
+    mode: "number",
+  });
+
+/** Refuses a number or date outside its limit. Null passes. */
+const rangeCheck = <Limits extends Record<string, Limit>>(
+  name: string,
+  columns: Record<keyof Limits, { name: string }>,
+  limits: Limits
+) => {
+  const literal = (end: number | string) => (typeof end === "string" ? `'${end}'` : end);
+  const ranges = Object.entries(limits).flatMap(([field, limit]) => {
+    if ("maxLength" in limit) return [];
+    const { min, max } = limit;
+    return `"${columns[field].name}" BETWEEN ${literal(min)} AND ${literal(max)}`;
+  });
+  return check(name, sql.raw(ranges.join(" AND\n        ")));
+};
+
+/**
+ * What a client writes about themself for one coach. Both of them read it. A failed
+ * check or not-null prints the whole row in the log of Postgres, so an input must
+ * refuse first what this table would.
+ */
+export const clientProfiles = pgTable(
+  "client_profiles",
+  {
+    relationshipId: uuid("relationship_id")
+      .primaryKey()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    birthYear: smallint("birth_year"),
+    heightCm: limitedDecimal("height_cm", INTAKE_LIMITS.heightCm),
+    goal: text("goal"),
+    targetWeightKg: limitedDecimal("target_weight_kg", INTAKE_LIMITS.targetWeightKg),
+    targetDate: date("target_date"),
+    activityLevel: text("activity_level"),
+    allergies: text("allergies"),
+    dislikedFoods: text("disliked_foods"),
+    foodRestrictions: text("food_restrictions"),
+    medication: text("medication"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    rangeCheck: rangeCheck("client_profiles_range_check", table, INTAKE_LIMITS),
+  })
+);
+clientProfiles.enableRLS();
+
+/** What a coach keeps about a client. The client never receives any of it. */
+export const coachNotes = pgTable(
+  "coach_notes",
+  {
+    relationshipId: uuid("relationship_id")
+      .primaryKey()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    planLabel: varchar("plan_label", { length: NOTES_LIMITS.planLabel.maxLength }),
+    nextPaymentDate: date("next_payment_date"),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    rangeCheck: rangeCheck("coach_notes_range_check", table, NOTES_LIMITS),
+  })
+);
+coachNotes.enableRLS();
+
+/** The coach writes them and both read them. A row holds until the next one starts. */
+export const dailyTargets = pgTable(
+  "daily_targets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    /** The first day of a Coaching week. */
+    effectiveFrom: date("effective_from").notNull(),
+    steps: integer("steps"),
+    caloriesKcal: integer("calories_kcal"),
+    proteinG: integer("protein_g"),
+    carbsG: integer("carbs_g"),
+    fatG: integer("fat_g"),
+    sleepHours: limitedDecimal("sleep_hours", TARGET_LIMITS.sleepHours),
+    cardioMinutesWeek: integer("cardio_minutes_week"),
+    workoutsWeek: smallint("workouts_week"),
+    waterL: limitedDecimal("water_l", TARGET_LIMITS.waterL),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    weekUniqueIdx: uniqueIndex("uq_daily_targets_week").on(
+      table.relationshipId,
+      table.effectiveFrom
+    ),
+    rangeCheck: rangeCheck("daily_targets_range_check", table, {
+      effectiveFrom: EFFECTIVE_FROM_LIMIT,
+      ...TARGET_LIMITS,
+    }),
+  })
+);
+dailyTargets.enableRLS();
 
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({

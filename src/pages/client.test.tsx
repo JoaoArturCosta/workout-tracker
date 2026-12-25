@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ClientTabs } from "@/components/coaching/client-tabs";
+import { ProfileTab } from "@/components/coaching/profile-tab";
 import { toast } from "@/components/ui/toast";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
 import { English, Marked, Portuguese, render, untranslatedText } from "@/test/locale";
@@ -34,8 +35,18 @@ beforeEach(() => {
   auth.session = { status: "authenticated", data: { user: { id: "me" } } };
 });
 
+const profile = {
+  intake: null,
+  notes: null,
+  targets: { weeks: { current: "2027-02-01", next: "2027-02-08" }, current: null, next: null },
+};
+
 const open = (handlers: Handlers, options?: Parameters<typeof renderWithApi>[2]) =>
-  renderWithApi(<ClientPage clientId="c-ines" />, handlers, options);
+  renderWithApi(
+    <ClientPage clientId="c-ines" />,
+    { "coach.clients.profile": () => profile, ...handlers },
+    options
+  );
 
 describe("the page of a client", () => {
   it("shows who they are and the terms", async () => {
@@ -45,7 +56,9 @@ describe("the page of a client", () => {
     expect(screen.getByText("Feb 1, 2027")).toBeVisible();
     expect(screen.getByText("Monday")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.get", { clientId: "c-ines" });
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getAllByRole("tab").map(({ textContent }) => textContent)).toEqual(["Profile"]);
+    expect(await screen.findByText("Your client has not filled this in yet.")).toBeVisible();
+    expect(request).toHaveBeenCalledWith("coach.clients.profile", { clientId: "c-ines" });
   });
 
   it("ends the coaching after a yes, and returns to the list", async () => {
@@ -93,6 +106,7 @@ describe("a person who may not see it", () => {
     expect(await screen.findByText(sentence)).toBeVisible();
     expect(screen.getByRole("link", { name: "All clients" })).toHaveAttribute("href", "/coach");
     expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("a visitor is asked to sign in, and nothing is read", () => {
@@ -137,23 +151,50 @@ describe("the text of the page", () => {
   });
 });
 
-it("shows a tab for each entry of the list, with the panel of the chosen one", async () => {
+describe("the tabs", () => {
   const panel = (name: string) =>
     function Panel({ clientId }: { clientId: string }) {
       return <p>{`${name} of ${clientId}`}</p>;
     };
-  render(
-    <ClientTabs
-      clientId="c-ines"
-      tabs={[
-        { id: "one", label: "back", Panel: panel("One") },
-        { id: "two", label: "unnamed", Panel: panel("Two") },
-      ]}
-    />,
-    { wrapper: English }
-  );
-  expect(screen.getByText("One of c-ines")).toBeVisible();
-  await userEvent.click(screen.getByRole("tab", { name: "Client" }));
-  expect(screen.getByText("Two of c-ines")).toBeVisible();
-  expect(screen.queryByText("One of c-ines")).toBeNull();
+
+  it("are the entries of the list, and open a panel when it is first chosen", async () => {
+    render(
+      <ClientTabs
+        clientId="c-ines"
+        tabs={[
+          { id: "one", label: "back", Panel: panel("One") },
+          { id: "two", label: "unnamed", Panel: panel("Two") },
+        ]}
+      />,
+      { wrapper: English }
+    );
+    expect(screen.getByText("One of c-ines")).toBeVisible();
+    // Its queries would start.
+    expect(screen.queryByText("Two of c-ines")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Client" }));
+    expect(screen.getByText("Two of c-ines")).toBeVisible();
+    expect(screen.getByText("One of c-ines")).not.toBeVisible();
+  });
+
+  it("keep what was typed while another one is open", async () => {
+    renderWithApi(
+      <ClientTabs
+        clientId="c-ines"
+        tabs={[
+          { id: "profile", label: "profile", Panel: ProfileTab },
+          { id: "other", label: "unnamed", Panel: panel("Other") },
+        ]}
+      />,
+      { "coach.clients.profile": () => profile }
+    );
+    await userEvent.type(await screen.findByLabelText("Private notes"), "Prefere manhãs");
+    await userEvent.type(screen.getByLabelText("Steps per day"), "8000");
+    await userEvent.click(screen.getByRole("tab", { name: "Client" }));
+    expect(screen.getByText("Other of c-ines")).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Profile" }));
+    expect(screen.getByLabelText("Private notes")).toBeVisible();
+    expect(screen.getByLabelText("Private notes")).toHaveValue("Prefere manhãs");
+    expect(screen.getByLabelText("Steps per day")).toHaveValue("8000");
+  });
 });

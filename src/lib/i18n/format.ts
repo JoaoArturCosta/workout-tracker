@@ -1,15 +1,19 @@
 import type { Locale } from "./locale";
 
 /**
- * Reads what an athlete typed, with a comma or a point. Null for anything
- * else, blank included. More than two decimals are refused, because "10,000"
- * is ten thousand to some and ten to others.
+ * Reads what a person typed, with a comma or a point. Null for anything else,
+ * blank included, and for more decimals than are kept. That is two at most,
+ * because "10,000" is ten thousand to some and ten to others.
  */
-export function parseDecimal(text: string): number | null {
+export function parseDecimal(text: string, decimals: 0 | 1 | 2 = 2): number | null {
   const trimmed = text.trim();
   if (!/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(trimmed)) return null;
-  return Number(trimmed.replace(",", "."));
+  const [whole, fraction = ""] = trimmed.split(/[.,]/);
+  return fraction.length > decimals ? null : Number(`${whole}.${fraction}`);
 }
+
+/** The same for a whole number, such as a count of steps. */
+export const parseInteger = (text: string) => parseDecimal(text, 0);
 
 const MAX_DECIMALS = 3;
 

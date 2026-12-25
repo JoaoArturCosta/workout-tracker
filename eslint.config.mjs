@@ -68,8 +68,9 @@ const TEXT_OUTSIDE_MESSAGES = [
 // The access rules of coaching. A later block replaces an earlier one that sets the
 // same rule on a file, so each block lists everything that holds for its files.
 // src/test/lint-rules.test.ts tries them all.
-const ACCESS_TYPES = "/^(Coach|Subject|LockedSubject|UncheckedClientId)$/";
-const noForgedAccess = [
+const ACCESS_TYPES =
+  "/^(Coach|Subject|LockedSubject|Membership|LockedMembership|LockedAthlete|SignedInUserId|UncheckedClientId)$/";
+const noAccessCast = [
   `TSTypeReference[typeName.name=${ACCESS_TYPES}]`,
   `TSTypeReference[typeName.right.name=${ACCESS_TYPES}]`,
   `TSImportType[qualifier.name=${ACCESS_TYPES}]`,
@@ -81,13 +82,30 @@ const noForgedAccess = [
       "Only src/server/coaching/access.ts makes these, after it checked the relationship.",
   }))
 );
+const noOwnSignIn = {
+  selector: [
+    "ImportSpecifier[imported.name='signedInUserId']",
+    "ExportSpecifier[local.name='signedInUserId']",
+    "MemberExpression[property.name='signedInUserId']",
+  ].join(", "),
+  message: "Use `ctx.self`. Only `protectedProcedure` says who is signed in.",
+};
+const noForgedAccess = [...noAccessCast, noOwnSignIn];
+const COACHING_TABLES = [
+  "coachProfiles",
+  "coachingRelationships",
+  "coachingConsents",
+  "clientProfiles",
+  "coachNotes",
+  "dailyTargets",
+];
 const noCoachingTableMember = {
-  selector: "MemberExpression[property.name=/^(coachProfiles|coachingRelationships|coachingConsents)$/]",
+  selector: `MemberExpression[property.name=/^(${COACHING_TABLES.join("|")})$/]`,
   message: "Only src/server/coaching/ reads the coaching tables.",
 };
 const noCoachingTables = {
   regex: "(^|/)db(/index|/schema)?$",
-  importNames: ["coachProfiles", "coachingRelationships", "coachingConsents"],
+  importNames: COACHING_TABLES,
   message: "Only src/server/coaching/ reads the coaching tables.",
 };
 const noDatabaseClient = {

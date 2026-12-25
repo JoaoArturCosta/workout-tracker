@@ -105,7 +105,7 @@ Preconditions:
   clean inapp; inapp close
   ```
 
-- **Accept.** Ines ticks the box, which frees the button. Home shows `Your coach`, with the terms.
+- **Accept.** Ines ticks the box, which frees the button. Her profile opens. Home shows `Your coach`, with the terms.
 
   ```bash
   client open "$LINK"; client wait --text "Invite from Carla Fictícia"; client wait --text "Signed in as ines@verify.invalid"
@@ -113,7 +113,7 @@ Preconditions:
   client is enabled 'xpath=//button[text()="Accept invite"]' | grep -q false
   $V expect "select status from coaching_relationships" Invited
   client find role checkbox click --name "I agree to share this"; client wait 300; client find role button click --name "Accept invite"
-  client wait --url "$BASE/"; client wait --text "Your coach"; client wait --text "Carla Fictícia"; client wait --text "Wednesday"; shoot client home-card
+  client wait --url "**/profile"; client wait --text "Your profile"; client open $BASE/; client wait --text "Your coach"; client wait --text "Carla Fictícia"; client wait --text "Wednesday"; shoot client home-card
   $V expect "select status || ' ' || (client_id = (select id from users where email = 'ines@verify.invalid')) || ' ' || consent_version from coaching_relationships" "Active true 2027-01"
   $V expect "select count(*) from coaching_consents" 1
   client open "$LINK"; client wait --text "You are already coached by Carla Fictícia"; shoot client invite-coached

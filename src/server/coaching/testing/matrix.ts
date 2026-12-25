@@ -14,6 +14,29 @@ export const matrix: Matrix = {
   "coach.clients.get": ({ clientId }) => ({ clientId }),
   "coach.clients.end": ({ clientId }) => ({ clientId }),
 
+  "coach.clients.profile": ({ clientId }) => ({ clientId }),
+  "coach.clients.updateNotes": ({ clientId }) => ({
+    clientId,
+    planLabel: "Changed",
+    nextPaymentDate: "2027-02-01",
+    notes: "Changed",
+  }),
+  "coach.clients.setTargets": ({ clientId, weekStart }) => ({
+    clientId,
+    effectiveFrom: weekStart,
+    values: {
+      steps: 1,
+      caloriesKcal: 1,
+      proteinG: 1,
+      carbsG: 1,
+      fatG: 1,
+      sleepHours: 1.5,
+      cardioMinutesWeek: 1,
+      workoutsWeek: 1,
+      waterL: 1.5,
+    },
+  }),
+
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({
     relationshipId,
@@ -34,6 +57,19 @@ export const matrix: Matrix = {
     consentVersion: CONSENT_VERSION,
     locale: "pt-PT",
     timeZone: "Europe/Lisbon",
+  }),
+  "coaching.profile.get": () => undefined,
+  "coaching.profile.updateIntake": () => ({
+    birthYear: 1991,
+    heightCm: 171.5,
+    goal: "Changed",
+    targetWeightKg: 71.25,
+    targetDate: "2027-06-01",
+    activityLevel: "Changed",
+    allergies: "Changed",
+    dislikedFoods: "Changed",
+    foodRestrictions: "Changed",
+    medication: "Changed",
   }),
   "coaching.end": ({ relationshipId }) => ({ relationshipId }),
 

@@ -131,6 +131,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("coaching relationships", () => 
         inviteExpiresAt: before!.inviteExpiresAt,
         name: null,
         email: null,
+        nextPaymentDate: null,
       });
       expect(await stored("open")).toEqual({
         ...before,

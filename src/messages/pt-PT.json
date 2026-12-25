@@ -91,6 +91,16 @@
       "loading": "A carregar o teu acompanhamento…",
       "failed": "Não foi possível carregar o teu acompanhamento."
     },
+    "profile": {
+      "offline": "Estás offline. O teu perfil só abre com ligação.",
+      "loading": "A carregar o teu perfil…",
+      "failed": "Não foi possível carregar o teu perfil."
+    },
+    "clientProfile": {
+      "offline": "Estás offline. O perfil de um cliente só abre com ligação.",
+      "loading": "A carregar o perfil…",
+      "failed": "Não foi possível carregar este perfil."
+    },
     "tryAgain": "Tentar novamente"
   },
   "home": {
@@ -261,6 +271,7 @@
     "inviteStateChanged": "Este convite foi alterado entretanto. Verifica a lista e tenta novamente.",
     "inviteChanged": "O teu treinador alterou este convite. Lê-o novamente antes de aceitares.",
     "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar.",
+    "targetsWeekPassed": "Esta semana já passou, por isso as suas metas não podem mudar. Escolhe uma semana e guarda novamente.",
     "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
   },
   "workoutList": {
@@ -467,7 +478,8 @@
     "linkFor": "Link de convite para {client}",
     "linkOnce": "Envia-o já ao teu cliente. Não voltas a ver este link, mas podes criar outro. Funciona uma vez, até {date}.",
     "linkDone": "Concluído",
-    "linkReplaced": "O link que enviaste antes já não funciona."
+    "linkReplaced": "O link que enviaste antes já não funciona.",
+    "nextPayment": "Próximo pagamento a {date}"
   },
   "inviteForm": {
     "createTitle": "Convidar um cliente",
@@ -487,12 +499,86 @@
   "client": {
     "signIn": "Inicia sessão para veres este cliente.",
     "back": "Todos os clientes",
-    "unnamed": "Cliente"
+    "unnamed": "Cliente",
+    "profile": "Perfil"
   },
   "yourCoach": {
     "title": "O teu treinador",
     "end": "Terminar acompanhamento",
     "endTitle": "Terminar o acompanhamento com {coach}?",
-    "endBody": "{coach} perde logo o acesso aos teus dados. Para recomeçar, precisas de um novo convite."
+    "endBody": "{coach} perde logo o acesso aos teus dados. Para recomeçar, precisas de um novo convite.",
+    "profile": "O teu perfil"
+  },
+  "profile": {
+    "signIn": "Inicia sessão para veres o teu perfil.",
+    "title": "O teu perfil",
+    "noCoach": "Neste momento não tens treinador, por isso não há perfil para preencheres.",
+    "home": "Voltar ao início",
+    "intakeTitle": "Sobre ti",
+    "intakeHelp": "O teu treinador vê o que escreveres aqui. Todos os campos são opcionais e podes mudá-los mais tarde.",
+    "skip": "Saltar por agora"
+  },
+  "profileField": {
+    "withUnit": "{label} ({unit})",
+    "amount": "{value} {unit}",
+    "birthYear": "Ano de nascimento",
+    "heightCm": "Altura",
+    "goal": "Objetivo",
+    "targetWeightKg": "Peso-alvo",
+    "targetDate": "Data do peso-alvo",
+    "activityLevel": "Nível de atividade",
+    "allergies": "Alergias",
+    "dislikedFoods": "Alimentos evitados",
+    "foodRestrictions": "Restrições alimentares",
+    "medication": "Medicação",
+    "steps": "Passos por dia",
+    "caloriesKcal": "Calorias",
+    "proteinG": "Proteína",
+    "carbsG": "Hidratos de carbono",
+    "fatG": "Gordura",
+    "sleepHours": "Sono",
+    "cardioMinutesWeek": "Cardio por semana",
+    "workoutsWeek": "Treinos por semana",
+    "waterL": "Água",
+    "planLabel": "Nome do plano",
+    "nextPaymentDate": "Data do próximo pagamento",
+    "notes": "Notas privadas"
+  },
+  "unit": {
+    "cm": "cm",
+    "kg": "kg",
+    "g": "g",
+    "kcal": "kcal",
+    "hours": "h",
+    "minutes": "min",
+    "liters": "L"
+  },
+  "targets": {
+    "title": "Metas diárias",
+    "thisWeek": "Esta semana",
+    "nextWeek": "Próxima semana, a partir de {date}",
+    "setOn": "Definidas a {date}",
+    "none": "Sem metas definidas."
+  },
+  "draftForm": {
+    "save": "Guardar",
+    "saved": "Guardado",
+    "wholeRefused": "Escreve um número inteiro de {min} a {max}.",
+    "decimalRefused": "Escreve um número de {min} a {max}, com {decimals, plural, one {# casa decimal} other {# casas decimais}} no máximo.",
+    "dateRefused": "Escreve uma data completa de {min} a {max}.",
+    "textRefused": "Escreve no máximo {max} caracteres."
+  },
+  "clientProfile": {
+    "intakeTitle": "Sobre o cliente",
+    "intakeHelp": "Só o teu cliente pode mudar isto.",
+    "intakeEmpty": "O teu cliente ainda não preencheu isto.",
+    "blank": "Por preencher",
+    "targetsHelp": "O teu cliente vê estas metas.",
+    "week": "Semana",
+    "thisWeek": "Esta semana, desde {date}",
+    "nextWeek": "Próxima semana, a partir de {date}",
+    "inherited": "A próxima semana mantém as metas desta semana até guardares outras.",
+    "notesTitle": "As tuas notas",
+    "notesHelp": "Só tu vês isto. O teu cliente não vê."
   }
 }

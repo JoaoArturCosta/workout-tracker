@@ -25,7 +25,7 @@ const coachRouters = [
 ];
 
 describe("the access types", () => {
-  const types = 'import type { Coach, LockedSubject, Subject, UncheckedClientId } from "@/server/coaching/access";\n';
+  const types = 'import type { Coach, LockedAthlete, LockedMembership, LockedSubject, Membership, SignedInUserId, Subject, UncheckedClientId } from "@/server/coaching/access";\n';
 
   it.each([
     "{} as Subject",
@@ -33,6 +33,10 @@ describe("the access types", () => {
     "<Subject>{}",
     '"id" as unknown as Coach',
     "{} as UncheckedClientId",
+    "{} as SignedInUserId",
+    "{} as Membership",
+    "{} as unknown as LockedMembership",
+    "{ athleteId: 1, membership: null } as unknown as LockedAthlete",
     "[] as Subject[]",
     "{} as { subject: Subject }",
     '{} as import("@/server/coaching/access").Subject',
@@ -47,6 +51,22 @@ describe("the access types", () => {
   it("can be used in an annotation, also inside another cast", async () => {
     const code = `${types}export const read = ((subject: Subject) => subject.athleteId) as unknown;`;
     expect(await refusals(coaching, code)).toEqual([]);
+  });
+});
+
+describe("the signed-in user id", () => {
+  const from = 'from "@/server/coaching/access";';
+  const make = 'signedInUserId({ user: { id: "a" }, expires: "" })';
+
+  it.each([
+    `import { signedInUserId } ${from}\nexport const a = ${make};`,
+    `import { signedInUserId as sign } ${from}\nexport const a = sign;`,
+    `import * as access ${from}\nexport const a = access.${make};`,
+    `export { signedInUserId } ${from}`,
+  ])("is made from the session in one place: %s", async (code) => {
+    for (const file of [router, coaching, templates, ...coachRouters, "src/server/example.test.ts"]) {
+      expect(await refusals(file, code)).toEqual([CAST]);
+    }
   });
 });
 
@@ -71,14 +91,23 @@ describe("the database client", () => {
 });
 
 describe("the coaching tables", () => {
+  const tables = [
+    "coachProfiles",
+    "coachingRelationships",
+    "coachingConsents",
+    "clientProfiles",
+    "coachNotes",
+    "dailyTargets",
+  ];
   const imports = [
-    'import { coachingRelationships } from "@/lib/db/schema";\nexport const a = coachingRelationships;',
+    ...tables.map(
+      (table) => `import { ${table} } from "@/lib/db/schema";\nexport const a = ${table};`
+    ),
     'import { coachProfiles as p } from "@/lib/db/schema";\nexport const a = p;',
-    'import { coachingConsents } from "@/lib/db/schema";\nexport const a = coachingConsents;',
     'import { coachProfiles } from "@/lib/db";\nexport const a = coachProfiles;',
     'import * as schema from "@/lib/db/schema";\nexport const a = schema.users;',
   ];
-  const members = ["coachProfiles", "coachingRelationships", "coachingConsents"].map(
+  const members = tables.map(
     (table) =>
       `import type { Database } from "@/lib/db";\nexport const a = (db: Database) => db.query.${table}.findMany();`
   );

@@ -3,6 +3,8 @@ import {
   type TRPCContext,
 } from "@/server/api/trpc";
 import type { Database } from "@/lib/db";
+// eslint-disable-next-line no-restricted-syntax -- For tests that call no procedure.
+import { signedInUserId } from "@/server/coaching/access";
 import type { Session } from "@/server/auth/session-cookie";
 
 export function createTestSession(userId = "test-user"): Session {
@@ -16,6 +18,9 @@ export function createTestSession(userId = "test-user"): Session {
     expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   };
 }
+
+/** The `ctx.self` of this person, for a test that calls no procedure. */
+export const signedInAs = (userId: string) => signedInUserId(createTestSession(userId));
 
 export function createTestContext(opts: {
   db: Database;

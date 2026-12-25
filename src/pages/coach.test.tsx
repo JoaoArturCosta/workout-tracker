@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ProfileTab } from "@/components/coaching/profile-tab";
 import { toast } from "@/components/ui/toast";
 import { plainDateOf } from "@/lib/i18n/format";
 import type { RouterOutputs } from "@/lib/trpc";
@@ -23,7 +24,13 @@ type Row = RouterOutputs["coach"]["clients"]["list"][number];
 const today = plainDateOf(new Date());
 const day = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 const terms = { startDate: today, checkinWeekday: 1 };
-const nobody = { clientId: null, inviteExpiresAt: null, name: null, email: null };
+const nobody = {
+  clientId: null,
+  inviteExpiresAt: null,
+  name: null,
+  email: null,
+  nextPaymentDate: null,
+};
 const active: Row = {
   ...nobody,
   ...terms,
@@ -256,6 +263,42 @@ describe("what a coach does with a row", () => {
   });
 });
 
+it("shows when the next payment is due, only where the coach wrote one", async () => {
+  open([{ ...active, nextPaymentDate: "2027-03-01" }, invited, ended]);
+  expect(await group(/^Active/)).toHaveTextContent("Next payment on Mar 1, 2027");
+  expect(screen.getAllByText(/Next payment/)).toHaveLength(1);
+});
+
+it("shows a payment date that the coach just changed on the client's page", async () => {
+  let nextPaymentDate = "2027-03-01";
+  const handlers: Handlers = {
+    "coach.clients.profile": () => ({
+      intake: null,
+      notes: { planLabel: null, nextPaymentDate, notes: null },
+      targets: { weeks: { current: "2027-02-01", next: "2027-02-08" }, current: null, next: null },
+    }),
+    "coach.clients.updateNotes": (changes: { nextPaymentDate: string }) => {
+      ({ nextPaymentDate } = changes);
+      return { ok: true };
+    },
+    "coach.clients.list": () => [{ ...active, nextPaymentDate }],
+  };
+  const { show } = open([], handlers);
+  await screen.findByText("Next payment on Mar 1, 2027");
+  show(
+    <>
+      <CoachPage />
+      <ProfileTab clientId="c-ines" />
+    </>
+  );
+  fireEvent.change(await screen.findByLabelText("Next payment date"), {
+    target: { value: "2027-04-01" },
+  });
+  const notes = screen.getByRole("heading", { name: "Your notes" });
+  await press("Save", notes.closest<HTMLElement>("[data-slot=card]")!);
+  expect(await screen.findByText("Next payment on Apr 1, 2027")).toBeVisible();
+});
+
 describe("the text of the page", () => {
   const data = ["Ines Fictícia", "Ines from the gym", "ines@people.invalid", "Sam", "Olga"];
 
@@ -272,8 +315,9 @@ describe("the text of the page", () => {
   });
 
   it("names groups and days in Portuguese", async () => {
-    open([active, invited, ended], {}, { wrapper: Portuguese });
+    open([{ ...active, nextPaymentDate: "2027-03-01" }, invited, ended], {}, { wrapper: Portuguese });
     expect(await group(/^Ativos/)).toHaveTextContent("segunda-feira");
+    expect(await group(/^Ativos/)).toHaveTextContent("Próximo pagamento a 01/03/2027");
     expect(await group(/^Convidados/)).toHaveTextContent("quarta-feira");
     expect(await group(/^Terminados/)).toHaveTextContent("Olga");
   });

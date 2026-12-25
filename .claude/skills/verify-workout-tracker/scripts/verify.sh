@@ -161,7 +161,7 @@ up() {
   wait_for_app
   # Compile the routes now so the first browser visit does not time out.
   local pids=() p
-  for p in / /templates /sessions /progress /sessions/warmup /coach /invite/warmup /sign-in /api/auth/session; do
+  for p in / /templates /sessions /progress /sessions/warmup /coach /profile /invite/warmup /sign-in /api/auth/session; do
     curl -fsS -m 90 -o /dev/null "$BASE$p" & pids+=($!)
   done
   for p in "${pids[@]}"; do wait "$p" || die "a route failed to compile; see app.log"; done

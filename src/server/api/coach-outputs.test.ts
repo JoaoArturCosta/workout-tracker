@@ -2,6 +2,8 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { OkOutput } from "@/server/coaching/outputs";
+import { isCoaching, NOT_IN_WRITES, WRITES } from "@/server/coaching/testing/harness";
 import { createInnerTRPCContext, createTRPCRouter, publicProcedure } from "@/server/api/trpc";
 import { appRouter } from "./root";
 
@@ -36,16 +38,37 @@ const openParts = (schema: z.ZodTypeAny | undefined, at: string): string[] => {
 
 const procedures = appRouter._def.procedures as unknown as Record<
   string,
-  { _def: { output?: z.ZodTypeAny } }
+  { _def: { type: "query" | "mutation"; output?: z.ZodTypeAny } }
 >;
+const coaching = Object.keys(procedures).filter(isCoaching);
 
 describe("what a coaching procedure answers", () => {
-  it.each(Object.keys(procedures).filter((path) => /^coach(ing)?\./.test(path)))(
-    "%s lists every field",
-    (path) => {
-      expect(openParts(procedures[path]._def.output, path)).toEqual([]);
-    }
-  );
+  it.each(coaching)("%s lists every field", (path) => {
+    expect(openParts(procedures[path]._def.output, path)).toEqual([]);
+  });
+
+  it("counts every router as coaching that is not named as an athlete's", () => {
+    expect(["coach.a.b", "coaching.a", "checkin.a"].map(isCoaching)).toEqual([true, true, true]);
+    expect(["preferences.get", "session.start"].map(isCoaching)).toEqual([false, false]);
+  });
+
+  // Nobody looks for a derived value in the answer of a mutation. So each one is
+  // either held to `OkOutput` below, or someone wrote down why it need not be.
+  it("is decided for every mutation, once", () => {
+    const mutations = coaching.filter((path) => procedures[path]._def.type === "mutation");
+    const decided = [...Object.keys(WRITES), ...Object.keys(NOT_IN_WRITES)];
+    expect(decided.sort()).toEqual(mutations.sort());
+  });
+
+  // The matrix makes every later write of these tables join `WRITES`. An answer with
+  // more in it could tell a client how long their coach's note is.
+  it.each(Object.keys(WRITES))("%s says only that it saved", (path) => {
+    expect(procedures[path]._def.output).toBe(OkOutput);
+  });
+  it("has nothing else in that answer", () => {
+    expect(Object.keys(WRITES).length).toBeGreaterThanOrEqual(3);
+    expect(Object.keys(OkOutput.shape)).toEqual(["ok"]);
+  });
 
   it("finds a schema that lets anything through", () => {
     const parts = (schema?: z.ZodTypeAny) => openParts(schema, "x");

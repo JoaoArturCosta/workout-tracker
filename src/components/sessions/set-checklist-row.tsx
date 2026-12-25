@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { useAfterClick } from "@/hooks/use-after-click";
+import { useReplacedByTyping } from "@/hooks/use-replaced-by-typing";
 import { formatDecimal, parseDecimal } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -75,36 +77,6 @@ const CLEAN: Draft = { typed: {}, submitting: false };
 
 const inRange = (value: number, min: number, max: number) => value >= min && value <= max;
 
-/**
- * Typing replaces a value nobody typed: 10 typed over a prefilled 8 is not 810.
- * The field is selected on focus. If another value takes its place, or the
- * field is pressed again, the browser drops the selection, so select it again.
- * Once something is typed, another press places the caret.
- */
-function useReplacedByTyping(ref: RefObject<HTMLInputElement | null>, shown: string, isTyped: boolean) {
-  const typedRef = useRef(isTyped);
-  const selectUntyped = useCallback(() => {
-    if (!typedRef.current && ref.current && ref.current === document.activeElement) ref.current.select();
-  }, [ref]);
-
-  useLayoutEffect(() => {
-    typedRef.current = isTyped;
-    selectUntyped();
-  }, [isTyped, selectUntyped, shown]);
-
-  return {
-    onFocus: (event: FocusEvent<HTMLInputElement>) => event.currentTarget.select(),
-    // Chrome moves the caret when a press on a selection is released, so drop
-    // the selection first. Preventing either event breaks the arrows of a number
-    // field, and a timer after the release can lose to the first key.
-    onMouseDown: () => {
-      if (isTyped) return;
-      window.getSelection()?.removeAllRanges();
-      document.addEventListener("mouseup", selectUntyped, { capture: true, once: true });
-    },
-  };
-}
-
 export function SetChecklistRow({
   setId,
   exerciseName,
@@ -162,7 +134,6 @@ export function SetChecklistRow({
     onFocusHandled?.();
   }, [focusInput, onFocusHandled, selected]);
 
-  const loadInput = useReplacedByTyping(loadInputRef, load, typed.load !== undefined);
   const actualInput = useReplacedByTyping(actualValueInputRef, actual, typed.actual !== undefined);
   const effortInput = useReplacedByTyping(effortInputRef, effort, typed.effort !== undefined);
 
@@ -328,7 +299,7 @@ export function SetChecklistRow({
         <div className="grid w-full gap-3 sm:grid-cols-3" onFocus={() => { if (!selected) onSelect?.(); }}>
           <Field disabled={disabled} invalid={explained.includes("load")}>
             <FieldLabel htmlFor={`set-${setId}-external-load`}>{t("load")}</FieldLabel>
-            <Input ref={loadInputRef} id={`set-${setId}-external-load`} type="text" inputMode="decimal" autoComplete="off" enterKeyHint="next" value={load} disabled={disabled} {...loadInput} onChange={(event) => edit("load", event.target.value)} onKeyDown={(event) => {
+            <DecimalInput ref={loadInputRef} id={`set-${setId}-external-load`} enterKeyHint="next" value={load} typed={typed.load !== undefined} disabled={disabled} onChange={(event) => edit("load", event.target.value)} onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
               actualValueInputRef.current?.focus();

@@ -139,5 +139,21 @@ The first day of a Client's data that their Coach can see, in the time zone the 
 _Avoid_: Join date, accepted date
 
 **Check-in day**:
-The weekday a Coach and a Client agree on for the weekly check-in. It never changes after the first acceptance, also not with a later Invite.
+The weekday a Coach and a Client agree on for the weekly check-in, and the first day of each Coaching week. It never changes after the first acceptance, also not with a later Invite. A later way to change it must move the Daily targets in the same transaction, because they start on that day.
 _Avoid_: Review day, week start
+
+**Coaching week**:
+Seven days from one Check-in day to the day before the next, on the calendar of the time zone the Client was in when they accepted.
+_Avoid_: Calendar week, training week
+
+**Client profile**:
+What a Client tells one Coach about themself, such as height, goal, allergies and medication. Only the Client writes it. A new Coach starts with an empty one, and it comes back when the same Coach invites the Client again.
+_Avoid_: Intake form, account, user profile
+
+**Coach's notes**:
+The private notes, the plan name and the next payment date that a Coach keeps about a Client. The Client never receives them.
+_Avoid_: Feedback, comments
+
+**Daily targets**:
+What a Coach asks of a Client: steps, calories, protein, carbs, fat, sleep and water for each day, cardio and workouts for each week. They hold from the first day of a Coaching week until later ones start. A Coach can set them for this week and the next, never for one that has passed.
+_Avoid_: Goals, macros, limits
