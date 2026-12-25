@@ -33,10 +33,13 @@ A coach reads one Coaching week, writes about it and marks it as reviewed. The c
 
 ## The screen
 
-- What a coach types is kept above the pages, by client and week, both fixed when they start to type. A save never reads the address, so a text cannot reach another client or week. It stays in memory only, and stops a reload for a new version until it is saved.
+- What a coach types is kept above the pages, by client and week, both fixed when they start to type. A save never reads the address, so a text cannot reach another client or week. It stays in memory only. Until it is saved it stops a reload for a new version, and the browser asks before the tab closes.
+- A save that failed is tried again when the connection returns, when the coach comes back to the page, and every thirty seconds. A refusal that would come again, such as after the coaching ended, is not. Each week has one notice, which shows on every page, leads to the week and stays until the text is saved. If the coach closes it, the next failure shows it again.
+- A coach who lost the session or the client still sees the text, to copy or to discard.
 - One save of a week runs at a time, and a mark waits for it. A lost answer is no conflict: if the stored text is one that this page sent, the page sends the next one on top of it.
 - Typed text is never replaced by a read. After `REVIEW_CHANGED` the coach sees both texts and picks one.
 - The screen compares what the coach opened with what it shows now, also after a read that the coach did not ask for. So a mark never publishes on numbers that changed without a word.
+- The page marks each value that changed and leads to the first. A note that the client removed is marked as removed. If no value on the page differs, as with the effort of a set, the page says so.
 - `Open the week again` is offered only while the client can still change that week. The server accepts it later too.
 
 ## After the end

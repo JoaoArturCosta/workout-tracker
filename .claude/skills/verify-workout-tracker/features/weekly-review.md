@@ -8,7 +8,7 @@ A coach opens one week of a client, sees it beside the week before and the targe
 - `review-week` shows the same averages as the client's own page, with last week and the targets beside them.
 - `review-draft` saves what is typed about two seconds after the last key. The client gets nothing of it.
 - `review-place` keeps a text with the week and the client it was typed for, also when the coach moves on before it is saved.
-- `review-not-saved` says that a save failed, and keeps the text.
+- `review-not-saved` says on every page that a save failed, keeps the text, asks before the tab closes, and saves it once it can.
 - `review-conflict` refuses a mark if the week changed on the way. It marks the new values and keeps the text.
 - `review-other-device` shows what another device of the coach saved, and lets the coach choose.
 - `review-closed` lets the client read a reviewed week and tells them how to change it.
@@ -71,12 +71,15 @@ Preconditions:
   client reload; client wait 1500; [ "$(client get text body | grep -c 'Mais água')" = 0 ]; call client "checkin.reviews?input=$(input "{ date: null }")" "{}" > "$EVIDENCE/review-client-feed.txt"; [ "$(grep -c 'Mais água' "$EVIDENCE/review-client-feed.txt")" = 0 ]; grep -q "Guarda uma" "$EVIDENCE/review-client-feed.txt"
   ```
 
-- **Lose the connection for a save.** The page says so and keeps the text. No storage of the browser has it. `Try again` saves it.
+- **Lose the connection for a save.** The page says so and keeps the text. No storage of the browser has it. The notice goes along to the next page and leads back. Once the connection returns the text is saved, without a press, and the notice goes.
 
   ```bash
   coach network route "**/api/trpc/coach.reviews.saveDraft*" --abort; write "Boa semana, Ines. Mais água e mais sono."; coach wait --text "Not saved."; shoot coach review-not-saved-en
   coach eval "JSON.stringify([localStorage, sessionStorage]).includes('mais sono')" | grep -q false
-  coach network unroute; coach find role button click --name "Try again"; coach wait --text "Draft saved."; $V expect "$(stored "$WEEK")" "Boa semana, Ines. Mais água e mais sono. | - | f"
+  coach eval "!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))" | grep -q true
+  coach find role link click --name "Ines Verify"; coach wait '[role=tab]'; coach get text .toast | grep -q "Your feedback for Ines Verify on the week of .* is not saved."
+  coach find role link click --name "Open the week"; coach wait --url "**/weeks/$WEEK"; coach wait --text "Not saved."; [ "$(box)" = "Boa semana, Ines. Mais água e mais sono." ]
+  coach network unroute; coach eval "window.dispatchEvent(new Event('online'))"; coach wait --text "Draft saved."; coach wait --fn "!document.querySelector('.toast')"; coach eval "window.dispatchEvent(new Event('beforeunload', { cancelable: true }))" | grep -q true; $V expect "$(stored "$WEEK")" "Boa semana, Ines. Mais água e mais sono. | - | f"
   ```
 
 - **Mark a week that changed on the way.** The client saves a day after the coach opened the page. The mark is refused and stores nothing, the new values are marked, and the text stays. The second press publishes it.
@@ -152,6 +155,7 @@ Preconditions:
 
 ## Gotchas
 
+- While a text is not saved the browser asks before it leaves the page, so `open` and `reload` wait for an answer. Wait for `Draft saved` first, or use `dialog accept`.
 - `$V seed review` needs `$V seed coaching` first. Each works once on an instance.
 - The seeded reviews have no comparable version, so the app does not say whether those weeks changed.
 - `Feedback` labels the text box and its region. Name the box as `textarea[aria-label=Feedback]`, because `find label` takes the region.
