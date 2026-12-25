@@ -375,7 +375,7 @@ This phase works online only. A failed save keeps the typed values on screen.
 
 - `checkin.saveDay` also takes a day from someone without a coach, but only today. `checkin.latestWeight` answers the caller's own latest weight and its date.
 - A client with a coach types their weight in the check-in, and Progress links to it. Someone without a coach types it on Progress. Kilograms only, one weight per day.
-- `progress.logBodyWeight` and `getBodyWeightHistory` are deleted, and `body_weight_logs` is dropped by a migration that fails if the table holds a row. `scripts/fallback.sql` moves the rows by hand in that case.
+- `progress.logBodyWeight` and `getBodyWeightHistory` are deleted, and `body_weight_logs` is dropped by a migration that fails if the table holds a row. `scripts/move-body-weight-logs.sql` moves the rows by hand in that case.
 - Phases 4a and 4b are released together, in this order:
   1. From the Phase 4a commit, migrate. That applies everything up to `0010`, which the new code needs.
   2. Deploy 4a and 4b.

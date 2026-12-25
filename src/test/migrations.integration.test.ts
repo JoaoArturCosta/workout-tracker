@@ -96,6 +96,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
         "insert into body_weight_logs (user_id, weight, unit, logged_at) values ($1, $2, $3, $4)",
         [userId, weight, unit, at]
       );
+    /** Returns once something waits for a lock on the table. `on` must be free to look. */
+    const waitsForTheTable = (on: Client) =>
+      vi.waitFor(async () => {
+        const { rows } = await on.query(
+          "select 1 from pg_locks where not granted and relation = 'body_weight_logs'::regclass"
+        );
+        expect(rows).toHaveLength(1);
+      });
     const left = async () => {
       const { rows } = await client.query(
         `select to_regclass('body_weight_logs') is not null as "table",
@@ -126,12 +134,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
         await save.query("begin");
         await log(save, vera, 80.5, "2026-07-01 10:00");
         const refused = expect(apply()).rejects.toMatchObject(HOLDS_ROWS);
-        await vi.waitFor(async () => {
-          const { rows } = await client.query(
-            "select 1 from pg_locks where not granted and relation = 'body_weight_logs'::regclass"
-          );
-          expect(rows).toHaveLength(1);
-        });
+        await waitsForTheTable(client);
         await save.query("commit");
         await refused;
       } finally {
@@ -153,17 +156,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
       expect(await left()).toEqual(before);
     }, 15_000);
 
-    describe("scripts/fallback.sql, for a table that holds rows", () => {
-      const moveThem = () => client.query(readFileSync("scripts/fallback.sql", "utf8"));
-      const days = async () =>
+    describe("scripts/move-body-weight-logs.sql, for a table that holds rows", () => {
+      /** Runs the script, and answers the two lists it prints. It does not commit. */
+      const moveThem = async () => {
+        const results = (await client.query(
+          readFileSync("scripts/move-body-weight-logs.sql", "utf8")
+        )) as unknown as { rows: object[] }[];
+        const [moved, notUsed] = results.slice(-2).map(({ rows }) => rows);
+        return { moved, notUsed };
+      };
+      const commit = () => client.query("commit");
+      const days = async (on = client) =>
         (
-          await client.query(
+          await on.query(
             `select user_id, local_date::text as date, weight_kg, steps, updated_at::text as at
              from daily_checkins order by user_id, local_date`
           )
         ).rows;
 
-      it("moves the latest weight of each day, in kilograms, to the day where the person was", async () => {
+      it("moves the last weight of each day, in kilograms, to the day where the person was", async () => {
         // Without a time zone it is Lisbon: 23:30 UTC in July is the next day there.
         await log(client, vera, 81, "2026-07-01 08:00");
         await log(client, vera, 80.5, "2026-07-01 20:00");
@@ -171,24 +182,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
         // In New York it is still the day before.
         await log(client, rui, 200, "2026-07-02 03:00", "lbs");
 
-        await moveThem();
-        const moved = [
+        const printed = await moveThem();
+        await commit();
+        expect(await days()).toEqual([
           { user_id: vera, date: "2026-07-01", weight_kg: "80.50", steps: null, at: "2026-07-01 20:00:00" },
           { user_id: vera, date: "2026-07-02", weight_kg: "80.25", steps: null, at: "2026-07-01 23:30:00" },
           { user_id: rui, date: "2026-07-01", weight_kg: "90.72", steps: null, at: "2026-07-02 03:00:00" },
-        ];
-        expect(await days()).toEqual(moved);
-
-        await moveThem();
-        expect(await days()).toEqual(moved);
-
-        await expect(apply()).rejects.toMatchObject(HOLDS_ROWS);
-        await client.query("delete from body_weight_logs");
+        ]);
+        expect(printed).toEqual({
+          moved: [
+            { user_id: vera, day: "2026-07-01", moved: "80.50 kg", logged_at: "2026-07-01 20:00:00", day_has: "80.50" },
+            { user_id: vera, day: "2026-07-02", moved: "80.25 kg", logged_at: "2026-07-01 23:30:00", day_has: "80.25" },
+            { user_id: rui, day: "2026-07-01", moved: "200.00 lbs", logged_at: "2026-07-02 03:00:00", day_has: "90.72" },
+          ],
+          // It is deleted, so it must be here to be seen.
+          notUsed: [
+            { user_id: vera, day: "2026-07-01", not_used: "81.00 kg", logged_at: "2026-07-01 08:00:00", day_has: "80.50" },
+          ],
+        });
+        expect(await logs()).toEqual([]);
         await apply();
-        expect(await days()).toEqual(moved);
+        expect(await left()).toMatchObject({ table: false });
       });
 
-      it("never replaces a weight, and keeps what else is in the day", async () => {
+      it("never replaces a weight, prints the log it did not use, and keeps the rest of the day", async () => {
         await client.query(
           `insert into daily_checkins (user_id, local_date, weight_kg, steps, updated_at) values
              ($1, '2026-07-01', 79, 5000, '2026-07-01 21:00'),
@@ -198,13 +215,82 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
         );
         for (const day of ["01", "02", "03"]) await log(client, vera, 80.5, `2026-07-${day} 10:00`);
 
-        await moveThem();
+        const { moved, notUsed } = await moveThem();
+        await commit();
         const own = { user_id: vera, weight_kg: "80.50" };
         expect(await days()).toEqual([
           { ...own, date: "2026-07-01", weight_kg: "79.00", steps: 5000, at: "2026-07-01 21:00:00" },
           { ...own, date: "2026-07-02", steps: 6000, at: "2026-07-02 21:00:00" },
           { ...own, date: "2026-07-03", steps: 7000, at: "2026-07-03 10:00:00" },
         ]);
+        expect(moved).toHaveLength(2);
+        expect(notUsed).toEqual([
+          { user_id: vera, day: "2026-07-01", not_used: "80.50 kg", logged_at: "2026-07-01 10:00:00", day_has: "79.00" },
+        ]);
+      });
+
+      it("saves nothing until the person commits", async () => {
+        await log(client, vera, 80.5, "2026-07-01 10:00");
+        const other = await connect();
+        try {
+          expect((await moveThem()).moved).toHaveLength(1);
+          expect(await days(other)).toEqual([]);
+        } finally {
+          await other.end();
+        }
+        await client.query("rollback");
+        expect(await days()).toEqual([]);
+        expect(await logs()).toEqual([{ weight: "80.50" }]);
+      });
+
+      it("keeps a log that is written after it started, for a second run", async () => {
+        await log(client, vera, 80.5, "2026-07-01 10:00");
+        const late = await connect();
+        try {
+          await moveThem();
+          const saved = log(late, vera, 75, "2026-07-02 10:00");
+          await waitsForTheTable(client);
+          await commit();
+          await saved;
+        } finally {
+          await late.end();
+        }
+        expect(await logs()).toEqual([{ weight: "75.00" }]);
+        await expect(apply()).rejects.toMatchObject(HOLDS_ROWS);
+
+        await moveThem();
+        await commit();
+        await apply();
+        expect((await days()).map(({ weight_kg }) => weight_kg)).toEqual(["80.50", "75.00"]);
+      });
+
+      it("moves a log that is being saved while it starts", async () => {
+        const [save, watch] = [await connect(), await connect()];
+        try {
+          await save.query("begin");
+          await log(save, vera, 80.5, "2026-07-01 10:00");
+          const moving = moveThem();
+          await waitsForTheTable(watch);
+          await save.query("commit");
+          expect((await moving).moved).toHaveLength(1);
+          await commit();
+        } finally {
+          await save.end();
+          await watch.end();
+        }
+        expect(await days()).toMatchObject([{ weight_kg: "80.50" }]);
+        expect(await logs()).toEqual([]);
+      });
+
+      it("does not put back a weight that the person cleared after the first run", async () => {
+        await log(client, vera, 80.5, "2026-07-01 10:00");
+        await moveThem();
+        await commit();
+        await client.query("update daily_checkins set weight_kg = null");
+
+        expect(await moveThem()).toEqual({ moved: [], notUsed: [] });
+        await commit();
+        expect(await days()).toMatchObject([{ date: "2026-07-01", weight_kg: null }]);
       });
 
       it("moves nothing when a weight is outside what a check-in takes", async () => {
@@ -214,7 +300,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
           code: "23514",
           constraint: "daily_checkins_range_check",
         });
-        await client.query("rollback");
+        // Postgres turns this into a rollback.
+        await commit();
         expect(await days()).toEqual([]);
         expect(await logs()).toHaveLength(2);
       });
