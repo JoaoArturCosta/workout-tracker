@@ -121,6 +121,11 @@
       "loading": "Loading the check-ins…",
       "failed": "Could not load these check-ins."
     },
+    "review": {
+      "offline": "You are offline. A client's week opens only with a connection.",
+      "loading": "Loading this week…",
+      "failed": "Could not load this week."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -784,5 +789,50 @@
     "day": "Day",
     "steps": "Steps",
     "noDayLogged": "No day is logged in this week."
+  },
+  "review": {
+    "signIn": "Sign in to see this week.",
+    "unnamed": "Client",
+    "weeks": "Other weeks",
+    "state": {
+      "none": "Not reviewed",
+      "draft": "Draft",
+      "reviewed": "Reviewed",
+      "reopened": "Reopened"
+    },
+    "empty": "Your client entered nothing in this week.",
+    "startedOn": "The coaching started on {date}, so this week counts from that day.",
+    "thisWeek": "This week",
+    "lastWeek": "Last week",
+    "measure": "Measure",
+    "change": "Change",
+    "target": "Target",
+    "difference": "Difference",
+    "below": "{difference} below",
+    "ofSevenDays": "{count} of 7 days",
+    "answers": "Weekly check-in",
+    "answersHelp": "0 to 10",
+    "lastScore": "last week {score}",
+    "training": "Training",
+    "trainingHelp": "kg × reps, or × seconds",
+    "noTraining": "No workouts in this week or the one before.",
+    "noWorkouts": "No workouts",
+    "notDone": "Not done",
+    "partial": "{date} ({status})",
+    "trend": "Last eight weeks",
+    "weekOf": "Week of",
+    "weight": "Weight (kg)",
+    "steps": "Steps",
+    "workouts": "Workouts",
+    "review": "Review",
+    "feedback": "Feedback",
+    "lastFeedback": "Feedback on the week before",
+    "noFeedback": "Nothing written yet.",
+    "markedOn": "You marked this week on {date}.",
+    "changedSince": "Something in this week or the one before has changed since you marked it.",
+    "mark": "Mark as reviewed",
+    "notEnded": "This week ends on {date}. You can mark it after that day.",
+    "targetsFrom": "Targets from {date}",
+    "programme": "Programme"
   }
 }

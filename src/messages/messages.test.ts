@@ -101,7 +101,7 @@ const wordsOf = (elements: MessageFormatElement[]): string[] =>
   });
 
 /** Words that are the same in Portuguese. */
-const SHARED_WORDS = ["Cardio", "Check", "L", "RPE", "cm", "core", "g", "h", "ins", "kcal", "kg", "min", "reps", "Stress"];
+const SHARED_WORDS = ["Cardio", "Check", "Feedback", "L", "RPE", "cm", "core", "g", "h", "ins", "kcal", "kg", "min", "reps", "Stress"];
 
 const english = flatten(en);
 const portuguese = flatten(pt);

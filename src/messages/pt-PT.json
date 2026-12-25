@@ -121,6 +121,11 @@
       "loading": "A carregar os check-ins…",
       "failed": "Não foi possível carregar estes check-ins."
     },
+    "review": {
+      "offline": "Estás offline. A semana de um cliente só abre com ligação.",
+      "loading": "A carregar a semana…",
+      "failed": "Não foi possível carregar esta semana."
+    },
     "tryAgain": "Tentar novamente"
   },
   "home": {
@@ -784,5 +789,50 @@
     "day": "Dia",
     "steps": "Passos",
     "noDayLogged": "Nenhum dia registado nesta semana."
+  },
+  "review": {
+    "signIn": "Inicia sessão para veres esta semana.",
+    "unnamed": "Cliente",
+    "weeks": "Outras semanas",
+    "state": {
+      "none": "Por rever",
+      "draft": "Rascunho",
+      "reviewed": "Revista",
+      "reopened": "Reaberta"
+    },
+    "empty": "O teu cliente não registou nada nesta semana.",
+    "startedOn": "O acompanhamento começou a {date}, por isso esta semana conta a partir desse dia.",
+    "thisWeek": "Esta semana",
+    "lastWeek": "Semana anterior",
+    "measure": "Medida",
+    "change": "Variação",
+    "target": "Meta",
+    "difference": "Diferença",
+    "below": "{difference} abaixo",
+    "ofSevenDays": "{count} de 7 dias",
+    "answers": "Check-in semanal",
+    "answersHelp": "0 a 10",
+    "lastScore": "semana anterior {score}",
+    "training": "Treinos",
+    "trainingHelp": "kg × repetições, ou × segundos",
+    "noTraining": "Nenhum treino nesta semana nem na anterior.",
+    "noWorkouts": "Nenhum treino",
+    "notDone": "Não feito",
+    "partial": "{date} ({status})",
+    "trend": "Últimas oito semanas",
+    "weekOf": "Semana de",
+    "weight": "Peso (kg)",
+    "steps": "Passos",
+    "workouts": "Treinos",
+    "review": "Revisão",
+    "feedback": "Feedback",
+    "lastFeedback": "Feedback da semana anterior",
+    "noFeedback": "Ainda não escreveste nada.",
+    "markedOn": "Marcaste esta semana como revista a {date}.",
+    "changedSince": "Algo mudou nesta semana ou na anterior desde que a marcaste.",
+    "mark": "Marcar como revista",
+    "notEnded": "Esta semana acaba a {date}. Podes marcá-la depois desse dia.",
+    "targetsFrom": "Metas a partir de {date}",
+    "programme": "Planos"
   }
 }

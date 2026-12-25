@@ -26,6 +26,7 @@ import { Route as ApiPushAckRouteImport } from './routes/api/push/ack'
 import { Route as ApiRestAlertsDispatchRouteImport } from './routes/api/rest-alerts/dispatch'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api/trpc/$'
 import { Route as CoachClientsClientIdIndexRouteImport } from './routes/coach/clients/$clientId/index'
+import { Route as CoachClientsClientIdWeeksWeekStartRouteImport } from './routes/coach/clients/$clientId/weeks/$weekStart'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -113,6 +114,12 @@ const CoachClientsClientIdIndexRoute =
     path: '/coach/clients/$clientId/',
     getParentRoute: () => rootRouteImport,
   } as any)
+const CoachClientsClientIdWeeksWeekStartRoute =
+  CoachClientsClientIdWeeksWeekStartRouteImport.update({
+    id: '/coach/clients/$clientId/weeks/$weekStart',
+    path: '/coach/clients/$clientId/weeks/$weekStart',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -132,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
+  '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -151,6 +159,7 @@ export interface FileRoutesByTo {
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/coach/clients/$clientId': typeof CoachClientsClientIdIndexRoute
+  '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -171,6 +180,7 @@ export interface FileRoutesById {
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
+  '/coach/clients/$clientId/weeks/$weekStart': typeof CoachClientsClientIdWeeksWeekStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -192,6 +202,7 @@ export interface FileRouteTypes {
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
     | '/coach/clients/$clientId/'
+    | '/coach/clients/$clientId/weeks/$weekStart'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
     | '/coach/clients/$clientId'
+    | '/coach/clients/$clientId/weeks/$weekStart'
   id:
     | '__root__'
     | '/'
@@ -230,6 +242,7 @@ export interface FileRouteTypes {
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
     | '/coach/clients/$clientId/'
+    | '/coach/clients/$clientId/weeks/$weekStart'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -250,6 +263,7 @@ export interface RootRouteChildren {
   ApiRestAlertsDispatchRoute: typeof ApiRestAlertsDispatchRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
   CoachClientsClientIdIndexRoute: typeof CoachClientsClientIdIndexRoute
+  CoachClientsClientIdWeeksWeekStartRoute: typeof CoachClientsClientIdWeeksWeekStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -373,6 +387,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CoachClientsClientIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/coach/clients/$clientId/weeks/$weekStart': {
+      id: '/coach/clients/$clientId/weeks/$weekStart'
+      path: '/coach/clients/$clientId/weeks/$weekStart'
+      fullPath: '/coach/clients/$clientId/weeks/$weekStart'
+      preLoaderRoute: typeof CoachClientsClientIdWeeksWeekStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -394,6 +415,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRestAlertsDispatchRoute: ApiRestAlertsDispatchRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
   CoachClientsClientIdIndexRoute: CoachClientsClientIdIndexRoute,
+  CoachClientsClientIdWeeksWeekStartRoute:
+    CoachClientsClientIdWeeksWeekStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

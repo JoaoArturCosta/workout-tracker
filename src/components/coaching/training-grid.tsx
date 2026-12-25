@@ -6,14 +6,14 @@ import { formatDayAndMonth, formatDecimal, formatPlainDate } from "@/lib/i18n/fo
 import type { RouterOutputs } from "@/lib/trpc";
 
 type Log = RouterOutputs["coach"]["training"]["log"];
-type Workout = Log["workouts"][number];
+export type Workout = Log["workouts"][number];
 type Exercise = Workout["exercises"][number];
 
 /** An exercise done for reps and for time is two rows. */
 const rowKey = ({ exerciseId, mode }: Exercise) => `${exerciseId}/${mode}`;
 
 /** The sets of one exercise in each workout of a week, or nothing if none had it. */
-function cell(workouts: Workout[], key: string) {
+export function cell(workouts: Workout[], key: string) {
   const done = workouts.map((workout) => ({
     workout,
     sets: workout.exercises.find((exercise) => rowKey(exercise) === key)?.sets,
@@ -21,26 +21,37 @@ function cell(workouts: Workout[], key: string) {
   return done.some(({ sets }) => sets) ? done : [];
 }
 
-/** One column for each week, the newest first. */
-export function Grid({ weeks, workouts }: { weeks: Log["weeks"]; workouts: Workout[] }) {
-  const t = useTranslations("trainingLog");
-  const status = useTranslations("workoutStatus");
-  const { locale } = useLocaleChoice();
-  // In the order of the newest workout, and under the name it had there.
+/** The exercises in the order of the newest workout, under the name each had there. */
+export function rowsOf(workouts: Workout[]) {
   const rows = new Map<string, string | null>();
   for (const { exercises } of workouts) {
     for (const exercise of exercises) {
       if (!rows.has(rowKey(exercise))) rows.set(rowKey(exercise), exercise.name);
     }
   }
+  return [...rows];
+}
+
+/** Writes a set as its load × what was done. */
+export function useSetText() {
+  const t = useTranslations("trainingLog");
+  const { locale } = useLocaleChoice();
+  return ({ externalLoadKg, actualReps, actualSeconds }: Exercise["sets"][number]) => {
+    const done = actualSeconds === null ? actualReps : t("seconds", { seconds: actualSeconds });
+    return `${formatDecimal(locale, externalLoadKg)} × ${done ?? "—"}`;
+  };
+}
+
+/** One column for each week, the newest first. */
+export function Grid({ weeks, workouts }: { weeks: Log["weeks"]; workouts: Workout[] }) {
+  const t = useTranslations("trainingLog");
+  const status = useTranslations("workoutStatus");
+  const { locale } = useLocaleChoice();
+  const setText = useSetText();
   const columns = weeks.map((week) => ({
     ...week,
     workouts: workouts.filter(({ weekStart }) => weekStart === week.weekStart),
   }));
-  const setText = ({ externalLoadKg, actualReps, actualSeconds }: Exercise["sets"][number]) => {
-    const done = actualSeconds === null ? actualReps : t("seconds", { seconds: actualSeconds });
-    return `${formatDecimal(locale, externalLoadKg)} × ${done ?? "—"}`;
-  };
 
   return (
     <div className="space-y-2">
@@ -82,7 +93,7 @@ export function Grid({ weeks, workouts }: { weeks: Log["weeks"]; workouts: Worko
             </tr>
           </thead>
           <tbody>
-            {[...rows].map(([key, name]) => (
+            {rowsOf(workouts).map(([key, name]) => (
               <tr key={key} className="border-b align-top last:border-b-0">
                 <th
                   scope="row"

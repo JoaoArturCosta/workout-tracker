@@ -155,6 +155,36 @@ it("keeps what the coach typed about a client while they look at another tab", a
   expect(screen.getByLabelText("Steps per day")).toHaveValue("8000");
 });
 
+describe("an address that says what to open", () => {
+  const openAt = (start: { tab?: string; targetsWeek?: string }) =>
+    renderWithApi(<ClientPage clientId="c-ines" {...start} />, {
+      "coach.clients.get": () => ines,
+      "coach.programme.list": () => [],
+      "coach.clients.profile": () => profile,
+    });
+  const isOpen = async (name: string) =>
+    expect(await screen.findByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+  it("opens the targets of the week it names", async () => {
+    openAt({ tab: "profile", targetsWeek: "2027-02-08" });
+    await isOpen("Profile");
+    const next = await screen.findByRole("button", { name: "Next week, from Feb 8, 2027" });
+    expect(next).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("group", { name: "Week" })).toHaveFocus();
+  });
+
+  it("opens those of this week when it names one that has passed", async () => {
+    openAt({ tab: "profile", targetsWeek: "2027-01-04" });
+    const now = await screen.findByRole("button", { name: "This week, from Feb 1, 2027" });
+    expect(now).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens the first tab when it names none that there is", async () => {
+    openAt({ tab: "secrets" });
+    await isOpen("Programme");
+  });
+});
+
 describe("a person who may not see it", () => {
   it.each([
     ["another coach's client", 404, "CLIENT_NOT_FOUND", /^This person is not your client/],

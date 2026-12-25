@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
 import { TabRefused } from "@/components/coaching/client-refused";
@@ -36,7 +36,14 @@ const wholeTargets = (saved: TargetValues | null) =>
   ) as TargetValues;
 
 /** What the client wrote, what the coach asks of them, and the coach's own notes. */
-export function ProfileTab({ clientId }: { clientId: string }) {
+export function ProfileTab({
+  clientId,
+  targetsWeek,
+}: {
+  clientId: string;
+  /** The coach came to set the targets of this week, so start there. */
+  targetsWeek?: string;
+}) {
   const report = useReportFailure();
   const { coach } = api.useUtils();
   const query = api.coach.clients.profile.useQuery(
@@ -69,6 +76,7 @@ export function ProfileTab({ clientId }: { clientId: string }) {
       <Intake intake={intake} />
       <Targets
         targets={targets}
+        startWeek={targetsWeek}
         save={async (effectiveFrom, values) => {
           await setTargets.mutateAsync({ clientId, effectiveFrom, values });
           return readAgain();
@@ -114,8 +122,10 @@ function Intake({ intake }: Pick<Profile, "intake">) {
 
 function Targets({
   targets: { weeks, current, next },
+  startWeek,
   save,
 }: Pick<Profile, "targets"> & {
+  startWeek?: string;
   save: (effectiveFrom: string, values: TargetValues) => Promise<boolean>;
 }) {
   const t = useTranslations("clientProfile");
@@ -124,7 +134,12 @@ function Targets({
   const { locale } = useLocaleChoice();
   // A draft belongs to a date, not to "this week", which changes overnight.
   const [drafts, setDrafts] = useState<{ readonly [week: string]: TargetDraft }>({});
-  const [picked, setPicked] = useState(weeks.current);
+  const [picked, setPicked] = useState(startWeek ?? weeks.current);
+  const weekButtons = useRef<HTMLDivElement>(null);
+  // This also scrolls there. The profile stands above the targets.
+  useEffect(() => {
+    if (startWeek) weekButtons.current?.focus();
+  }, [startWeek]);
   const open = [weeks.current, weeks.next].includes(picked);
   // The week passed while the coach was typing. The draft waits for a week.
   const passed = !open && Object.keys(drafts[picked] ?? {}).length > 0;
@@ -141,7 +156,13 @@ function Targets({
   const inherited = isNext && !next && current !== null;
   return (
     <Section title={targets("title")} help={t("targetsHelp")}>
-      <div role="group" aria-label={t("week")} className="flex flex-wrap gap-2">
+      <div
+        ref={weekButtons}
+        role="group"
+        aria-label={t("week")}
+        tabIndex={-1}
+        className="flex flex-wrap gap-2 outline-none"
+      >
         {([["thisWeek", weeks.current], ["nextWeek", weeks.next]] as const).map(([key, date]) => (
           <Button
             key={key}
