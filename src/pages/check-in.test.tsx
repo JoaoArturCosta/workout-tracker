@@ -443,6 +443,41 @@ describe("the weekly form", () => {
     expect(await field("Hunger")).toHaveValue("");
   });
 
+  it.fails("does not send to the next coach what was typed for the one before", async () => {
+    itIs("2027-02-08T09:00");
+    let server = checkinServer({ sharedFrom: "2027-01-04" });
+    open(server, undefined, {
+      "checkin.week": (input: never) => server.handlers()["checkin.week"](input),
+      "checkin.saveWeek": (input: never) => server.handlers()["checkin.saveWeek"](input),
+    });
+    await fill();
+    // They accept another coach on another device.
+    server = checkinServer({ sharedFrom: "2027-02-03" });
+    await user.click(await send());
+    await waitFor(() => expect(document.querySelector(".toast")).toBeVisible());
+    expect(server.weeklies.size).toBe(0);
+  });
+
+  it.fails("does not replace, on its first send, what another device sent", async () => {
+    itIs("2027-02-08T09:00");
+    const server = checkinServer();
+    open(server);
+    await fill();
+    const newer = {
+      adherence: 1,
+      hunger: 1,
+      sleepQuality: 1,
+      energy: 1,
+      stress: 1,
+      drive: 1,
+      summary: "Newer",
+    };
+    server.weeklies.set("2027-02-01", newer);
+    await user.click(await send());
+    await waitFor(() => expect(document.querySelector(".toast")).toBeVisible());
+    expect(server.weeklies.get("2027-02-01")).toEqual(newer);
+  });
+
   it("stays while the answers of a new day are read, and when they can't be", async () => {
     itIs("2027-02-08T23:50");
     const server = checkinServer();

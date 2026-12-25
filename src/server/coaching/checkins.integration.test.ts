@@ -431,6 +431,53 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       ]);
     });
 
+    /** Reads the week as a page does, and saves later with all that it learned. */
+    const openPage = async () => {
+      const { checkin, ...week }: object & { checkin: object | null } = await mine.week({
+        date: weekStart,
+        today,
+      });
+      const read = "relationshipId" in week && {
+        relationshipId: week.relationshipId,
+        updatedAt: checkin && "updatedAt" in checkin ? checkin.updatedAt : null,
+      };
+      return (answers: Partial<typeof WEEK>) =>
+        refusal(mine.saveWeek({ weekStart, ...answers, ...read }));
+    };
+    /** The client ends their coaching and accepts another coach, with the same weeks. */
+    const changeCoach = async () => {
+      const terms = { startDate: START_DATE, checkinWeekday: checkinWeekday("active") };
+      await db
+        .update(coachingRelationships)
+        .set(terms)
+        .where(eq(coachingRelationships.id, relationship.invited));
+      const { coaching } = as("client");
+      await coaching.end({ relationshipId: relationship.active });
+      await coaching.invite.accept({
+        ...terms,
+        token: world.token("invited"),
+        consentVersion: CONSENT_VERSION,
+        locale: "pt-PT",
+        timeZone: "Europe/Lisbon",
+      });
+    };
+
+    it.fails("typed for one coach is not sent to the next one", async () => {
+      const save = await openPage();
+      await changeCoach();
+      const before = await stored();
+      await save(WEEK);
+      expect(await stored()).toEqual(before);
+    });
+
+    it.fails("first sent from an old page keeps the newer scores", async () => {
+      const save = await openPage();
+      const newer = { ...WEEK, hunger: 9, energy: 1, summary: "From another device" };
+      await mine.saveWeek({ weekStart, ...newer });
+      await save(WEEK);
+      expect(await weekOf("active", weekStart)).toMatchObject([newer]);
+    });
+
     it("needs every score the first time, whatever another coach was sent", async () => {
       await answer(weekStart, "To another coach", "ended");
       const before = await stored();
