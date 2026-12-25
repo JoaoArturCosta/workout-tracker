@@ -1,7 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { render } from "@/test/locale";
 import { AccountScope } from "./providers";
 
 const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
@@ -71,4 +73,21 @@ describe("AccountScope", () => {
     as(undefined);
     expect(as("bea")).not.toBe(first);
   });
+});
+
+it("does not show the own words of an error that no mutation handles", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const Save = () => {
+    const { mutate } = useMutation({
+      mutationFn: async () => {
+        throw new Error("insert into secret");
+      },
+    });
+    return <button onClick={() => mutate()}>Save</button>;
+  };
+  render(<AccountScope><Save /></AccountScope>);
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Something went wrong. Please try again.")).toBeVisible();
+  expect(screen.queryByText(/secret/)).toBeNull();
+  logged.mockRestore();
 });

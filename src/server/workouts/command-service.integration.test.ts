@@ -258,6 +258,69 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       });
     });
 
+    it("stores the heaviest load the screen accepts", async () => {
+      const envelope = command("20000000-0000-4000-8000-000000000010");
+      envelope.command.result.externalLoadKg = 1000;
+
+      await executeWorkoutCommand({
+        store: createDrizzleWorkoutCommandStore(db),
+        userId: ids.user,
+        envelope,
+      });
+
+      const [saved] = await db
+        .select({ externalLoadKg: sessionSets.externalLoadKg })
+        .from(sessionSets)
+        .where(eq(sessionSets.id, ids.firstSet));
+      expect(saved).toEqual({ externalLoadKg: 1000 });
+    });
+
+    it("stores the load, seconds and RPE of a timed set as sent", async () => {
+      await db
+        .update(sessionExercises)
+        .set({ mode: "Duration", repsMin: null, repsMax: null, targetSeconds: 60 })
+        .where(eq(sessionExercises.id, ids.occurrence));
+      await db
+        .update(sessionSets)
+        .set({ mode: "Duration" })
+        .where(eq(sessionSets.sessionExerciseId, ids.occurrence));
+
+      await executeWorkoutCommand({
+        store: createDrizzleWorkoutCommandStore(db),
+        userId: ids.user,
+        envelope: {
+          ...command("20000000-0000-4000-8000-000000000011"),
+          command: {
+            type: "CompleteSet",
+            sessionSetId: ids.firstSet,
+            result: {
+              mode: "Duration",
+              externalLoadKg: 78.25,
+              actualReps: null,
+              actualSeconds: 45,
+              rpe: 9,
+            },
+          },
+        },
+      });
+
+      const [saved] = await db
+        .select({
+          externalLoadKg: sessionSets.externalLoadKg,
+          actualReps: sessionSets.actualReps,
+          actualSeconds: sessionSets.actualSeconds,
+          rpe: sessionSets.rpe,
+        })
+        .from(sessionSets)
+        .where(eq(sessionSets.id, ids.firstSet));
+      expect(saved).toEqual({
+        externalLoadKg: 78.25,
+        actualReps: null,
+        actualSeconds: 45,
+        rpe: 9,
+      });
+    });
+
     it("updates a completed set without replacing its completion time", async () => {
       const originalCompletedAt = new Date("2026-07-27T11:00:00.000Z");
       await db

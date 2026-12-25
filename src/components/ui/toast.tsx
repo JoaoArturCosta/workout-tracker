@@ -13,18 +13,20 @@ import {
   TriangleAlert,
   XIcon,
 } from "lucide-react"
+import { useTranslations } from "use-intl"
 
 const toast = createToaster({ duration: 4000 })
 
 /** Shows what `toast` is given. Render it once, near the root. */
 function Toaster() {
+  const t = useTranslations("toast")
   return (
     <ToastRegion
       toaster={toast}
       side="top"
       align="end"
       expanded
-      aria-label="Notifications"
+      aria-label={t("region")}
       className="toast-region"
     >
       {() => (
@@ -37,7 +39,7 @@ function Toaster() {
             <ToastTitle />
             <ToastDescription />
           </div>
-          <ToastClose className="toast-close" aria-label="Close toast">
+          <ToastClose className="toast-close" aria-label={t("close")}>
             <XIcon aria-hidden />
           </ToastClose>
         </Toast>

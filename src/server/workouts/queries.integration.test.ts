@@ -11,7 +11,7 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
-import { getPriorSetValues } from "./queries";
+import { getPriorSetValues, getWorkoutSnapshot } from "./queries";
 
 const userId = "30000000-0000-4000-8000-000000000001";
 const exerciseId = "30000000-0000-4000-8000-000000000002";
@@ -83,7 +83,7 @@ const createSession = async ({
 };
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)(
-  "getPriorSetValues template scope",
+  "workout queries",
   () => {
     let db: Database;
     let pool: ReturnType<typeof createTestDatabase>["pool"];
@@ -114,6 +114,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     afterAll(async () => {
       if (db) await db.delete(users).where(eq(users.id, userId));
       await pool?.end();
+    });
+
+    it("sends no name for a workout that has none", async () => {
+      const sessionId = "30000000-0000-4000-8000-000000000030";
+      await db.insert(workoutSessions).values({
+        id: sessionId,
+        userId,
+        templateId: templateAId,
+        startTime: new Date("2026-01-01T10:00:00.000Z"),
+      });
+      await expect(getWorkoutSnapshot({ db, userId, sessionId })).resolves.toMatchObject({
+        id: sessionId,
+        templateName: null,
+      });
     });
 
     it("returns the latest matching set from the requested template only", async () => {

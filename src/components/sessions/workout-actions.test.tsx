@@ -1,8 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ConfirmHost } from "@/components/ui/confirm";
+import { Marked, render, untranslatedText } from "@/test/locale";
 import { WorkoutActions } from "./workout-actions";
 
 afterEach(() => {
@@ -75,4 +76,27 @@ describe("WorkoutActions", () => {
     expect(screen.getByRole("button", { name: "Skip rest" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Workout options" })).not.toBeInTheDocument();
   });
+});
+
+it("has no text outside the messages, in the menu and its questions too", async () => {
+  const user = userEvent.setup();
+  const act = vi.fn();
+  render(
+    <>
+      <WorkoutActions canUndo canRestore onUndo={act} onRestore={act} onSkipRest={act} onEnd={act} onDiscard={act} onDeviceControl={act} />
+      <ConfirmHost />
+    </>,
+    { wrapper: Marked }
+  );
+  for (const [item, title] of [
+    ["⟦Complete⟧", "⟦Complete this workout now?⟧"],
+    ["⟦Discard⟧", "⟦Discard this workout?⟧"],
+  ]) {
+    await user.click(screen.getByRole("button", { name: "⟦Workout options⟧" }));
+    expect(untranslatedText()).toEqual([]);
+    await user.click(screen.getByRole("menuitem", { name: item }));
+    await screen.findByRole("alertdialog", { name: title });
+    expect(untranslatedText()).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "⟦Cancel⟧" }));
+  }
 });

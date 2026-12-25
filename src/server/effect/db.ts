@@ -48,7 +48,7 @@ export class Db extends Context.Service<
      *
      * A failed `Tx.run` always fails the whole transaction, even if the effect
      * catches it. So do a nested `Db.transaction`, a `Db.run` inside, and a raw
-     * `rollback` or `commit`, within the limits ADR 0011 names. For a duplicate
+     * `rollback` or `commit`, within the limits ADR 0012 names. For a duplicate
      * you expect, use `onConflictDoNothing`. Join every fiber you fork: one
      * still in `Tx.run` at the end is a bug and dies.
      *
@@ -71,7 +71,7 @@ const ignoreError = () => {};
 
 // Postgres drops a `set local` when its transaction ends, however that happens.
 // A callback that sets this value itself hides a raw `rollback` or `commit`, also
-// from later transactions if set for the session. Nothing detects it: see ADR 0011.
+// from later transactions if set for the session. Nothing detects it: see ADR 0012.
 const BEGIN = "begin; set local workout_tracker.transaction = 'open'";
 const READ_MARK = "select current_setting('workout_tracker.transaction', true) as mark";
 

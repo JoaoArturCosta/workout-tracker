@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Play } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { UnsyncedWorkouts } from "@/components/sessions/unsynced-workouts";
 import { useAccount } from "@/hooks/use-account";
 import { useDeviceId } from "@/hooks/use-device-id";
+import { useWorkoutName } from "@/hooks/use-workout-name";
 import {
   adoptServer,
   dropReplacedWorkouts,
   findStoredActiveWorkout,
+  type StoredWorkout,
 } from "@/lib/offline-workouts/store";
 import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
@@ -20,15 +23,15 @@ import { api } from "@/lib/trpc";
  * changes and, while the server can't say, the one that was still Active.
  */
 export function StoredWorkouts() {
+  const t = useTranslations("storedWorkouts");
+  const workoutName = useWorkoutName();
   const { status } = useSession();
   const { userId, known } = useAccount();
   const deviceId = useDeviceId();
   const current = api.session.getCurrent.useQuery(undefined, {
     enabled: status === "authenticated",
   });
-  const [stored, setStored] = useState<{ sessionId: string; name: string } | null>(
-    null
-  );
+  const [stored, setStored] = useState<StoredWorkout | null>(null);
   const serverSilent =
     status === "unauthenticated" ||
     current.isError ||
@@ -61,14 +64,14 @@ export function StoredWorkouts() {
         <Card className="border-orange-200 bg-orange-50">
           <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
             <div>
-              <p className="font-semibold">Active workout</p>
+              <p className="font-semibold">{t("activeWorkout")}</p>
               <p className="text-sm text-muted-foreground">
-                {stored.name}. Saved on this device.
+                {t("savedHere", { name: workoutName(stored.name) })}
               </p>
             </div>
             <Link to="/sessions/$sessionId" params={{ sessionId: stored.sessionId }} className={buttonVariants()}>
                 <Play className="h-4 w-4" />
-                Resume
+                {t("resume")}
               </Link>
           </CardContent>
         </Card>
