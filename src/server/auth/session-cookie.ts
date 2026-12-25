@@ -15,7 +15,6 @@ export const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60;
 
 export interface SessionToken extends JWTPayload {
   userId?: string;
-  accessToken?: string;
   name?: string | null;
   email?: string | null;
   picture?: string | null;

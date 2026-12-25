@@ -1,4 +1,5 @@
 import { Auth, type AuthConfig } from "@auth/core";
+import type { Adapter } from "@auth/core/adapters";
 import Google from "@auth/core/providers/google";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 
@@ -21,6 +22,26 @@ import {
 
 export const AUTH_BASE_PATH = "/api/auth";
 
+/** The app asks Google who someone is, once. So it keeps none of the tokens it gets. */
+function adapter(): Adapter {
+  const drizzle: Adapter = DrizzleAdapter(db, {
+    usersTable: users,
+    accountsTable: accounts,
+    sessionsTable: sessions,
+    verificationTokensTable: verificationTokens,
+  });
+  return {
+    ...drizzle,
+    linkAccount: (account) =>
+      drizzle.linkAccount?.({
+        ...account,
+        access_token: undefined,
+        id_token: undefined,
+        refresh_token: undefined,
+      }),
+  };
+}
+
 export function authConfig(origin: string): AuthConfig {
   return {
     basePath: AUTH_BASE_PATH,
@@ -29,12 +50,7 @@ export function authConfig(origin: string): AuthConfig {
     trustHost: true,
     useSecureCookies: usesSecureCookies(origin),
     cookies: { sessionToken: { name: sessionCookieName(origin) } },
-    adapter: DrizzleAdapter(db, {
-      usersTable: users,
-      accountsTable: accounts,
-      sessionsTable: sessions,
-      verificationTokensTable: verificationTokens,
-    }),
+    adapter: adapter(),
     providers: [
       Google({
         clientId: env.GOOGLE_CLIENT_ID,
@@ -52,11 +68,9 @@ export function authConfig(origin: string): AuthConfig {
     },
     callbacks: {
       jwt({ token, user, account }) {
-        // Persist the OAuth access_token and user id right after signing in.
-        if (account && user) {
-          token.accessToken = account.access_token;
-          token.userId = user.id;
-        }
+        if (account && user) token.userId = user.id;
+        // Cookies from before still hold Google's token. Each renewal drops it.
+        delete token.accessToken;
         return token;
       },
       session({ session, token }) {
