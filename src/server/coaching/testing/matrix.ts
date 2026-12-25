@@ -161,14 +161,9 @@ export const matrix: Matrix = {
   }),
 
   "exercise.getAll": () => ({}),
-  "exercise.getCustom": () => undefined,
-  "exercise.getById": ({ exerciseId }) => ({ id: exerciseId }),
-  "exercise.getByMuscleGroup": () => ({ muscleGroup: "back" }),
   "exercise.create": () => ({ name: "Row", muscleGroup: "back" }),
   "exercise.update": ({ exerciseId }) => ({ id: exerciseId, data: { name: "Changed" } }),
   "exercise.delete": ({ exerciseId }) => ({ id: exerciseId }),
-  // It answers a limited number of rows, so look only for those of this test file's world.
-  "exercise.search": ({ exerciseId }) => ({ query: exerciseId.slice(0, 8) }),
 
   "template.getAll": () => ({ includeArchived: true }),
   "template.getByDay": () => ({ dayNumber: 1 }),
