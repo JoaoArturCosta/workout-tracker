@@ -877,7 +877,7 @@
     "markedOn": "Marcaste esta semana como revista a {date}.",
     "changedSince": "Algo mudou nesta semana ou na anterior desde que a marcaste.",
     "mark": "Marcar como revista",
-    "next": "A seguir: {name}, {range}",
+    "next": "A seguir: {name}",
     "notEnded": "Esta semana acaba a {date}. Podes marcá-la depois desse dia.",
     "targetsFrom": "Metas a partir de {date}",
     "programme": "Planos",

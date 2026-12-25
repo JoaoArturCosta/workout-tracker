@@ -117,7 +117,7 @@ describe("the next week to review", () => {
     expect(view.asked()).toBe(0);
     rows = [done("c-ines"), row("c-rui", week(WEEK))];
     await mark();
-    expect(await next()).toHaveTextContent("Next: Rui Inventado, Jan 25 – 31, 2027");
+    expect(await next()).toHaveTextContent("Next: Rui Inventado Jan 25 – 31, 2027");
     expect(await next()).toHaveAttribute("href", `/coach/clients/c-rui/weeks/${WEEK}`);
     expect(view.asked()).toBe(1);
   });

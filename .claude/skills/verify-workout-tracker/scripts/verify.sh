@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Disposable Workout Tracker instance for verification. Usage: see SKILL.md.
-#   verify.sh up | update | doctor | env | login [session] [person] | seed coaching | sql "<query>" | expect "<query>" "<value>" | down
+#   verify.sh up | update | doctor | env | login [session] [person] | seed coaching, review or inbox | sql "<query>" | expect "<query>" "<value>" | down
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"

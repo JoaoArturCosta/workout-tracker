@@ -877,7 +877,7 @@
     "markedOn": "You marked this week on {date}.",
     "changedSince": "Something in this week or the one before has changed since you marked it.",
     "mark": "Mark as reviewed",
-    "next": "Next: {name}, {range}",
+    "next": "Next: {name}",
     "notEnded": "This week ends on {date}. You can mark it after that day.",
     "targetsFrom": "Targets from {date}",
     "programme": "Programme",

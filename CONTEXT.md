@@ -175,7 +175,7 @@ What a Coach does with one Coaching week that has ended: compares it with the we
 _Avoid_: Approval, weekly report
 
 **Review inbox**:
-What a Coach has to look at: one row for each Active Client, about their newest Coaching week that needs a look. A week that ended stays in it until it is Reviewed. A Reviewed week comes back when its numbers changed, for the last eight weeks, or when the Coach typed a newer text and did not publish it. A change older than eight weeks shows only on the review of that week.
+What a Coach has to look at: one row for each Active Client, about their newest Coaching week that needs a look. A week that ended stays in it until it is Reviewed. A Reviewed week comes back when its numbers changed, for the last eight weeks, or when the Coach typed a newer text and did not publish it. A change older than eight weeks shows only on the review of that week. After a mark the Coach is led to the next week in it.
 _Avoid_: Notifications, to-do list, dashboard
 
 **Waiting for the client**:
@@ -183,7 +183,7 @@ The last Coaching week that ended, while its Client can still send the Weekly ch
 _Avoid_: Overdue, missing
 
 **Feedback**:
-The text of a Weekly review. Until the Coach marks the week it is a draft that only they see. The mark publishes it to the Client. The Client keeps it after the coaching ends.
+The text of a Weekly review. Until the Coach marks the week it is a draft that only they see. The mark publishes it to the Client. The Client reads it as new for seven days, and keeps it after the coaching ends.
 _Avoid_: Comment, message, Coach's notes
 
 **Open day**:

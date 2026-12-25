@@ -31,8 +31,11 @@ export function NextWeek(marked: { clientId: string; weekStart: string }) {
       params={{ clientId, weekStart }}
       className={buttonVariants({ className: "h-auto w-full whitespace-normal" })}
     >
-      <span className="min-w-0 break-words">
-        {t("next", { name, range: formatPlainRange(locale, weekStart, addDays(weekStart, 6)) })}
+      <span className="min-w-0 flex-1 text-left break-words">
+        {t("next", { name })}{" "}
+        <span className="block font-normal">
+          {formatPlainRange(locale, weekStart, addDays(weekStart, 6))}
+        </span>
       </span>
       <ChevronRight aria-hidden />
     </Link>
