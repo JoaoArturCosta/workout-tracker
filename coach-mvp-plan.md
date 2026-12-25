@@ -203,7 +203,7 @@ Signing out already reloads the app, so no data of the account stays in memory. 
 - Drizzle 0.44 on `pg`, the schema and the migrations. Drizzle's own Effect driver (`drizzle-orm/effect-postgres`) is installed from the 1.0 pre-release. Revisit it when Drizzle 1.0 is stable.
 - Auth.js (`@auth/core`) and the session cookie code in `src/server/auth/`.
 
-**Version and toolchain.** Effect 4, the long-term support line: 4.2.2 on npm on 2026-12-24. Its README asks for TypeScript 5.9 and Node 22.19 or newer. `package.json` already requires Node `^22.22.0`. The lockfile has TypeScript 5.8.3, so TypeScript moves in the foundation phase. The locked `typescript-eslint` 8.77.0 accepts TypeScript below 6.1 and stays.
+**Version and toolchain.** Effect 4, the long-term support line: 4.2.2 on npm on 2026-12-24. Its README asks for TypeScript 5.9 and Node 22.19 or newer. `package.json` requires Node `^26.7.0`. The lockfile has TypeScript 5.8.3, so TypeScript moves in the foundation phase. The locked `typescript-eslint` 8.77.0 accepts TypeScript below 6.1 and stays.
 
 **Shape.**
 
