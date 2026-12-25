@@ -137,7 +137,7 @@ Preconditions:
   ```bash
   $V sql "delete from weekly_reviews where week_start = '$WEEK'"; coach set viewport 390 844; coach open "$BASE/coach/clients/$INES/weeks/$WEEK"; coach wait --text "Write feedback"
   coach find role button click --name "Write feedback"; coach eval "document.activeElement.getAttribute('aria-label')" | grep -q Feedback; write "Do telemóvel, com calma."; coach wait --text "Draft saved"
-  coach find role link click --name "Week before"; coach wait --url "**/weeks/$BEFORE"; coach find role link click --name "Week after"; coach wait --url "**/weeks/$WEEK"; coach wait 'textarea[aria-label=Feedback]'; coach wait 500; [ "$(box)" = "Do telemóvel, com calma." ]
+  coach find role link click --name "Week before"; coach wait --url "**/weeks/$BEFORE"; coach wait "a[href$='/weeks/$WEEK']"; coach find role link click --name "Week after"; coach wait --url "**/weeks/$WEEK"; coach wait 'textarea[aria-label=Feedback]'; coach wait 500; [ "$(box)" = "Do telemóvel, com calma." ]
   post client checkin.saveDay "{ date: '$WEEK', values: { steps: 10101 } }" | grep -q result; mark; coach wait --text "This week changed after you opened it."; [ "$(box)" = "Do telemóvel, com calma." ]; mark; coach wait --text "You marked this week on"; $V expect "$(stored "$WEEK")" "- | Do telemóvel, com calma. | t"
   ```
 
