@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
@@ -22,6 +22,9 @@ export function BodyWeightCard() {
   const t = useTranslations("bodyWeight");
   const checkin = useTranslations("checkin");
   const status = useCoachingStatus();
+  const [typed, setTyped] = useState<Typed<"weightKg">>({});
+  // The coaching can start while someone types. The server takes today from a client too.
+  const isTyping = Object.keys(typed).length > 0;
   return (
     <Card>
       <CardHeader>
@@ -32,7 +35,7 @@ export function BodyWeightCard() {
       <CardContent className="space-y-4">
         {!status.data ? (
           <ReadStatus what="coaching" query={status} />
-        ) : status.data.relationship ? (
+        ) : status.data.relationship && !isTyping ? (
           <>
             <p>{t("inCheckin")}</p>
             <Link to="/check-in" className={buttonVariants({ size: "sm" })}>
@@ -40,7 +43,7 @@ export function BodyWeightCard() {
             </Link>
           </>
         ) : (
-          <TodayForm />
+          <TodayForm typed={typed} setTyped={setTyped} />
         )}
       </CardContent>
     </Card>
@@ -51,10 +54,15 @@ const LIMITS = { weightKg: DAY_LIMITS.weightKg };
 /** Not null, unlike in a check-in: that would clear the weight that is saved already. */
 const WeightSchema = z.object({ weightKg: number(LIMITS.weightKg).unwrap() });
 
-function TodayForm() {
+function TodayForm({
+  typed,
+  setTyped,
+}: {
+  typed: Typed<"weightKg">;
+  setTyped: Dispatch<SetStateAction<Typed<"weightKg">>>;
+}) {
   const t = useTranslations("bodyWeight");
   const [, readDeviceDate] = useDeviceDate();
-  const [typed, setTyped] = useState<Typed<"weightKg">>({});
   const report = useReportFailure();
   const { checkin } = api.useUtils();
   const saveDay = api.checkin.saveDay.useMutation({

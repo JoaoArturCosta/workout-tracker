@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -159,6 +159,21 @@ it("sends a client to their check-in, and offers no second place to type it", as
     "/check-in"
   );
   expect(screen.getByText("Your weight is part of your check-in.")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("keeps a weight that is being typed when the coaching starts meanwhile", async () => {
+  let relation: object | null = null;
+  const view = open({ "coaching.status": () => ({ coach: null, relationship: relation }) });
+  await user.type(await field(), "80,5");
+  relation = relationship;
+  await act(() => view.queryClient.refetchQueries());
+  expect(await field()).toHaveValue("80,5");
+  expect(screen.queryByRole("link")).toBeNull();
+  // The server takes today from a client too. Then the check-in is the one place.
+  await user.click(save());
+  expect(await screen.findByRole("link", { name: "Open check-in" })).toBeVisible();
+  expect(sent(view)).toEqual([{ date: "2027-02-03", values: { weightKg: 80.5 } }]);
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
