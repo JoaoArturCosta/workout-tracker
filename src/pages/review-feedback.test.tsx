@@ -832,7 +832,7 @@ describe("marking a week as reviewed", () => {
     all["c-ines"].days.set("2027-01-19", { ...NO_DAY, weightKg: 82, steps: 8000 });
     await act(() => queryClient.refetchQueries());
     expect(await screen.findByText(/^This week changed after you opened it/)).toBeVisible();
-    expect(document.querySelector("mark")).toHaveTextContent("82 (changed)");
+    expect(document.querySelector("mark")).toHaveTextContent("82.00 (changed)");
   });
 
   it("marks a score of the week before that changed", async () => {

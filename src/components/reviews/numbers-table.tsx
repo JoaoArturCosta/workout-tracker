@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
 import { useFieldText } from "@/components/coaching/profile-fields";
@@ -8,7 +8,7 @@ import { numberId, type NumberCell } from "@/components/reviews/changes";
 import { numbersOf, type NumberName } from "@/components/reviews/numbers";
 import type { ReviewWeek, TrendWeek } from "@/components/reviews/types";
 import { DAY_LIMITS } from "@/lib/coaching/limits";
-import { formatDecimal, formatDifference } from "@/lib/i18n/format";
+import { formatDecimal, formatDifference, formatWeightAverage } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
 const DECIMALS: Record<NumberName, number> = {
@@ -43,8 +43,12 @@ export function NumbersTable({
   const t = useTranslations("review");
   const text = useFieldText();
   const { locale } = useLocaleChoice();
-  const value = (amount: number | null) =>
-    amount === null ? "—" : formatDecimal(locale, amount);
+  const value = (name: NumberName, amount: number | null) => {
+    if (amount === null) return "—";
+    return name === "weightKg"
+      ? formatWeightAverage(locale, amount)
+      : formatDecimal(locale, amount);
+  };
   const difference = (amount: number | null, decimals: number) =>
     amount === null ? null : formatDifference(locale, amount, decimals);
   const head = (label: string, className?: string): ReactNode => (
@@ -69,43 +73,57 @@ export function NumbersTable({
       <tbody role="rowgroup" className="block divide-y border-y md:table-row-group">
         {numbersOf(week, before).map((row) => {
           const decimals = DECIMALS[row.name];
+          const hasNote = row.name === "weightKg" && row.change !== null;
           const mark = (cell: NumberCell, content: ReactNode) => (
             <Changed id={numberId(row.name, cell)}>{content}</Changed>
           );
           return (
-            <tr key={row.name} role="row" className={ROW}>
-              <th role="rowheader" className="row-span-2 text-left font-normal">
-                {text.label(row.name)}{" "}
-                {row.days !== undefined && row.days > 0 && row.days < 7 && (
-                  <span className="block text-xs text-muted-foreground md:inline">
-                    {t("ofSevenDays", { count: row.days })}
-                  </span>
-                )}
-              </th>
-              <td role="cell" className={cn(CELL, "font-semibold")}>
-                {mark("now", value(row.now))}
-              </td>
-              <td role="cell" className={cn(CELL, "text-muted-foreground")}>
-                {mark("before", value(row.before))}
-              </td>
-              <td role="cell" className={cn(CELL, CHANGE)}>
-                {mark("change", difference(row.change, decimals))}
-              </td>
-              <td role="cell" className={cn(CELL, "col-start-4 row-start-1")}>
-                {mark("target", value(row.target))}
-              </td>
-              <td
-                role="cell"
-                className={cn(CELL, DIFFERENCE, "whitespace-nowrap", row.isBelow && "text-destructive")}
-              >
-                {mark(
-                  "difference",
-                  row.isBelow
-                    ? t("below", { difference: difference(row.difference, decimals) ?? "" })
-                    : difference(row.difference, decimals)
-                )}
-              </td>
-            </tr>
+            <Fragment key={row.name}>
+              <tr role="row" className={cn(ROW, hasNote && "border-b-0")}>
+                <th role="rowheader" className="row-span-2 text-left font-normal">
+                  {text.label(row.name)}{" "}
+                  {row.days !== undefined && row.days > 0 && row.days < 7 && (
+                    <span className="block text-xs text-muted-foreground md:inline">
+                      {t("ofSevenDays", { count: row.days })}
+                    </span>
+                  )}
+                </th>
+                <td role="cell" className={cn(CELL, "font-semibold")}>
+                  {mark("now", value(row.name, row.now))}
+                </td>
+                <td role="cell" className={cn(CELL, "text-muted-foreground")}>
+                  {mark("before", value(row.name, row.before))}
+                </td>
+                <td role="cell" className={cn(CELL, CHANGE)}>
+                  {mark("change", difference(row.change, decimals))}
+                </td>
+                <td role="cell" className={cn(CELL, "col-start-4 row-start-1")}>
+                  {mark("target", value(row.name, row.target))}
+                </td>
+                <td
+                  role="cell"
+                  className={cn(CELL, DIFFERENCE, "whitespace-nowrap", row.isBelow && "text-destructive")}
+                >
+                  {mark(
+                    "difference",
+                    row.isBelow && row.difference !== null
+                      ? t("below", { difference: value(row.name, Math.abs(row.difference)) })
+                      : difference(row.difference, decimals)
+                  )}
+                </td>
+              </tr>
+              {hasNote && (
+                <tr role="row" className="block md:table-row">
+                  <td
+                    role="cell"
+                    colSpan={6}
+                    className="block pb-2 text-xs text-muted-foreground md:table-cell"
+                  >
+                    {t("weightChangeHelp")}
+                  </td>
+                </tr>
+              )}
+            </Fragment>
           );
         })}
       </tbody>

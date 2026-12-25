@@ -811,6 +811,8 @@
     "difference": "Difference",
     "below": "{difference} below",
     "ofSevenDays": "{count} of 7 days",
+    "weightChangeHelp": "The weight change comes from the exact averages, before they are rounded.",
+    "carbsShort": "Carbs",
     "answers": "Weekly check-in",
     "answersHelp": "0 to 10",
     "lastScore": "last week {score}",

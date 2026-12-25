@@ -5,6 +5,7 @@ import {
   formatDayName,
   formatDecimal,
   formatDayAndMonth,
+  formatHourAndMinute,
   formatPlainDate,
   formatPlainRange,
   formatTime,
@@ -119,6 +120,15 @@ describe("formatTime", () => {
     ["pt-PT", /^17:05:09$/],
   ] as const)("in %s writes %s", (locale, text) => {
     expect(formatTime(locale, moment, "UTC")).toMatch(text);
+  });
+});
+
+describe("formatHourAndMinute", () => {
+  it.each([
+    ["en", /^5:05\sPM$/],
+    ["pt-PT", /^17:05$/],
+  ] as const)("in %s writes %s", (locale, text) => {
+    expect(formatHourAndMinute(locale, new Date("2026-12-01T17:05:09.000Z"), "UTC")).toMatch(text);
   });
 });
 

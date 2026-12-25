@@ -56,7 +56,7 @@ describe("the weeks of a client", () => {
     open();
     expect(await rows()).toEqual([
       ["Feb 1", "80.25", "—", "—", "2", "Not reviewed"],
-      ["Jan 25", "80.5", "2100", "7500", "2", "Reviewed"],
+      ["Jan 25", "80.50", "2100", "7500", "2", "Reviewed"],
     ]);
     expect(screen.getByRole("link", { name: "Jan 25" })).toHaveAttribute(
       "href",
@@ -134,7 +134,7 @@ describe("the weeks of a client", () => {
 
   it("are in Portuguese", async () => {
     open(undefined, {}, { wrapper: Portuguese });
-    expect((await rows("Semanas"))[1]).toEqual(["25/01", "80,5", "2100", "7500", "2", "Revista"]);
+    expect((await rows("Semanas"))[1]).toEqual(["25/01", "80,50", "2100", "7500", "2", "Revista"]);
   });
 
   it("take every word from the messages", async () => {

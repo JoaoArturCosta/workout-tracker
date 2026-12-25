@@ -811,6 +811,8 @@
     "difference": "Diferença",
     "below": "{difference} abaixo",
     "ofSevenDays": "{count} de 7 dias",
+    "weightChangeHelp": "A variação do peso vem das médias exatas, antes de serem arredondadas.",
+    "carbsShort": "Hidratos",
     "answers": "Check-in semanal",
     "answersHelp": "0 a 10",
     "lastScore": "semana anterior {score}",

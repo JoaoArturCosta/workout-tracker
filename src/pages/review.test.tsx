@@ -112,17 +112,45 @@ describe("the week that a coach reviews", () => {
         },
       },
     });
-    expect(await row("This week", /^Weight \(kg\)/)).toEqual(["80.5", "81", "-0.49", "—", ""]);
+    expect(await row("This week", /^Weight \(kg\)/)).toEqual(["80.50", "81.00", "-0.49", "—", ""]);
     expect(await row("This week", /^Calories/)).toEqual(["2203", "2050", "+153", "2100", "+104"]);
   });
 
   it("says on how many days an average stands, and which totals are below the target", async () => {
     open();
     expect(await row("This week", "Weight (kg) 2 of 7 days")).toHaveLength(5);
-    expect(await row("This week", /^Steps/)).toEqual(["8000", "7000", "+1000", "9000", "-1000 below"]);
-    expect(await row("This week", /^Workouts/)).toEqual(["2", "2", "0", "3", "-1 below"]);
+    expect(await row("This week", /^Steps/)).toEqual(["8000", "7000", "+1000", "9000", "1000 below"]);
+    expect(await row("This week", /^Workouts/)).toEqual(["2", "2", "0", "3", "1 below"]);
     // Nobody set a target for it, and a zero is an answer.
     expect(await row("This week", /^Cardio/)).toEqual(["0", "—", "", "—", ""]);
+  });
+
+  it("says how the weight change was worked out, if there is one", async () => {
+    const note = "The weight change comes from the exact averages, before they are rounded.";
+    const { unmount } = open();
+    const weight = within(await table("This week")).getByRole("rowheader", { name: /^Weight/ });
+    // Right under it, and not a number to read as one of the rows.
+    expect(weight.closest('[role="row"]')!.nextElementSibling).toHaveTextContent(note);
+    unmount();
+    const client = ines();
+    client.days.delete("2027-01-19");
+    open(client);
+    await table("This week");
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  it("says when the client last changed something, to the minute", async () => {
+    const client = ines();
+    const changedAt = new Date("2027-02-02T17:05:09");
+    open(client, {
+      handlers: {
+        "coach.reviews.week": () => {
+          const answer = client.reviewWeek("2027-01-25");
+          return { ...answer, week: { ...answer.week, changedAt } };
+        },
+      },
+    });
+    expect(await screen.findByText(/^Last changed on Feb 2, 2027 at 5:05\sPM$/)).toBeVisible();
   });
 
   it("gives no verdict on a week that can still change", async () => {
@@ -181,8 +209,8 @@ describe("the week that a coach reviews", () => {
       "href",
       "/coach/clients/c-ines/weeks/2027-01-18"
     );
-    expect(await row("Last eight weeks", "Jan 25")).toEqual(["80.5", "2200", "8000", "2", "Draft"]);
-    expect(await row("Last eight weeks", "Jan 18")).toEqual(["81", "2050", "7000", "2", "Not reviewed"]);
+    expect(await row("Last eight weeks", "Jan 25")).toEqual(["80.50", "2200", "8000", "2", "Draft"]);
+    expect(await row("Last eight weeks", "Jan 18")).toEqual(["81.00", "2050", "7000", "2", "Not reviewed"]);
   });
 
   it("leads to the weeks beside it, the client, their next targets and their programme", async () => {
@@ -308,8 +336,14 @@ describe("a week without its numbers", () => {
 describe("the text of the page", () => {
   it("is in Portuguese", async () => {
     open(ines(), { wrapper: Portuguese });
-    expect(await row("Esta semana", /^Peso/)).toEqual(["80,5", "81", "-0,5", "—", ""]);
-    expect(await row("Esta semana", /^Passos/)).toContain("-1000 abaixo");
+    expect(await row("Esta semana", /^Peso/)).toEqual(["80,50", "81,00", "-0,5", "—", ""]);
+    expect(await row("Esta semana", /^Passos/)).toContain("1000 abaixo");
+    // On a phone each value of a day has its name above it, with little room.
+    const monday = await row("Dias", /segunda/);
+    expect(monday[3]).toMatch(/^Hidratos(?! de)/);
+    expect(
+      within(await table("Dias")).getByRole("columnheader", { name: "Hidratos de carbono" })
+    ).toBeInTheDocument();
   });
 
   it("comes from the messages", async () => {

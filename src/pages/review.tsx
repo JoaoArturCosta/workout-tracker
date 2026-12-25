@@ -22,7 +22,12 @@ import { SignInRequired } from "@/components/sign-in-required";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { addDays } from "@/lib/coaching/weeks";
-import { formatDate, formatPlainDate, formatPlainRange, formatTime } from "@/lib/i18n/format";
+import {
+  formatDate,
+  formatHourAndMinute,
+  formatPlainDate,
+  formatPlainRange,
+} from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 
@@ -165,7 +170,7 @@ function Review({
                 <p className="text-muted-foreground">
                   {text("changed", {
                     date: formatDate(locale, changedAt),
-                    time: formatTime(locale, changedAt),
+                    time: formatHourAndMinute(locale, changedAt),
                   })}
                 </p>
               )}

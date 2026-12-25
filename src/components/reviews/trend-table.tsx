@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 
 import { useLocaleChoice } from "@/components/locale-provider";
 import type { TrendWeek } from "@/components/reviews/types";
-import { formatDayAndMonth, formatDecimal } from "@/lib/i18n/format";
+import { formatDayAndMonth, formatDecimal, formatWeightAverage } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
 const CELL = "py-2 pl-2 text-right tabular-nums";
@@ -39,6 +39,7 @@ export function TrendTable({
         {weeks.map(({ weekStart: start, summary, review }) => {
           const isShown = start === weekStart;
           const date = formatDayAndMonth(locale, start);
+          const weight = summary.averages.weightKg.average;
           return (
             <tr key={start} role="row" className={cn("border-b", isShown && "font-semibold")}>
               <th scope="row" className={cn("py-2 text-left whitespace-nowrap", !isShown && "font-normal")}>
@@ -54,7 +55,7 @@ export function TrendTable({
                   </Link>
                 )}
               </th>
-              <td className={CELL}>{value(summary.averages.weightKg.average)}</td>
+              <td className={CELL}>{weight === null ? "—" : formatWeightAverage(locale, weight)}</td>
               <td className={CELL}>{value(summary.averages.caloriesKcal.average)}</td>
               <td className={CELL}>{value(summary.averages.steps.average)}</td>
               <td className={CELL}>{value(summary.workouts)}</td>

@@ -23,10 +23,14 @@ export function DaysTable({
   startDate: string;
 }) {
   const t = useTranslations("week");
+  const review = useTranslations("review");
   const text = useFieldText();
   const { locale } = useLocaleChoice();
   const name = (field: (typeof DAY_FIELDS)[number]) =>
     field === "steps" ? t("steps") : text.name(field);
+  /** For a phone, where it stands in a quarter of the screen. */
+  const shortName = (field: (typeof DAY_FIELDS)[number]) =>
+    field === "carbsG" ? review("carbsShort") : name(field);
   const dates = [0, 1, 2, 3, 4, 5, 6]
     .map((day) => addDays(weekStart, day))
     .filter((date) => date >= startDate);
@@ -61,7 +65,7 @@ export function DaysTable({
                   className="min-w-0 tabular-nums md:py-2 md:pl-3 md:text-right md:whitespace-nowrap"
                 >
                   <span aria-hidden className="block truncate text-xs text-muted-foreground md:hidden">
-                    {name(field)}
+                    {shortName(field)}
                   </span>
                   <Changed id={dayId(date, field)}>
                     {text.value(field, DAY_LIMITS[field], day?.[field] ?? null) ?? "—"}
