@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import journal from "../../drizzle/meta/_journal.json";
 import { scratchDatabase } from "./scratch-database";
 
-// drizzle-kit writes these files. Two of its statements in 0009 were changed by hand, and
-// 0011 has a guard in front of its drop. The other tests run on a database that is there
+// drizzle-kit writes these files. Two of its statements in 0009 were changed by hand, 0011
+// has a guard in front of its drop, and 0013 begins with locks. The other tests run on a database that is there
 // already, so they would not notice that a file generated again has lost them.
 const FOLDER = "drizzle";
 const scratch = scratchDatabase(`migrations_${process.pid}`);
@@ -70,6 +70,120 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the migration files", () => {
     }
     await apply();
   }, 15_000);
+
+  describe("the one for account deletion", () => {
+    const TAG = "0013_account_deletion";
+    const ana = "80000000-0000-4000-8000-000000000021";
+    const [rest, readiness] = [ana.replace("21", "22"), ana.replace("21", "23")];
+    let client: Client;
+
+    beforeEach(async () => {
+      await applyUntil(TAG);
+      client = await connect();
+      // One event of a rest, one of a readiness test, and one whose rest is gone.
+      await client.query(`
+        insert into users (id, email) values ('${ana}', 'ana@example.test');
+        insert into workout_templates (id, user_id, name, day_number) values ('${ana}', '${ana}', 'Push', 1);
+        insert into workout_sessions (id, user_id, template_id) values ('${ana}', '${ana}', '${ana}');
+        insert into rest_periods (id, session_id, due_at, controller_epoch) values ('${rest}', '${ana}', now(), 1);
+        insert into workout_devices (id, user_id, device_id) values ('${ana}', '${ana}', 'phone');
+        insert into readiness_attempts (id, device_id, expires_at) values ('${readiness}', '${ana}', now());
+        insert into delivery_events (rest_period_id, readiness_attempt_id, event_type) values
+          ('${rest}', null, 'Due'), (null, '${readiness}', 'Ready'), (null, null, 'Orphan')`);
+    });
+    afterEach(() => client.end());
+
+    const events = async () => {
+      const { rows } = await client.query("select event_type from delivery_events order by 1");
+      return rows.map(({ event_type }) => event_type);
+    };
+    const counts = async () => {
+      const { rows: tables } = await client.query<{ name: string }>(
+        "select tablename as name from pg_tables where schemaname = 'public' order by 1"
+      );
+      const found: Record<string, number> = {};
+      for (const { name } of tables) {
+        const { rows } = await client.query(`select count(*)::int as n from "${name}"`);
+        found[name] = rows[0].n;
+      }
+      return found;
+    };
+
+    it("removes the events that belong to nothing, and no other row", async () => {
+      const before = await counts();
+      await apply();
+      expect(await counts()).toEqual({ ...before, delivery_events: 2, deleted_accounts: 0 });
+      expect(await events()).toEqual(["Due", "Ready"]);
+    });
+
+    it("lets an event go with its rest or its readiness test", async () => {
+      await apply();
+      await client.query("delete from rest_periods");
+      expect(await events()).toEqual(["Ready"]);
+      await client.query("delete from readiness_attempts");
+      expect(await events()).toEqual([]);
+    });
+
+    // Without one, deleting a row reads the whole table that names it.
+    it("leaves no foreign key without an index", async () => {
+      await apply();
+      const { rows } = await client.query(
+        `select k.conrelid::regclass || '.' || a.attname as key
+         from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+         where k.contype = 'f' and k.connamespace = 'public'::regnamespace and not exists (
+           select 1 from pg_index i
+           where i.indrelid = k.conrelid and i.indkey[0] = k.conkey[1] and i.indpred is null)`
+      );
+      expect(rows.map(({ key }) => key)).toEqual([]);
+    });
+
+    it("gives up while a push is being sent, and changes nothing", async () => {
+      const before = await counts();
+      const push = await connect();
+      try {
+        // What the dispatch does: it holds the rest while it sends, and then notes the outcome.
+        await push.query("begin");
+        await push.query("select 1 from rest_periods where id = $1 for update", [rest]);
+        const startedAt = Date.now();
+        await expect(apply()).rejects.toMatchObject({ cause: { code: "55P03" } });
+        expect(Date.now() - startedAt).toBeLessThan(4_500);
+        await push.query(
+          "insert into delivery_events (rest_period_id, event_type) values ($1, 'PushAccepted')",
+          [rest]
+        );
+        await push.query("commit");
+      } finally {
+        await push.end();
+      }
+      expect(await counts()).toEqual({ ...before, delivery_events: 4 });
+      await apply();
+    }, 15_000);
+
+    it("waits for a push that ends in time, and neither of them fails", async () => {
+      const push = await connect();
+      try {
+        await push.query("begin");
+        await push.query("select 1 from rest_periods where id = $1 for update", [rest]);
+        const applied = apply();
+        await vi.waitFor(async () => {
+          // Of this database only: other suites use the same server.
+          const { rows } = await client.query(
+            "select 1 from pg_locks where not granted and relation = 'rest_periods'::regclass and database = (select oid from pg_database where datname = current_database())"
+          );
+          expect(rows).toHaveLength(1);
+        });
+        await push.query(
+          "insert into delivery_events (rest_period_id, event_type) values ($1, 'PushAccepted')",
+          [rest]
+        );
+        await push.query("commit");
+        await applied;
+      } finally {
+        await push.end();
+      }
+      expect(await events()).toEqual(["Due", "PushAccepted", "Ready"]);
+    });
+  });
 
   describe("the one that drops the old weights", () => {
     const TAG = "0011_drop_body_weight_logs";

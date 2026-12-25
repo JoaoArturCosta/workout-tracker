@@ -88,31 +88,43 @@ export const users = pgTable("users", {
 });
 users.enableRLS();
 
-export const accounts = pgTable("accounts", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  type: varchar("type", { length: 255 }).notNull(),
-  provider: varchar("provider", { length: 255 }).notNull(),
-  providerAccountId: varchar("provider_account_id", { length: 255 }).notNull(),
-  refresh_token: text("refresh_token"),
-  access_token: text("access_token"),
-  expires_at: integer("expires_at"),
-  token_type: varchar("token_type", { length: 255 }),
-  scope: varchar("scope", { length: 255 }),
-  id_token: text("id_token"),
-  session_state: varchar("session_state", { length: 255 }),
-});
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: varchar("type", { length: 255 }).notNull(),
+    provider: varchar("provider", { length: 255 }).notNull(),
+    providerAccountId: varchar("provider_account_id", { length: 255 }).notNull(),
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: varchar("token_type", { length: 255 }),
+    scope: varchar("scope", { length: 255 }),
+    id_token: text("id_token"),
+    session_state: varchar("session_state", { length: 255 }),
+  },
+  (table) => ({
+    userIdIdx: index("idx_accounts_user_id").on(table.userId),
+  })
+);
 accounts.enableRLS();
 
-export const sessions = pgTable("sessions", {
-  sessionToken: varchar("session_token", { length: 255 }).primaryKey(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  expires: timestamp("expires").notNull(),
-});
+export const sessions = pgTable(
+  "sessions",
+  {
+    sessionToken: varchar("session_token", { length: 255 }).primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expires: timestamp("expires").notNull(),
+  },
+  (table) => ({
+    userIdIdx: index("idx_sessions_user_id").on(table.userId),
+  })
+);
 sessions.enableRLS();
 
 export const verificationTokens = pgTable(
@@ -127,6 +139,17 @@ export const verificationTokens = pgTable(
   })
 );
 verificationTokens.enableRLS();
+
+/**
+ * That an account was deleted, written by the deletion itself. Only a row here proves it:
+ * a missing row in `users` can also be a wrong address or a restored backup. It holds
+ * nothing about the person, and has no foreign key because the user is gone.
+ */
+export const deletedAccounts = pgTable("deleted_accounts", {
+  userId: uuid("user_id").primaryKey(),
+  deletedAt: timestamp("deleted_at").defaultNow().notNull(),
+});
+deletedAccounts.enableRLS();
 
 // Exercises table
 export const exercises = pgTable(
@@ -279,6 +302,10 @@ export const workoutSessions = pgTable(
   },
   (table) => ({
     userIdIdx: index("idx_workout_sessions_user_id").on(table.userId),
+    templateIdIdx: index("idx_workout_sessions_template_id").on(table.templateId),
+    controllerDeviceIdx: index("idx_workout_sessions_controller_device_id").on(
+      table.controllerDeviceId
+    ),
     activeUserUniqueIdx: uniqueIndex("uq_workout_sessions_one_active_user")
       .on(table.userId)
       .where(sql`"status" = 'Active'`),
@@ -451,6 +478,9 @@ export const restPeriods = pgTable(
   },
   (table) => ({
     sessionIdx: index("idx_rest_periods_session_id").on(table.sessionId),
+    // Without these two, deleting a set reads every rest there is.
+    completedSetIdx: index("idx_rest_periods_completed_set_id").on(table.completedSetId),
+    currentSetIdx: index("idx_rest_periods_current_set_id").on(table.currentSetId),
     tokenUniqueIdx: uniqueIndex("uq_rest_periods_token").on(table.token),
     currentScheduledUniqueIdx: uniqueIndex("uq_rest_periods_current_scheduled")
       .on(table.sessionId)
@@ -514,6 +544,7 @@ export const readinessAttempts = pgTable(
   },
   (table) => ({
     deviceIdx: index("idx_readiness_attempts_device_id").on(table.deviceId),
+    subscriptionIdx: index("idx_readiness_attempts_subscription_id").on(table.subscriptionId),
     nonceUniqueIdx: uniqueIndex("uq_readiness_attempts_nonce").on(table.nonce),
   })
 );
@@ -523,12 +554,14 @@ export const deliveryEvents = pgTable(
   "delivery_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    // An event goes with its rest or its readiness test. Left behind without either, it
+    // would belong to nobody, and no account deletion could find it.
     restPeriodId: uuid("rest_period_id").references(() => restPeriods.id, {
-      onDelete: "set null",
+      onDelete: "cascade",
     }),
     readinessAttemptId: uuid("readiness_attempt_id").references(
       () => readinessAttempts.id,
-      { onDelete: "set null" }
+      { onDelete: "cascade" }
     ),
     subscriptionId: uuid("subscription_id").references(
       () => pushSubscriptions.id,
@@ -545,6 +578,7 @@ export const deliveryEvents = pgTable(
     readinessIdx: index("idx_delivery_events_readiness_attempt_id").on(
       table.readinessAttemptId
     ),
+    subscriptionIdx: index("idx_delivery_events_subscription_id").on(table.subscriptionId),
     occurredIdx: index("idx_delivery_events_occurred_at").on(table.occurredAt),
   })
 );
@@ -618,6 +652,8 @@ export const coachingRelationships = pgTable(
       table.coachId,
       table.status
     ),
+    clientIdx: index("idx_coaching_relationships_client_id").on(table.clientId),
+    endedByIdx: index("idx_coaching_relationships_ended_by").on(table.endedBy),
     stateCheck: check(
       "coaching_relationships_state_check",
       sql`(
@@ -688,6 +724,7 @@ export const coachingConsents = pgTable(
     relationshipIdx: index("idx_coaching_consents_relationship").on(
       table.relationshipId
     ),
+    endedByIdx: index("idx_coaching_consents_ended_by").on(table.endedBy),
     endCheck: check(
       "coaching_consents_end_check",
       sql`CASE WHEN "ended_at" IS NULL THEN "ended_by" IS NULL

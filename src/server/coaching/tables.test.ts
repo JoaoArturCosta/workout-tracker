@@ -8,6 +8,7 @@ import * as schema from "@/lib/db/schema";
 // plain `athlete_id` would hide a table from them, and from the delete of an
 // account. List a column here only with the reason why it names no row.
 const NAMES_NO_ROW: Record<string, string> = {
+  "deleted_accounts.user_id": "of an account that is gone, so that a backup can lose it again",
   "operation_receipts.operation_id": "the browser's own id for one command",
   "readiness_attempts.nonce": "random, proves that a push arrived",
   "rest_periods.token": "random, proves that an alert is for the current rest",
