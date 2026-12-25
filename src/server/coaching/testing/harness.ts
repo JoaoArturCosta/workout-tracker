@@ -5,7 +5,7 @@ import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import type { Database } from "@/lib/db";
-import { addDays } from "@/lib/coaching/weeks";
+import { addDays, weekStartOf } from "@/lib/coaching/weeks";
 import * as schema from "@/lib/db/schema";
 import { appRouter, type AppRouter } from "@/server/api/root";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
@@ -72,6 +72,12 @@ export interface Ids extends AthleteIds {
   weekStart: string;
   /** The version of the template that is named, so a change of it is not refused as old. */
   updatedAt: string;
+  /** The first day of the last whole Coaching week of the client that is named. */
+  reviewWeek: string;
+  /** The first day of the week of their start, which is marked as reviewed. */
+  startWeek: string;
+  /** What their own coach sees of `reviewWeek` now, whoever asks. */
+  version: string;
   /** The date now. Every caller can log it. */
   today: string;
   /** The first day of the caller's last whole Coaching week. */
@@ -167,6 +173,9 @@ export const WRITES: Partial<Record<ProcedurePath, string>> = {
   "coach.clients.setTargets": "daily_targets",
   "checkin.saveDay": "daily_checkins",
   "checkin.saveWeek": "weekly_checkins",
+  "coach.reviews.saveDraft": "weekly_reviews",
+  "coach.reviews.mark": "weekly_reviews",
+  "coach.reviews.reopen": "weekly_reviews",
 };
 
 /**
@@ -380,12 +389,15 @@ export const personalTables = () => {
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 const DATE = /\d{4}-\d{2}-\d{2}(?!\d|-)/g;
 const PROBE_DATE = "1999-12-31";
-const DATE_IDS = ["date", "weekStart", "today", "lastWeek"];
+const NO_VERSION = "none";
+/** The harness has one date for each of these, so they add no target. */
+const FIXED_DATES = ["weekStart", "today", "lastWeek", "reviewWeek", "startWeek"];
+const DATE_IDS = ["date", ...FIXED_DATES];
 // One value for the whole run, also if it passes midnight. Yesterday is still open.
 const TODAY = new Date().toISOString().slice(0, 10);
 const DATES = [...[-7, -1, 0, 7].map((days) => addDays(START_DATE, days)), TODAY];
-const lastWeekOf = (caller: Caller) => {
-  const name = activeOf(caller);
+const lastWeekOf = (person: Caller | Target["client"]) => {
+  const name = activeOf(person);
   return name ? addDays(currentWeek(name), -7) : START_DATE;
 };
 
@@ -407,7 +419,17 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     startDate: START_DATE,
     checkinWeekday: invite && invite !== "unknown" ? checkinWeekday(invite) : 1,
   });
-  const idsFor = (target: Target, caller: Caller): Ids => {
+  /** Asked by their own coach, so that nothing but the access check refuses the others. */
+  const versionFor = async (client: Target["client"]) => {
+    const name = activeOf(client);
+    if (!name) return NO_VERSION;
+    const { coach } = RELATIONSHIPS[name];
+    const { version } = await appRouter
+      .createCaller(createTestContext({ db, userId: person[coach] }))
+      .coach.reviews.week({ clientId: person[client as Person], date: lastWeekOf(client) });
+    return version;
+  };
+  const idsFor = (target: Target, caller: Caller, version = NO_VERSION): Ids => {
     const { client, relationship: row, athlete, invite } = target;
     const names: Partial<Ids> =
       athlete && athlete !== "unknown" ? world.athleteIds[athlete] : {};
@@ -418,6 +440,12 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
         if (key === "today") return TODAY;
         if (key === "lastWeek") return lastWeekOf(caller);
+        if (key === "reviewWeek") return lastWeekOf(client);
+        if (key === "version") return version;
+        if (key === "startWeek") {
+          const name = activeOf(client);
+          return name ? weekStartOf(START_DATE, checkinWeekday(name)) : START_DATE;
+        }
         if (key === "weekStart") {
           const name = activeOf(client);
           return name ? currentWeek(name) : START_DATE;
@@ -445,6 +473,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
           if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
+          if (key === "version") return NO_VERSION;
           return DATE_IDS.includes(key) ? PROBE_DATE : unknown;
         },
       })
@@ -504,7 +533,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const vary = (more: Target[]) => {
       targets = targets.flatMap((target) => more.map((one) => ({ ...target, ...one })));
     };
-    for (const key of ["weekStart", "today", "lastWeek"]) used.delete(key);
+    for (const key of [...FIXED_DATES, "version"]) used.delete(key);
     if (used.delete("clientId")) vary(people.map((client) => ({ client })));
     if (used.delete("relationshipId")) {
       vary(
@@ -527,8 +556,9 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   };
 
   const call = async ({ path, caller, target }: Call): Promise<Answer> => {
+    const version = probe(path).used.has("version") ? await versionFor(target.client) : undefined;
     const input = JSON.stringify(
-      leaveEmpty(matrix[path](idsFor(target, caller)), target.empty)
+      leaveEmpty(matrix[path](idsFor(target, caller, version)), target.empty)
     );
     const url = `http://localhost/api/trpc/${path}`;
     const response = await fetchRequestHandler({
@@ -597,6 +627,10 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         return row.user_id === person[caller] && row.local_date === TODAY;
       }
       if (table === "weekly_checkins" && row.week_start !== lastWeekOf(caller)) return false;
+      if (table === "weekly_reviews") {
+        const week = one.path === "coach.reviews.reopen" ? "startWeek" : "reviewWeek";
+        if (row.week_start !== idsFor(target, caller)[week]) return false;
+      }
       const of = relationships.find(([name]) => relationship[name] === row.relationship_id);
       return !!of && isBetween(of[0], one);
     }

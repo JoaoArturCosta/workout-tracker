@@ -1,12 +1,13 @@
 import { DateTime, Effect } from "effect";
 import { z } from "zod";
 
-import { ClientWeekSchema } from "@/lib/checkins/input";
+import { CheckinDateSchema, ClientWeekSchema } from "@/lib/checkins/input";
 import {
   CheckinWeekdaySchema,
   ClientLabelSchema,
   StartDateSchema,
 } from "@/lib/coaching";
+import { FEEDBACK_LIMIT } from "@/lib/coaching/limits";
 import {
   CoachNotesSchema,
   EffectiveFromSchema,
@@ -53,7 +54,12 @@ import {
   renewInvite,
   updateInvite,
 } from "@/server/coaching/relationships";
-import { readReviewWeek } from "@/server/coaching/reviews";
+import {
+  markReviewed,
+  readReviewWeek,
+  reopenWeek,
+  saveDraft,
+} from "@/server/coaching/reviews";
 import { getTrainingLog } from "@/server/coaching/training";
 import { Db } from "@/server/effect/db";
 import { atOnce } from "@/server/effect/reads";
@@ -304,6 +310,15 @@ const checkinsRouter = createTRPCRouter({
     ),
 });
 
+const FeedbackSchema = z
+  .string()
+  .trim()
+  .max(FEEDBACK_LIMIT.maxLength)
+  .refine((value) => !value.includes("\0"), "Remove the character that cannot be stored");
+const OneWeekSchema = OneClientSchema.extend({ weekStart: CheckinDateSchema });
+/** `was` is what the text box held before the coach typed. */
+const WrittenSchema = OneWeekSchema.extend({ was: FeedbackSchema, text: FeedbackSchema });
+
 const reviewsRouter = createTRPCRouter({
   /** One Coaching week beside the seven before it. Without a date it is the current one. */
   week: coachClientProcedure
@@ -320,6 +335,54 @@ const reviewsRouter = createTRPCRouter({
           );
           return read ?? (yield* refuse("WEEK_NOT_THEIRS"));
         })
+      )
+    ),
+
+  /** Only the coach reads it. */
+  saveDraft: coachProcedure
+    .input(WrittenSchema)
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) => saveDraft(subject, input))
+          )
+        )
+      )
+    ),
+
+  /** `version` is the one that `week` answered with the numbers the coach looked at. */
+  mark: coachProcedure
+    .input(WrittenSchema.extend({ version: z.string().max(100) }))
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              markReviewed(subject, input)
+            )
+          )
+        )
+      )
+    ),
+
+  reopen: coachProcedure
+    .input(OneWeekSchema)
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              reopenWeek(subject, input.weekStart)
+            )
+          )
+        )
       )
     ),
 });

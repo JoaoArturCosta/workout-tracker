@@ -1,15 +1,18 @@
 import { createHash } from "node:crypto";
 
 import { and, eq, gte, lte } from "drizzle-orm";
+import { DateTime, Effect } from "effect";
 
 import { DAY_LIMITS, SCORE_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
 import { addDays, localDateIn, weekIndexOf, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { weeklyReviews } from "@/lib/db/schema";
-import type { ReadOrder } from "@/server/effect/reads";
-import type { Subject } from "./access";
+import { Tx } from "@/server/effect/db";
+import { inTurn, type ReadOrder } from "@/server/effect/reads";
+import type { LockedSubject, Subject } from "./access";
 import { readWeeks, type WeekRead } from "./checkins";
 import { relationshipOf, type Reader } from "./profiles";
+import { refuse } from "./relationships";
 import { getTrainingLog } from "./training";
 
 // A coach looks at one Coaching week, writes about it and marks it as reviewed. From
@@ -182,3 +185,102 @@ export const readReviewWeek = async (
   if (weekStart < first || weekStart > current) return null;
   return readSeen(db, subject, { weekStart, now, inOrder });
 };
+
+const ok = { ok: true as const };
+
+interface Written {
+  weekStart: string;
+  /** What the text box held before the coach typed. */
+  was: string;
+  text: string;
+}
+
+/** The stored review of a week that this coach may write about, after the lock. */
+const findWeek = (subject: LockedSubject, weekStart: string) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    // The week can end, or change, while this waits.
+    const now = yield* DateTime.nowAsDate;
+    const { current, first } = weeksOf(subject, now);
+    const isFirstDay = weekStartOf(weekStart, subject.checkinWeekday) === weekStart;
+    if (!isFirstDay || weekStart < first || weekStart > current) {
+      return yield* refuse("WEEK_NOT_THEIRS");
+    }
+    const [review] = yield* tx.run((q) =>
+      listReviews(q, subject, { first: weekStart, last: weekStart })
+    );
+    return { now, review };
+  });
+
+const store = (
+  { actor: { relationshipId } }: LockedSubject,
+  weekStart: string,
+  changes: Omit<typeof weeklyReviews.$inferInsert, "id" | "relationshipId" | "weekStart">
+) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    yield* tx.run((q) =>
+      q
+        .insert(weeklyReviews)
+        .values({ relationshipId, weekStart, ...changes })
+        .onConflictDoUpdate({
+          target: [weeklyReviews.relationshipId, weeklyReviews.weekStart],
+          set: changes,
+        })
+    );
+    return ok;
+  });
+
+/** Keeps what the coach typed. The client learns nothing of it. */
+export const saveDraft = (subject: LockedSubject, { weekStart, was, text }: Written) =>
+  Effect.gen(function* () {
+    const { now, review } = yield* findWeek(subject, weekStart);
+    const stored = textOf(review);
+    // It was saved before, and the answer was lost.
+    if (stored === text) return ok;
+    if (stored !== was) return yield* refuse("REVIEW_CHANGED");
+    const draft = text === (review?.feedback ?? "") ? null : text;
+    return yield* store(subject, weekStart, { draft, updatedAt: now });
+  });
+
+/** Publishes the text and closes the week, if it still is what the coach saw. */
+export const markReviewed = (
+  subject: LockedSubject,
+  { weekStart, was, text, version }: Written & { version: string }
+) =>
+  Effect.gen(function* () {
+    const { now, review } = yield* findWeek(subject, weekStart);
+    const tx = yield* Tx;
+    const seen = yield* tx.run((q) =>
+      readSeen(q, subject, { weekStart, now, inOrder: inTurn })
+    );
+    if (!seen.week.ended) return yield* refuse("WEEK_NOT_ENDED");
+    if (seen.version !== version) return yield* refuse("WEEK_CHANGED");
+    const stored = textOf(review);
+    if (stored !== was && stored !== text) return yield* refuse("REVIEW_CHANGED");
+    return yield* store(subject, weekStart, {
+      draft: null,
+      feedback: text || null,
+      reviewedAt: now,
+      reopenedAt: null,
+      reviewedVersion: version,
+      updatedAt: now,
+    });
+  });
+
+/** Lets the client change the week again. They keep the feedback they have read. */
+export const reopenWeek = (subject: LockedSubject, weekStart: string) =>
+  Effect.gen(function* () {
+    const { now, review } = yield* findWeek(subject, weekStart);
+    if (!review || stateOf(review) !== "reviewed") return ok;
+    const tx = yield* Tx;
+    // Not `store`: Postgres also checks the row that an upsert would insert, and that
+    // one has no `reviewed_at`.
+    yield* tx.run((q) =>
+      q
+        .update(weeklyReviews)
+        .set({ reopenedAt: now, updatedAt: now })
+        .where(eq(weeklyReviews.id, review.id))
+    );
+    return ok;
+  });

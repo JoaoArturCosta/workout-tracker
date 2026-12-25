@@ -310,6 +310,9 @@
     "deviceDateWrong": "O teu peso não foi guardado, porque a data deste dispositivo parece estar errada. Corrige-a e tenta novamente.",
     "checkinWeekNotOpen": "Agora não é possível enviar o check-in desta semana.",
     "weekNotTheirs": "O acompanhamento não abrange esta semana.",
+    "weekNotEnded": "Esta semana ainda não acabou.",
+    "weekChanged": "Os números mudaram desde que abriste esta semana. Revê-os e volta a marcar.",
+    "reviewChanged": "Este feedback foi alterado noutro dispositivo.",
     "checkinWeekIncomplete": "Esta semana ainda não foi enviada. Preenche todas as pontuações para a enviares.",
     "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
   },

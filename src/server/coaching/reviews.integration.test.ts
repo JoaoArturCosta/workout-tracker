@@ -1,4 +1,5 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { Client } from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addDays } from "@/lib/coaching/weeks";
@@ -120,6 +121,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
     return id;
   };
   const seen = (date: string | null = WEEK) => coach.reviews.week({ clientId, date });
+  /** Marks the week as the coach sees it now. */
+  const mark = async (text = "Boa semana", was = "", weekStart = WEEK) => {
+    const { version } = await seen(weekStart);
+    return coach.reviews.mark({ clientId, weekStart, was, text, version });
+  };
+  const draft = (text: string, was = "", weekStart = WEEK) =>
+    coach.reviews.saveDraft({ clientId, weekStart, was, text });
+  const reopen = (weekStart = WEEK) => coach.reviews.reopen({ clientId, weekStart });
+  /** Every review of this test world. */
+  const stored = () =>
+    db
+      .select()
+      .from(weeklyReviews)
+      .where(inArray(weeklyReviews.relationshipId, Object.values(relationship)))
+      .orderBy(asc(weeklyReviews.id));
+  const mineOf = async () =>
+    (await stored()).filter((row) => row.relationshipId === relationship.active);
 
   // Their rows of the test world lie in the months after these weeks, except the
   // reviews, the answers and the targets, which each test here sets itself.
@@ -402,5 +420,292 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
         changedSince: null,
       });
     });
+  });
+
+  describe("what a coach writes", () => {
+    it("is a draft until the week is marked, and one more after it was opened again", async () => {
+      const others = (await stored()).filter((row) => row.relationshipId !== relationship.active);
+      await draft("Rascunho");
+      expect(await mineOf()).toMatchObject([
+        { weekStart: WEEK, draft: "Rascunho", feedback: null, reviewedAt: null },
+      ]);
+      // The text that was sent is published, and not the one that was saved.
+      await mark("Final", "Rascunho");
+      const now = new Date(TUESDAY);
+      const { version } = await seen();
+      const [published] = await mineOf();
+      expect(published).toMatchObject({
+        draft: null,
+        feedback: "Final",
+        reviewedAt: now,
+        reopenedAt: null,
+        reviewedVersion: version,
+        updatedAt: now,
+      });
+
+      const later = new Date("2026-08-05T10:00:00Z");
+      vi.setSystemTime(later);
+      await reopen();
+      expect(await mineOf()).toEqual([{ ...published, reopenedAt: later, updatedAt: later }]);
+      await draft("Melhor", "Final");
+      expect(await mineOf()).toEqual([
+        { ...published, reopenedAt: later, updatedAt: later, draft: "Melhor" },
+      ]);
+      expect((await seen()).review).toEqual({
+        state: "reopened",
+        text: "Melhor",
+        published: "Final",
+        reviewedAt: now,
+        changedSince: false,
+      });
+      await mark("Melhor", "Melhor");
+      expect(await mineOf()).toMatchObject([
+        { draft: null, feedback: "Melhor", reviewedAt: later, reopenedAt: null },
+      ]);
+      expect((await stored()).filter((row) => row.relationshipId !== relationship.active)).toEqual(
+        others
+      );
+    });
+
+    it("does not replace what another device saved, and may be sent twice", async () => {
+      await draft("Laptop");
+      const saved = await stored();
+      vi.setSystemTime(new Date("2026-08-05T10:00:00Z"));
+      expect(await refusal(draft("Laptop"))).toBe("accepted");
+      expect(await refusal(draft("Phone"))).toBe("REVIEW_CHANGED");
+      expect(await refusal(mark("Phone"))).toBe("REVIEW_CHANGED");
+      expect(await stored()).toEqual(saved);
+      expect(await refusal(draft("Phone", "Laptop"))).toBe("accepted");
+      // The answer to the first try was lost.
+      await mark("Phone", "Phone");
+      expect(await refusal(mark("Phone", "Laptop"))).toBe("accepted");
+      expect(await mineOf()).toMatchObject([{ draft: null, feedback: "Phone" }]);
+    });
+
+    it("can be cleared again, and a week can be marked without any", async () => {
+      await draft("Rascunho");
+      await draft("", "Rascunho");
+      expect((await seen()).review).toMatchObject({ state: "none", text: "" });
+      await mark("");
+      expect((await seen()).review).toMatchObject({ state: "reviewed", published: null });
+      await mark("Texto", "");
+      await draft("", "Texto");
+      expect((await seen()).review).toMatchObject({ text: "", published: "Texto" });
+      // Back to what the client reads is no draft.
+      await draft("Texto", "");
+      expect(await mineOf()).toMatchObject([{ draft: null, feedback: "Texto" }]);
+    });
+
+    it("is one text of a limited length, and the refusal does not repeat it", async () => {
+      const { version } = await seen();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const before = await stored();
+      const secret = "Invented secret";
+      for (const text of [secret.repeat(400), `${secret}\0`]) {
+        const answers = await Promise.all(
+          [
+            draft(text),
+            draft("x", text),
+            coach.reviews.mark({ clientId, weekStart: WEEK, was: "", text, version }),
+          ].map(refusal)
+        );
+        expect(answers).not.toContain("accepted");
+        expect(answers.join()).not.toContain(secret);
+      }
+      expect(logged).not.toHaveBeenCalled();
+      expect(await stored()).toEqual(before);
+      await draft(`  ${"é".repeat(5000)}\n`);
+      expect((await seen()).review.text).toBe("é".repeat(5000));
+    });
+
+    it("waits a limited time for a lock, and then nothing is saved", async () => {
+      await mark();
+      const { version } = await seen();
+      const before = await stored();
+      const other = await pool.connect();
+      try {
+        await other.query("begin");
+        await other.query("select 1 from coaching_relationships where id = $1 for update", [
+          relationship.active,
+        ]);
+        const answers = [
+          draft("x", "Boa semana"),
+          coach.reviews.mark({ clientId, weekStart: WEEK, was: "Boa semana", text: "x", version }),
+          reopen(),
+        ].map((answer) =>
+          answer.then(
+            () => null,
+            ({ message, code }) => ({ message, code })
+          )
+        );
+        const busy = { message: "WRITE_BUSY", code: "SERVICE_UNAVAILABLE" };
+        expect(await Promise.all(answers)).toEqual([busy, busy, busy]);
+      } finally {
+        other.release(true);
+      }
+      expect(await stored()).toEqual(before);
+    });
+  });
+
+  describe("a mark", () => {
+    it("is refused if something moved since the coach looked, and not for less", async () => {
+      const { version } = await seen();
+      const again = () =>
+        refusal(coach.reviews.mark({ clientId, weekStart: WEEK, was: "", text: "Boa", version }));
+      const before = await stored();
+      await changeDay("2026-08-02", { steps: 1 });
+      expect(await again()).toBe("WEEK_CHANGED");
+      expect(await stored()).toEqual(before);
+      await changeDay("2026-08-02", { steps: 9000, updatedAt: new Date() });
+      expect(await again()).toBe("accepted");
+    });
+
+    it("takes the version of no other week, client or release", async () => {
+      await at(TUESDAY, {}, "sibling");
+      const versions = [
+        (await seen("2026-07-13")).version,
+        (await coach.reviews.week({ clientId: person.sibling, date: START })).version,
+        (await seen(START)).version.replace(/^\d+-/, "0-"),
+        "",
+      ];
+      for (const version of versions) {
+        const answer = coach.reviews.mark({ clientId, weekStart: START, was: "", text: "", version });
+        expect(await refusal(answer)).toBe("WEEK_CHANGED");
+      }
+    });
+
+    // The queries of a read take several connections, so a save can land between two.
+    it("is refused after a read that saw half of a save", async () => {
+      const query = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
+      const saved = Promise.withResolvers<void>();
+      const spy = vi.spyOn(pool, "query").mockImplementation((async (...args: unknown[]) => {
+        const { text } = args[0] as { text: string };
+        if (text.includes('from "daily_checkins"')) {
+          const days = await query(...args);
+          await db.transaction(async (tx) => {
+            const isWeek = eq(weeklyCheckins.relationshipId, relationship.active);
+            await tx.update(weeklyCheckins).set({ stress: 9 }).where(isWeek);
+            await tx.update(dailyCheckins).set({ steps: 1 }).where(eq(dailyCheckins.userId, clientId));
+          });
+          saved.resolve();
+          return days;
+        }
+        if (text.includes('from "weekly_checkins"')) await saved.promise;
+        return query(...args);
+      }) as never);
+      const { version, week } = await seen();
+      spy.mockRestore();
+      expect(week.checkin?.stress).toBe(9);
+      expect(week.days.map(({ steps }) => steps)).toEqual([8000, 9000]);
+      const torn = coach.reviews.mark({ clientId, weekStart: WEEK, was: "", text: "", version });
+      expect(await refusal(torn)).toBe("WEEK_CHANGED");
+      expect(await refusal(mark())).toBe("accepted");
+    });
+
+    it("sends one query at a time on its connection", async () => {
+      const { version } = await seen();
+      const query = Client.prototype.query as (...args: unknown[]) => unknown;
+      const waiting = new Map<Client, number>();
+      const counts: number[] = [];
+      vi.spyOn(Client.prototype, "query").mockImplementation(function (
+        this: Client,
+        ...args: unknown[]
+      ) {
+        const answer = query.apply(this, args);
+        // Only a transaction asks for a promise. The pool passes a callback.
+        if (answer instanceof Promise) {
+          const change = (by: number) => {
+            waiting.set(this, (waiting.get(this) ?? 0) + by);
+            return waiting.get(this)!;
+          };
+          counts.push(change(1));
+          const done = () => void change(-1);
+          answer.then(done, done);
+        }
+        return answer;
+      } as never);
+      await coach.reviews.mark({ clientId, weekStart: WEEK, was: "", text: "", version });
+      expect(counts.length).toBeGreaterThan(8);
+      expect(Math.max(...counts)).toBe(1);
+    });
+
+    // [zone, the first day of the week, the last instant of its last day, the next one]
+    it.each([
+      ["Europe/Lisbon", "2026-07-27", "2026-08-02T22:59:59Z", "2026-08-02T23:00:00Z"],
+      // Clocks go back on Sunday 25 October, and forward on Sunday 28 March.
+      ["Europe/Lisbon", "2026-10-19", "2026-10-25T23:59:59Z", "2026-10-26T00:00:00Z"],
+      ["Europe/Lisbon", "2027-03-22", "2027-03-28T22:59:59Z", "2027-03-28T23:00:00Z"],
+      ["Pacific/Auckland", "2026-07-27", "2026-08-02T11:59:59Z", "2026-08-02T12:00:00Z"],
+      ["Pacific/Honolulu", "2026-07-27", "2026-08-03T09:59:59Z", "2026-08-03T10:00:00Z"],
+    ])("in %s, of the week of %s, needs its last day to be over", async (...[timeZone, weekStart, before, after]) => {
+      await at(before, { timeZone });
+      expect((await seen(weekStart)).week.ended).toBe(false);
+      expect(await refusal(mark("x", "", weekStart))).toBe("WEEK_NOT_ENDED");
+      // A coach can already write.
+      expect(await refusal(draft("x", "", weekStart))).toBe("accepted");
+      vi.setSystemTime(new Date(after));
+      expect((await seen(weekStart)).week.ended).toBe(true);
+      expect(await refusal(mark("x", "x", weekStart))).toBe("accepted");
+    });
+  });
+
+  it("no review is written for a week outside the coaching, or for no whole week", async () => {
+    await mark();
+    const { version } = await seen();
+    const before = await stored();
+    const refused = async (weekStart: string) => {
+      const answers = [
+        coach.reviews.mark({ clientId, weekStart, was: "", text: "x", version }),
+        draft("x", "", weekStart),
+        reopen(weekStart),
+      ];
+      expect({ weekStart, answers: await Promise.all(answers.map(refusal)) }).toEqual({
+        weekStart,
+        answers: Array(3).fill("WEEK_NOT_THEIRS"),
+      });
+    };
+    for (const weekStart of ["2026-06-29", "2026-07-28", "2026-08-10"]) await refused(weekStart);
+    // The start moves past the week that was marked. Its last day still shows it.
+    await at(TUESDAY, { startDate: "2026-08-02" });
+    expect((await seen()).review.state).toBe("reviewed");
+    await at(TUESDAY, { startDate: "2026-08-03" });
+    await refused(WEEK);
+    expect(await refusal(seen())).toBe("WEEK_NOT_THEIRS");
+    expect((await seen(CURRENT)).trend).toHaveLength(1);
+    expect(await stored()).toEqual(before);
+  });
+
+  it("a week that is open stays as it is when it is opened again", async () => {
+    await reopen();
+    expect(await mineOf()).toEqual([]);
+    await draft("Rascunho");
+    const drafted = await stored();
+    await reopen();
+    expect(await stored()).toEqual(drafted);
+    await mark("Final", "Rascunho");
+    await reopen();
+    const opened = await stored();
+    vi.setSystemTime(new Date("2026-08-05T10:00:00Z"));
+    await reopen();
+    expect(await stored()).toEqual(opened);
+  });
+
+  it("new targets do not change how the week was judged, before or after the mark", async () => {
+    const before = await seen();
+    expect(before.week.summary.met.steps).toBe(true);
+    const save = (effectiveFrom: string) =>
+      refusal(
+        coach.clients.setTargets({
+          clientId,
+          effectiveFrom,
+          values: { ...NO_TARGETS, steps: 50_000 },
+        })
+      );
+    expect([await save(CURRENT), await save("2026-08-10")]).toEqual(["accepted", "accepted"]);
+    await mark();
+    expect(await save(WEEK)).toBe("TARGETS_WEEK_PASSED");
+    const after = await seen();
+    expect(after.week).toEqual(before.week);
+    expect(after.review.changedSince).toBe(false);
   });
 });

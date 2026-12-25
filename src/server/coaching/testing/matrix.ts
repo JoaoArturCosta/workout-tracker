@@ -83,6 +83,20 @@ export const matrix: Matrix = {
   "coach.checkins.week": ({ clientId, date }) => ({ clientId, date }),
 
   "coach.reviews.week": ({ clientId, date }) => ({ clientId, date }),
+  "coach.reviews.saveDraft": ({ clientId, reviewWeek }) => ({
+    clientId,
+    weekStart: reviewWeek,
+    was: "",
+    text: "Changed",
+  }),
+  "coach.reviews.mark": ({ clientId, reviewWeek, version }) => ({
+    clientId,
+    weekStart: reviewWeek,
+    was: "",
+    text: "Changed",
+    version,
+  }),
+  "coach.reviews.reopen": ({ clientId, startWeek }) => ({ clientId, weekStart: startWeek }),
 
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({
