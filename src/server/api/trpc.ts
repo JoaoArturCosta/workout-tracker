@@ -97,7 +97,7 @@ const t = initTRPC.context<TRPCContext>().create({
       return {
         ...shape,
         message: "Something went wrong. Please try again.",
-        data: { code, httpStatus, path, zodError: null, domainErrorCode: null, deletedAccountId: null },
+        data: { code, httpStatus, path, zodError: null, domainErrorCode: null },
       };
     }
     const domainErrorCode =
@@ -116,9 +116,10 @@ const t = initTRPC.context<TRPCContext>().create({
             ? error.cause.flatten()
             : null,
         domainErrorCode,
-        /** Whose data a device has to forget. */
-        deletedAccountId:
-          error.cause instanceof AccountDeletedError ? error.cause.accountId : null,
+        // Whose data a device has to forget.
+        ...(error.cause instanceof AccountDeletedError && {
+          deletedAccountId: error.cause.accountId,
+        }),
       },
     };
   },
