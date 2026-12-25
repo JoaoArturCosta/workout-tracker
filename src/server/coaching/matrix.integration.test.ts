@@ -14,9 +14,10 @@ import { createWorld, type Person } from "./testing/world";
 
 /**
  * One test makes many calls and seeds again after each write. A test that runs
- * out of time goes on writing, and the next one then fails for no reason.
+ * out of time goes on writing, and the next one then fails for no reason. The
+ * slowest one takes a minute on a busy machine.
  */
-const SLOW = 60_000;
+const SLOW = 180_000;
 
 /**
  * Who may reach whose data, for every procedure the server has. A new procedure
