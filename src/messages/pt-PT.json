@@ -827,12 +827,36 @@
     "review": "Revisão",
     "feedback": "Feedback",
     "lastFeedback": "Feedback da semana anterior",
-    "noFeedback": "Ainda não escreveste nada.",
     "markedOn": "Marcaste esta semana como revista a {date}.",
     "changedSince": "Algo mudou nesta semana ou na anterior desde que a marcaste.",
     "mark": "Marcar como revista",
     "notEnded": "Esta semana acaba a {date}. Podes marcá-la depois desse dia.",
     "targetsFrom": "Metas a partir de {date}",
-    "programme": "Planos"
+    "programme": "Planos",
+    "changed": "(alterado)",
+    "notSaved": "Não guardado.",
+    "saving": "A guardar…",
+    "draftSaved": "Rascunho guardado. O teu cliente não o vê.",
+    "retry": "Tentar novamente",
+    "writeFeedback": "Escrever feedback",
+    "changedWhileOpen": "Esta semana mudou depois de a abrires. O teu texto continua aqui.",
+    "changesMarked": "Os valores alterados estão assinalados.",
+    "firstChange": "Ir para a primeira alteração",
+    "useOther": "Usar esse",
+    "keepOwn": "Manter o meu",
+    "otherEmpty": "Não há texto no outro dispositivo.",
+    "checkinNotSent": "Check-in semanal por enviar.",
+    "markHelp": "Depois, o teu cliente pode ler este texto e já não pode alterar esta semana.",
+    "markHelpClosed": "Depois, o teu cliente pode ler este texto.",
+    "reopen": "Reabrir a semana",
+    "reopenHelp": "Depois, o teu cliente pode voltar a alterá-la.",
+    "reopened": "O teu cliente pode voltar a alterar esta semana.",
+    "closedToClient": "O teu cliente já não pode alterar esta semana.",
+    "unsent": "Escreveste isto e não ficou guardado. Podes copiá-lo.",
+    "short": {
+      "draftSaved": "Rascunho guardado",
+      "saving": "A guardar…",
+      "notSaved": "Não guardado"
+    }
   }
 }

@@ -827,12 +827,36 @@
     "review": "Review",
     "feedback": "Feedback",
     "lastFeedback": "Feedback on the week before",
-    "noFeedback": "Nothing written yet.",
     "markedOn": "You marked this week on {date}.",
     "changedSince": "Something in this week or the one before has changed since you marked it.",
     "mark": "Mark as reviewed",
     "notEnded": "This week ends on {date}. You can mark it after that day.",
     "targetsFrom": "Targets from {date}",
-    "programme": "Programme"
+    "programme": "Programme",
+    "changed": "(changed)",
+    "notSaved": "Not saved.",
+    "saving": "Saving…",
+    "draftSaved": "Draft saved. Your client cannot see it.",
+    "retry": "Try again",
+    "writeFeedback": "Write feedback",
+    "changedWhileOpen": "This week changed after you opened it. Your text is still here.",
+    "changesMarked": "The changed values are marked.",
+    "firstChange": "Go to the first change",
+    "useOther": "Use that one",
+    "keepOwn": "Keep mine",
+    "otherEmpty": "There is no text on the other device.",
+    "checkinNotSent": "Weekly check-in not sent.",
+    "markHelp": "Your client can then read this text, and can no longer change this week.",
+    "markHelpClosed": "Your client can then read this text.",
+    "reopen": "Open the week again",
+    "reopenHelp": "Your client can then change it again.",
+    "reopened": "Your client can change this week again.",
+    "closedToClient": "Your client can no longer change this week.",
+    "unsent": "You wrote this and it was not saved. You can copy it.",
+    "short": {
+      "draftSaved": "Draft saved",
+      "saving": "Saving…",
+      "notSaved": "Not saved"
+    }
   }
 }

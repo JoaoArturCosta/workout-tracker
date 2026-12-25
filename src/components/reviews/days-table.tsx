@@ -3,6 +3,8 @@ import { useTranslations } from "use-intl";
 import { DAY_FIELDS } from "@/components/checkins/is-logged";
 import { useFieldText } from "@/components/coaching/profile-fields";
 import { useLocaleChoice } from "@/components/locale-provider";
+import { Changed } from "@/components/reviews/changed";
+import { dayId } from "@/components/reviews/changes";
 import type { ReviewWeek } from "@/components/reviews/types";
 import { DAY_LIMITS } from "@/lib/coaching/limits";
 import { addDays, weekdayOf } from "@/lib/coaching/weeks";
@@ -61,7 +63,9 @@ export function DaysTable({
                   <span aria-hidden className="block truncate text-xs text-muted-foreground md:hidden">
                     {name(field)}
                   </span>
-                  {text.value(field, DAY_LIMITS[field], day?.[field] ?? null) ?? "—"}
+                  <Changed id={dayId(date, field)}>
+                    {text.value(field, DAY_LIMITS[field], day?.[field] ?? null) ?? "—"}
+                  </Changed>
                 </td>
               ))}
             </tr>

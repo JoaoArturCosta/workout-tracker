@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FeedbackDrafts } from "@/components/reviews/feedback-drafts";
 import { toast } from "@/components/ui/toast";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
 import { down, NO_DAY, NO_TARGETS } from "@/test/checkins";
@@ -83,7 +84,7 @@ const open = (
   }: { weekStart?: string; handlers?: Handlers } & Parameters<typeof renderWithApi>[2] = {}
 ) =>
   renderWithApi(
-    <ReviewPage clientId="c-ines" weekStart={weekStart} />,
+    <FeedbackDrafts><ReviewPage clientId="c-ines" weekStart={weekStart} /></FeedbackDrafts>,
     { ...reviewHandlers({ "c-ines": client }), ...handlers },
     options
   );

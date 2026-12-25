@@ -1,6 +1,8 @@
 import { useTranslations } from "use-intl";
 
 import { cell, rowsOf, useSetText, type Workout } from "@/components/coaching/training-grid";
+import { Changed } from "@/components/reviews/changed";
+import { setsId, workoutsIn } from "@/components/reviews/changes";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { formatDayAndMonth } from "@/lib/i18n/format";
@@ -32,7 +34,8 @@ export function TrainingTable({
   const columns = COLUMNS.map(({ key, order }) => ({
     label: t(key),
     order,
-    workouts: workouts.filter((one) => (one.weekStart === weekStart) === (key === "thisWeek")),
+    column: key,
+    workouts: workoutsIn(key, weekStart, workouts),
   }));
   return (
     <div className="space-y-3 text-sm">
@@ -73,7 +76,7 @@ export function TrainingTable({
               <th role="rowheader" className="min-w-0 text-left font-medium break-words md:font-normal">
                 {name ?? log("unnamedExercise")}
               </th>
-              {columns.map(({ label, order, workouts: inWeek }) => {
+              {columns.map(({ label, order, column, workouts: inWeek }) => {
                 const done = cell(inWeek, key).filter(({ sets }) => sets);
                 return (
                   <td key={label} role="cell" className={cn("flex min-w-0 gap-x-3", order)}>
@@ -81,23 +84,25 @@ export function TrainingTable({
                       {label}
                     </span>
                     <div className="min-w-0">
-                      {done.length === 0 && (
-                        <span className="text-muted-foreground">{t("notDone")}</span>
-                      )}
-                      {done.map(({ workout, sets }) => (
-                        <p key={workout.id} className="flex flex-wrap gap-x-3 tabular-nums">
-                          {done.length > 1 && (
-                            <span className="text-muted-foreground">
-                              {formatDayAndMonth(locale, workout.localDate)}
-                            </span>
-                          )}
-                          {sets?.map((set) => (
-                            <span key={set.setNumber} className="whitespace-nowrap">
-                              {setText(set)}
-                            </span>
-                          ))}
-                        </p>
-                      ))}
+                      <Changed id={setsId(key, column)}>
+                        {done.length === 0 && (
+                          <span className="text-muted-foreground">{t("notDone")}</span>
+                        )}
+                        {done.map(({ workout, sets }) => (
+                          <span key={workout.id} className="flex flex-wrap gap-x-3 tabular-nums">
+                            {done.length > 1 && (
+                              <span className="text-muted-foreground">
+                                {formatDayAndMonth(locale, workout.localDate)}
+                              </span>
+                            )}
+                            {sets?.map((set) => (
+                              <span key={set.setNumber} className="whitespace-nowrap">
+                                {setText(set)}
+                              </span>
+                            ))}
+                          </span>
+                        ))}
+                      </Changed>
                     </div>
                   </td>
                 );

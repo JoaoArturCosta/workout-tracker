@@ -2,6 +2,7 @@ import { SessionProvider, useSession } from "@/lib/session-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readLastAccount, writeLastAccount } from "@/hooks/use-account";
 import { CheckinDrafts } from "@/components/checkins/drafts";
+import { FeedbackDrafts } from "@/components/reviews/feedback-drafts";
 import { api, setRequestAccount, trpcClient } from "@/lib/trpc";
 import { PreferencesSync } from "@/components/preferences-sync";
 import { ConfirmHost } from "@/components/ui/confirm";
@@ -50,7 +51,9 @@ export function AccountScope({ children }: ProvidersProps) {
   }, [userId]);
   return (
     <QueryProvider key={scope.key}>
-      <CheckinDrafts>{children}</CheckinDrafts>
+      <CheckinDrafts>
+        <FeedbackDrafts>{children}</FeedbackDrafts>
+      </CheckinDrafts>
     </QueryProvider>
   );
 }

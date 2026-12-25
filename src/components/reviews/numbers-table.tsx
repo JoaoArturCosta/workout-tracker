@@ -3,33 +3,25 @@ import { useTranslations } from "use-intl";
 
 import { useFieldText } from "@/components/coaching/profile-fields";
 import { useLocaleChoice } from "@/components/locale-provider";
+import { Changed } from "@/components/reviews/changed";
+import { numberId, type NumberCell } from "@/components/reviews/changes";
+import { numbersOf, type NumberName } from "@/components/reviews/numbers";
 import type { ReviewWeek, TrendWeek } from "@/components/reviews/types";
-import { differenceOf, type ComparedField } from "@/lib/checkins/summary";
 import { DAY_LIMITS } from "@/lib/coaching/limits";
 import { formatDecimal, formatDifference } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
-const COMPARED = [
-  "caloriesKcal",
-  "proteinG",
-  "carbsG",
-  "fatG",
-  "sleepHours",
-] as const satisfies readonly ComparedField[];
-
-interface Row {
-  name: string;
-  /** How many days have a value, for an average. */
-  days?: number;
-  now: number | null;
-  before: number | null;
-  change: number | null;
-  target: number | null;
-  /** From the target. Null: there is none, or it is too early to say. */
-  difference: number | null;
-  isBelow?: boolean;
-  decimals: number;
-}
+const DECIMALS: Record<NumberName, number> = {
+  weightKg: DAY_LIMITS.weightKg.decimals,
+  caloriesKcal: DAY_LIMITS.caloriesKcal.decimals,
+  proteinG: DAY_LIMITS.proteinG.decimals,
+  carbsG: DAY_LIMITS.carbsG.decimals,
+  fatG: DAY_LIMITS.fatG.decimals,
+  sleepHours: DAY_LIMITS.sleepHours.decimals,
+  steps: 0,
+  cardioMinutesWeek: 0,
+  workoutsWeek: 0,
+};
 
 // On a phone a row is a grid of two lines: the change goes under the week before, and
 // the difference under the target. The roles are written out because such a row is no
@@ -42,7 +34,7 @@ const DIFFERENCE = "col-start-4 text-xs md:text-sm";
 
 /** The averages and totals of a week beside the week before it and the targets. */
 export function NumbersTable({
-  week: { summary, targets, ended },
+  week,
   before,
 }: {
   week: ReviewWeek["week"];
@@ -51,78 +43,6 @@ export function NumbersTable({
   const t = useTranslations("review");
   const text = useFieldText();
   const { locale } = useLocaleChoice();
-  const last = before?.summary;
-
-  /** A total can still reach its target until the week has ended. */
-  const verdict = (met: boolean | null, difference: number | null) =>
-    met || (met === false && ended)
-      ? { difference, isBelow: !met }
-      : { difference: null };
-
-  const steps = summary.averages.steps;
-  const cardio = summary.cardioMinutes.total;
-  const lastSteps = last?.averages.steps.average ?? null;
-  const lastCardio = last?.cardioMinutes.total ?? null;
-  const target = (name: keyof NonNullable<typeof targets>) => targets?.[name] ?? null;
-  const rows: Row[] = [
-    {
-      name: text.label("weightKg"),
-      days: summary.averages.weightKg.days,
-      now: summary.averages.weightKg.average,
-      before: last?.averages.weightKg.average ?? null,
-      // Of the averages before they are rounded, so not the difference of the two shown.
-      change: summary.weightChangeKg,
-      target: null,
-      difference: null,
-      decimals: DAY_LIMITS.weightKg.decimals,
-    },
-    ...COMPARED.map((name) => {
-      const { average: now, days } = summary.averages[name];
-      const then = last?.averages[name].average ?? null;
-      return {
-        name: text.label(name),
-        days,
-        now,
-        before: then,
-        change: differenceOf(name, now, then),
-        target: target(name),
-        difference: summary.fromTarget[name],
-        decimals: DAY_LIMITS[name].decimals,
-      };
-    }),
-    {
-      name: text.label("steps"),
-      days: steps.days,
-      now: steps.average,
-      before: lastSteps,
-      change: differenceOf("steps", steps.average, lastSteps),
-      target: target("steps"),
-      ...verdict(summary.met.steps, differenceOf("steps", steps.average, target("steps"))),
-      decimals: 0,
-    },
-    {
-      name: text.label("cardioMinutesWeek"),
-      now: cardio,
-      before: lastCardio,
-      change: differenceOf("cardioMinutes", cardio, lastCardio),
-      target: target("cardioMinutesWeek"),
-      ...verdict(
-        summary.met.cardio,
-        differenceOf("cardioMinutes", cardio, target("cardioMinutesWeek"))
-      ),
-      decimals: 0,
-    },
-    {
-      name: text.label("workoutsWeek"),
-      now: summary.workouts,
-      before: last?.workouts ?? null,
-      change: last ? summary.workouts - last.workouts : null,
-      target: target("workoutsWeek"),
-      ...verdict(summary.met.workouts, summary.workouts - (target("workoutsWeek") ?? 0)),
-      decimals: 0,
-    },
-  ];
-
   const value = (amount: number | null) =>
     amount === null ? "—" : formatDecimal(locale, amount);
   const difference = (amount: number | null, decimals: number) =>
@@ -147,32 +67,47 @@ export function NumbersTable({
         </tr>
       </thead>
       <tbody role="rowgroup" className="block divide-y border-y md:table-row-group">
-        {rows.map((row) => (
-          <tr key={row.name} role="row" className={ROW}>
-            <th role="rowheader" className="row-span-2 text-left font-normal">
-              {row.name}{" "}
-              {row.days !== undefined && row.days > 0 && row.days < 7 && (
-                <span className="block text-xs text-muted-foreground md:inline">
-                  {t("ofSevenDays", { count: row.days })}
-                </span>
-              )}
-            </th>
-            <td role="cell" className={cn(CELL, "font-semibold")}>{value(row.now)}</td>
-            <td role="cell" className={cn(CELL, "text-muted-foreground")}>{value(row.before)}</td>
-            <td role="cell" className={cn(CELL, CHANGE)}>
-              {difference(row.change, row.decimals)}
-            </td>
-            <td role="cell" className={cn(CELL, "col-start-4 row-start-1")}>{value(row.target)}</td>
-            <td
-              role="cell"
-              className={cn(CELL, DIFFERENCE, "whitespace-nowrap", row.isBelow && "text-destructive")}
-            >
-              {row.isBelow
-                ? t("below", { difference: difference(row.difference, row.decimals) ?? "" })
-                : difference(row.difference, row.decimals)}
-            </td>
-          </tr>
-        ))}
+        {numbersOf(week, before).map((row) => {
+          const decimals = DECIMALS[row.name];
+          const mark = (cell: NumberCell, content: ReactNode) => (
+            <Changed id={numberId(row.name, cell)}>{content}</Changed>
+          );
+          return (
+            <tr key={row.name} role="row" className={ROW}>
+              <th role="rowheader" className="row-span-2 text-left font-normal">
+                {text.label(row.name)}{" "}
+                {row.days !== undefined && row.days > 0 && row.days < 7 && (
+                  <span className="block text-xs text-muted-foreground md:inline">
+                    {t("ofSevenDays", { count: row.days })}
+                  </span>
+                )}
+              </th>
+              <td role="cell" className={cn(CELL, "font-semibold")}>
+                {mark("now", value(row.now))}
+              </td>
+              <td role="cell" className={cn(CELL, "text-muted-foreground")}>
+                {mark("before", value(row.before))}
+              </td>
+              <td role="cell" className={cn(CELL, CHANGE)}>
+                {mark("change", difference(row.change, decimals))}
+              </td>
+              <td role="cell" className={cn(CELL, "col-start-4 row-start-1")}>
+                {mark("target", value(row.target))}
+              </td>
+              <td
+                role="cell"
+                className={cn(CELL, DIFFERENCE, "whitespace-nowrap", row.isBelow && "text-destructive")}
+              >
+                {mark(
+                  "difference",
+                  row.isBelow
+                    ? t("below", { difference: difference(row.difference, decimals) ?? "" })
+                    : difference(row.difference, decimals)
+                )}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

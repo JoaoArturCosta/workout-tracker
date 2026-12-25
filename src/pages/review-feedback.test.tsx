@@ -1,0 +1,565 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FeedbackDrafts } from "@/components/reviews/feedback-drafts";
+import { toast } from "@/components/ui/toast";
+import { markAppReplaced, mustReload } from "@/lib/app-update";
+import { refuse, renderWithApi, type Handlers } from "@/test/api";
+import { down, NO_DAY, refused } from "@/test/checkins";
+import { Marked, Portuguese, untranslatedText } from "@/test/locale";
+import { reviewedClient, reviewHandlers, type ReviewedClient } from "@/test/reviews";
+import ReviewPage from "./review";
+
+const auth = vi.hoisted(() => ({ session: {} as object }));
+vi.mock("@/lib/session-client", () => ({
+  signIn: vi.fn(async () => true),
+  useSession: () => auth.session,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+}));
+
+const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+beforeEach(() => {
+  toast.dismiss();
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2027-02-03T09:00:00") });
+  auth.session = { status: "authenticated", data: { user: { id: "me" } } };
+});
+afterEach(() => vi.useRealTimers());
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** The last week that ended, on Wednesday 3 February. */
+const WEEK = "2027-01-25";
+const EARLIER = "2027-01-18";
+const INES = { clientId: "c-ines", weekStart: WEEK };
+
+/** Two clients who both logged in the last weeks. */
+const clients = () => {
+  const make = (name: string) => {
+    const client = reviewedClient({ name });
+    for (const date of ["2027-01-19", "2027-01-25", "2027-01-26"]) {
+      client.days.set(date, { ...NO_DAY, weightKg: 80, steps: 8000 });
+    }
+    return client;
+  };
+  return { "c-ines": make("Ines Fictícia"), "c-rui": make("Rui Inventado") };
+};
+const page = (week = INES) => <FeedbackDrafts><ReviewPage {...week} /></FeedbackDrafts>;
+const open = (
+  all: Record<string, ReviewedClient> = clients(),
+  {
+    week = INES,
+    handlers = {},
+    ...options
+  }: { week?: typeof INES; handlers?: Handlers } & Parameters<typeof renderWithApi>[2] = {}
+) => {
+  const view = renderWithApi(page(week), { ...reviewHandlers(all), ...handlers }, options);
+  return {
+    ...view,
+    sent: (name: string) =>
+      view.request.mock.calls
+        .filter(([path]) => path === `coach.reviews.${name}`)
+        .map(([, input]) => input),
+  };
+};
+/** An answer that comes when the test says so. */
+const later = (answer: (input: never) => unknown) => {
+  const waiting: (() => void)[] = [];
+  return {
+    handler: (input: never) =>
+      new Promise((resolve, reject) => {
+        waiting.push(() => {
+          try {
+            resolve(answer(input));
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }),
+    waiting,
+    finish: () => act(async () => waiting.shift()?.()),
+  };
+};
+const box = () => screen.findByRole("textbox", { name: "Feedback" });
+const markButton = () => screen.findByRole("button", { name: "Mark as reviewed" });
+const SAVED = "Draft saved. Your client cannot see it.";
+
+describe("the feedback box", () => {
+  it("saves a draft two seconds after the typing stops, and says so", async () => {
+    const all = clients();
+    const { sent } = open(all);
+    await user.type(await box(), "Boa");
+    await pass(1500);
+    await user.type(await box(), " semana");
+    await pass(1500);
+    expect(sent("saveDraft")).toEqual([]);
+    await pass(600);
+    expect(sent("saveDraft")).toEqual([{ ...INES, was: "", text: "Boa semana" }]);
+    expect(await screen.findByText(SAVED)).toBeVisible();
+    expect(screen.getAllByText("Draft").length).toBeGreaterThan(0);
+    // The next one starts from what is stored now.
+    await user.type(await box(), "!");
+    await pass(2100);
+    expect(sent("saveDraft")).toHaveLength(2);
+    expect(sent("saveDraft")[1]).toEqual({ ...INES, was: "Boa semana", text: "Boa semana!" });
+    expect(all["c-ines"].reviewWeek(WEEK).review).toMatchObject({ state: "draft", published: null });
+  });
+
+  it("saves at once when it is left", async () => {
+    const { sent } = open();
+    await user.type(await box(), "Boa");
+    await user.tab();
+    await waitFor(() => expect(sent("saveDraft")).toHaveLength(1));
+    // There is nothing left to save.
+    await pass(5000);
+    expect(sent("saveDraft")).toHaveLength(1);
+  });
+
+  it("keeps the space at the end of a draft that was saved while someone thinks", async () => {
+    const { sent } = open();
+    await user.type(await box(), "Boa ");
+    await pass(2100);
+    expect(sent("saveDraft")).toEqual([{ ...INES, was: "", text: "Boa" }]);
+    await screen.findByText(SAVED);
+    await user.type(await box(), "semana");
+    expect(await box()).toHaveValue("Boa semana");
+  });
+
+  const RUI = { clientId: "c-rui", weekStart: WEEK };
+  describe.each([
+    ["another week", { clientId: "c-ines", weekStart: EARLIER }],
+    ["another client", RUI],
+  ])("when the coach goes to %s", (_, next) => {
+    it("saves what was about to be saved where it was typed", async () => {
+      const all = clients();
+      const view = open(all);
+      await user.type(await box(), "Para a Ines");
+      view.show(page(next));
+      await waitFor(async () => expect(await box()).toHaveValue(""));
+      expect(view.sent("saveDraft")).toEqual([]);
+      await pass(2100);
+      expect(view.sent("saveDraft")).toEqual([{ ...INES, was: "", text: "Para a Ines" }]);
+      expect(await box()).toHaveValue("");
+      expect(all["c-ines"].reviewWeek(WEEK).review.text).toBe("Para a Ines");
+      expect(all[next.clientId as keyof typeof all].reviewWeek(next.weekStart).review.text).toBe("");
+      // And what is typed here goes here, although the other box was the last one saved.
+      await user.type(await box(), "Outra");
+      await pass(2100);
+      expect(view.sent("saveDraft")[1]).toEqual({ ...next, was: "", text: "Outra" });
+      view.show(page());
+      await waitFor(async () => expect(await box()).toHaveValue("Para a Ines"));
+    });
+
+    it("does not mix them up while a save is on its way", async () => {
+      const all = clients();
+      const save = later(reviewHandlers(all)["coach.reviews.saveDraft"]);
+      const view = open(all, { handlers: { "coach.reviews.saveDraft": save.handler } });
+      await user.type(await box(), "Para a Ines");
+      await pass(2100);
+      expect(save.waiting).toHaveLength(1);
+      view.show(page(next));
+      await waitFor(async () => expect(await box()).toHaveValue(""));
+      await user.type(await box(), "Outra");
+      await save.finish();
+      expect(await box()).toHaveValue("Outra");
+      await pass(2100);
+      await save.finish();
+      expect(view.sent("saveDraft")).toEqual([
+        { ...INES, was: "", text: "Para a Ines" },
+        { ...next, was: "", text: "Outra" },
+      ]);
+      expect(all["c-ines"].reviewWeek(WEEK).review.text).toBe("Para a Ines");
+      expect(all[next.clientId as keyof typeof all].reviewWeek(next.weekStart).review.text).toBe("Outra");
+    });
+  });
+
+  it("shows the draft to someone who comes back before it is saved", async () => {
+    const all = clients();
+    const save = later(reviewHandlers(all)["coach.reviews.saveDraft"]);
+    const view = open(all, { handlers: { "coach.reviews.saveDraft": save.handler } });
+    await user.type(await box(), "Boa");
+    await pass(2100);
+    view.show(<FeedbackDrafts><p>another page</p></FeedbackDrafts>);
+    view.show(page());
+    expect(await box()).toHaveValue("Boa");
+    await save.finish();
+    expect(await box()).toHaveValue("Boa");
+    await screen.findByText(SAVED);
+  });
+
+  it("sends one save at a time, and marks only after it", async () => {
+    const all = clients();
+    const save = later(reviewHandlers(all)["coach.reviews.saveDraft"]);
+    const view = open(all, { handlers: { "coach.reviews.saveDraft": save.handler } });
+    await user.type(await box(), "Boa");
+    await pass(2100);
+    await user.type(await box(), " semana");
+    await user.click(await markButton());
+    await pass(2100);
+    expect(view.sent("saveDraft")).toHaveLength(1);
+    expect(view.sent("mark")).toEqual([]);
+    expect(await markButton()).toBeDisabled();
+    await save.finish();
+    while (save.waiting.length > 0) await save.finish();
+    await waitFor(() => expect(view.sent("mark")).toHaveLength(1));
+    await screen.findByRole("button", { name: "Open the week again" });
+    expect(all["c-ines"].reviewWeek(WEEK).review).toMatchObject({
+      state: "reviewed", published: "Boa semana", text: "Boa semana",
+    });
+    expect(screen.queryByText(/on another device/)).toBeNull();
+  });
+
+  it("does not take the coach's own draft for another one when an answer was lost", async () => {
+    const all = clients();
+    const store = reviewHandlers(all)["coach.reviews.saveDraft"];
+    let lost = 2;
+    const view = open(all, {
+      handlers: {
+        "coach.reviews.saveDraft": (input: never) => {
+          const answer = lost === 1 ? null : store(input);
+          if (lost-- > 0) return down();
+          return answer;
+        },
+      },
+    });
+    // The first is stored and its answer is lost. The second never arrives.
+    await user.type(await box(), "A");
+    await pass(2100);
+    await user.type(await box(), "B");
+    await pass(2100);
+    expect(await screen.findByText("Not saved.")).toBeVisible();
+    await user.type(await box(), "C");
+    await pass(2100);
+    await screen.findByText(SAVED);
+    expect(await box()).toHaveValue("ABC");
+    expect(all["c-ines"].reviewWeek(WEEK).review.text).toBe("ABC");
+    expect(screen.queryByText(/on another device/)).toBeNull();
+    expect(view.sent("saveDraft").at(-1)).toEqual({ ...INES, was: "A", text: "ABC" });
+  });
+
+  it("clears a draft that was stored although its answer was lost", async () => {
+    const all = clients();
+    const store = reviewHandlers(all)["coach.reviews.saveDraft"];
+    let lost = true;
+    open(all, {
+      handlers: {
+        "coach.reviews.saveDraft": (input: never) => {
+          const answer = store(input);
+          if (lost) return (lost = false), down();
+          return answer;
+        },
+      },
+    });
+    await user.type(await box(), "A");
+    await pass(2100);
+    // The page has read what was stored.
+    await screen.findByText(SAVED);
+    await user.clear(await box());
+    await pass(2100);
+    await waitFor(() => expect(all["c-ines"].reviewWeek(WEEK).review.text).toBe(""));
+    await waitFor(() => expect(screen.queryByText("Not saved.")).toBeNull());
+  });
+
+  it("says that a draft is not saved, keeps it, and can try again", async () => {
+    const all = clients();
+    let fails = true;
+    const { "coach.reviews.saveDraft": store } = reviewHandlers(all);
+    const view = open(all, {
+      handlers: {
+        "coach.reviews.saveDraft": (input: never) =>
+          fails ? refuse(503, "WRITE_BUSY") : store(input),
+      },
+    });
+    await user.type(await box(), "Boa");
+    await pass(2100);
+    expect(await screen.findByText("Not saved.")).toBeVisible();
+    view.show(<FeedbackDrafts><p>another page</p></FeedbackDrafts>);
+    view.show(page());
+    expect(await box()).toHaveValue("Boa");
+    expect(await screen.findByText("Not saved.")).toBeVisible();
+    fails = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(SAVED)).toBeVisible();
+    expect(all["c-ines"].reviewWeek(WEEK).review.text).toBe("Boa");
+  });
+
+  it("keeps a text that is too long, and sends none of it", async () => {
+    const { sent } = open();
+    await user.click(await box());
+    await user.paste("a".repeat(5001));
+    await user.tab();
+    await pass(2100);
+    expect(await screen.findByText("Write at most 5000 characters.")).toBeVisible();
+    expect(await box()).toBeInvalid();
+    expect(await markButton()).toBeDisabled();
+    expect(sent("saveDraft")).toEqual([]);
+    expect(await box()).toHaveValue("a".repeat(5001));
+  });
+
+  it("follows what is stored until someone types, and never replaces what they typed", async () => {
+    const all = clients();
+    const { queryClient } = open(all);
+    await box();
+    all["c-ines"].saveDraft({ ...INES, was: "", text: "No telemóvel" });
+    await act(() => queryClient.refetchQueries());
+    await waitFor(async () => expect(await box()).toHaveValue("No telemóvel"));
+    await user.type(await box(), "!");
+    all["c-ines"].saveDraft({ ...INES, was: "No telemóvel", text: "Outra vez" });
+    await act(() => queryClient.refetchQueries());
+    expect(await box()).toHaveValue("No telemóvel!");
+  });
+
+  it("is never stored on the device, nor kept in the cache", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const view = open();
+    await user.type(await box(), "Segredo");
+    await pass(2100);
+    await screen.findByText(SAVED);
+    await user.click(await markButton());
+    await screen.findByRole("button", { name: "Open the week again" });
+    expect(JSON.stringify(setItem.mock.calls)).not.toContain("Segredo");
+    view.show(<FeedbackDrafts><p>another page</p></FeedbackDrafts>);
+    await waitFor(() => {
+      const kept = [
+        ...view.queryClient.getQueryCache().getAll(),
+        ...view.queryClient.getMutationCache().getAll(),
+      ].map(({ state }) => state);
+      expect(JSON.stringify(kept)).not.toContain("Segredo");
+    });
+    setItem.mockRestore();
+  });
+
+  it("stops a new version from loading until the draft is saved", async () => {
+    markAppReplaced();
+    open();
+    await box();
+    expect(mustReload()).toBe(true);
+    await user.type(await box(), "Boa");
+    expect(mustReload()).toBe(false);
+    await pass(2100);
+    await screen.findByText(SAVED);
+    expect(mustReload()).toBe(true);
+  });
+
+  it("sends nothing any more after another account took over", async () => {
+    const view = open();
+    await user.type(await box(), "Boa");
+    view.show(<p>another account</p>);
+    await pass(5000);
+    expect(view.sent("saveDraft")).toEqual([]);
+  });
+
+  it("still shows what was not saved when the coaching has ended", async () => {
+    const all = clients();
+    let ended = false;
+    const gone = (path: keyof ReturnType<typeof reviewHandlers>) => (input: never) =>
+      ended ? refuse(404, "CLIENT_NOT_FOUND") : reviewHandlers(all)[path](input);
+    open(all, {
+      handlers: {
+        "coach.clients.get": gone("coach.clients.get"),
+        "coach.reviews.week": gone("coach.reviews.week"),
+        "coach.reviews.saveDraft": gone("coach.reviews.saveDraft"),
+      },
+    });
+    await user.type(await box(), "Boa semana");
+    ended = true;
+    await pass(2100);
+    await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+    expect(screen.getByRole("textbox")).toHaveValue("Boa semana");
+    expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+    expect(screen.getByText("You wrote this and it was not saved. You can copy it.")).toBeVisible();
+  });
+});
+
+describe("a text that was changed on another device", () => {
+  const conflict = async (all = clients()) => {
+    const view = open(all);
+    await user.type(await box(), "Daqui");
+    all["c-ines"].saveDraft({ ...INES, was: "", text: "Do telemóvel" });
+    await pass(2100);
+    const other = await screen.findByRole("group", { name: "This feedback was changed on another device." });
+    expect(other).toHaveTextContent("Do telemóvel");
+    expect(await box()).toHaveValue("Daqui");
+    expect(all["c-ines"].reviewWeek(WEEK).review.text).toBe("Do telemóvel");
+    return view;
+  };
+
+  it("can be used instead", async () => {
+    const all = clients();
+    const view = await conflict(all);
+    await user.click(screen.getByRole("button", { name: "Use that one" }));
+    expect(await box()).toHaveValue("Do telemóvel");
+    expect(screen.queryByRole("group", { name: /another device/ })).toBeNull();
+    await user.type(await box(), "!");
+    await pass(2100);
+    expect(view.sent("saveDraft").at(-1)).toEqual({ ...INES, was: "Do telemóvel", text: "Do telemóvel!" });
+  });
+
+  it("can be replaced with this one", async () => {
+    const all = clients();
+    await conflict(all);
+    await user.click(screen.getByRole("button", { name: "Keep mine" }));
+    expect(await screen.findByText(SAVED)).toBeVisible();
+    expect(await box()).toHaveValue("Daqui");
+    expect(all["c-ines"].reviewWeek(WEEK).review.text).toBe("Daqui");
+  });
+
+  it("is not replaced by typing on, nor by marking", async () => {
+    const view = await conflict();
+    const saves = view.sent("saveDraft").length;
+    await user.type(await box(), " e dali");
+    await pass(2100);
+    expect(view.sent("saveDraft")).toHaveLength(saves);
+    expect(await markButton()).toBeDisabled();
+    expect(await box()).toHaveValue("Daqui e dali");
+  });
+});
+
+describe("marking a week as reviewed", () => {
+  it("publishes the text and closes the week", async () => {
+    const all = clients();
+    const { sent } = open(all);
+    await user.type(await box(), " Boa semana ");
+    await user.click(await markButton());
+    expect(await screen.findByText("You marked this week on Feb 3, 2027.")).toBeVisible();
+    expect(screen.getAllByText("Reviewed").length).toBeGreaterThan(0);
+    expect(sent("mark")).toEqual([
+      expect.objectContaining({ ...INES, text: "Boa semana", version: all["c-ines"].reviewWeek(WEEK).version }),
+    ]);
+    // Nothing is left to mark until the text changes.
+    expect(screen.queryByRole("button", { name: "Mark as reviewed" })).toBeNull();
+    await user.type(await box(), "!");
+    expect(await markButton()).toBeEnabled();
+  });
+
+  it("needs no feedback and no weekly check-in, and says that none was sent", async () => {
+    const all = clients();
+    open(all);
+    await user.click(await markButton());
+    expect(await screen.findByText("You marked this week on Feb 3, 2027.")).toBeVisible();
+    expect(all["c-ines"].reviewWeek(WEEK).review).toMatchObject({ state: "reviewed", published: null });
+  });
+
+  it("says beside the button whether the weekly check-in was sent", async () => {
+    const all = clients();
+    const { queryClient } = open(all);
+    await markButton();
+    expect(screen.getByText("Weekly check-in not sent.")).toBeVisible();
+    all["c-ines"].weeklies.set(WEEK, {
+      adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9, summary: null,
+    });
+    await act(() => queryClient.refetchQueries());
+    await waitFor(() => expect(screen.queryByText("Weekly check-in not sent.")).toBeNull());
+  });
+
+  it("is refused when the week has changed, and shows where", async () => {
+    const all = clients();
+    const { sent } = open(all);
+    await user.type(await box(), "Boa semana");
+    all["c-ines"].days.set("2027-01-27", { ...NO_DAY, steps: 11000 });
+    await user.click(await markButton());
+    const title = await screen.findByText("This week changed after you opened it. Your text is still here.");
+    const note = title.closest<HTMLElement>("[role=alert]")!;
+    expect(all["c-ines"].reviewWeek(WEEK).review.published).toBeNull();
+    expect(await box()).toHaveValue("Boa semana");
+    const marked = [...document.querySelectorAll("mark")];
+    expect(marked.map(({ textContent }) => textContent)).toEqual([
+      "9000 (changed)",
+      "+1000 (changed)",
+      "11000 (changed)",
+    ]);
+    await user.click(within(note).getByRole("button", { name: "Go to the first change" }));
+    expect(marked[0]).toHaveFocus();
+    // The coach has seen it now.
+    await user.click(await markButton());
+    expect(await screen.findByText("You marked this week on Feb 3, 2027.")).toBeVisible();
+    expect(sent("mark")).toHaveLength(2);
+    expect(all["c-ines"].reviewWeek(WEEK).review.published).toBe("Boa semana");
+    await waitFor(() => expect(document.querySelector("mark")).toBeNull());
+  });
+
+  it("names a change that came with a look at the page, before anyone marks", async () => {
+    const all = clients();
+    const { queryClient } = open(all);
+    await markButton();
+    all["c-ines"].days.set("2027-01-19", { ...NO_DAY, weightKg: 82, steps: 8000 });
+    await act(() => queryClient.refetchQueries());
+    expect(await screen.findByText(/^This week changed after you opened it/)).toBeVisible();
+    expect(document.querySelector("mark")).toHaveTextContent("82 (changed)");
+  });
+
+  it("keeps the text when it fails", async () => {
+    const all = clients();
+    open(all, { handlers: { "coach.reviews.mark": down } });
+    await user.type(await box(), "Boa semana");
+    await user.click(await markButton());
+    await waitFor(async () => expect(await markButton()).toBeEnabled());
+    expect(await box()).toHaveValue("Boa semana");
+    expect(screen.queryByText(/^You marked this week/)).toBeNull();
+  });
+});
+
+describe("opening a reviewed week again", () => {
+  const reviewed = (weekStart: string) => {
+    const all = clients();
+    const week = { ...INES, weekStart };
+    const client = all["c-ines"];
+    client.mark({ ...week, was: "", text: "Boa", version: client.reviewWeek(weekStart).version });
+    return { all, week };
+  };
+
+  it("lets the client change it, and keeps what they read", async () => {
+    const { all, week } = reviewed(WEEK);
+    const { sent } = open(all, { week });
+    await user.click(await screen.findByRole("button", { name: "Open the week again" }));
+    expect(await screen.findByText("Your client can change this week again.")).toBeVisible();
+    expect(sent("reopen")).toEqual([week]);
+    expect(all["c-ines"].reviewWeek(WEEK).review).toMatchObject({ state: "reopened", published: "Boa" });
+    expect(await markButton()).toBeEnabled();
+  });
+
+  it("is not offered for a week that the client can no longer change", async () => {
+    const { all, week } = reviewed(EARLIER);
+    open(all, { week });
+    expect(await screen.findByText("Your client can no longer change this week.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open the week again" })).toBeNull();
+  });
+
+  it("says so when it fails", async () => {
+    const { all, week } = reviewed(WEEK);
+    open(all, { week, handlers: { "coach.reviews.reopen": refused("CLIENT_NOT_FOUND") } });
+    await user.click(await screen.findByRole("button", { name: "Open the week again" }));
+    expect(await screen.findByText(/^This person is not your client/)).toBeVisible();
+  });
+});
+
+describe("the text of the box", () => {
+  it("is in Portuguese", async () => {
+    open(clients(), { wrapper: Portuguese });
+    await user.type(await screen.findByRole("textbox", { name: "Feedback" }), "Boa");
+    await pass(2100);
+    expect(await screen.findByText("Rascunho guardado. O teu cliente não o vê.")).toBeVisible();
+    expect(screen.getByText("Check-in semanal por enviar.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Marcar como revista" }));
+    expect(await screen.findByRole("button", { name: "Reabrir a semana" })).toBeVisible();
+  });
+
+  it("comes from the messages", async () => {
+    const all = clients();
+    open(all, { wrapper: Marked });
+    const text = await screen.findByRole("textbox");
+    await user.type(text, "Daqui");
+    all["c-ines"].saveDraft({ ...INES, was: "", text: "Dali" });
+    all["c-ines"].days.set("2027-01-27", { ...NO_DAY, steps: 11000 });
+    await pass(2100);
+    await screen.findByText("Dali");
+    expect(
+      untranslatedText([
+        "Dali", "Daqui", "Ines Fictícia",
+        ...["Mon", "Tues", "Wednes", "Thurs", "Fri", "Satur", "Sun"].map((day) => `${day}day, January`),
+        ...["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Jan"],
+      ])
+    ).toEqual([]);
+  });
+});

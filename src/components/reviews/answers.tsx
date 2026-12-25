@@ -1,6 +1,8 @@
 import { useTranslations } from "use-intl";
 
 import { useFieldText } from "@/components/coaching/profile-fields";
+import { Changed } from "@/components/reviews/changed";
+import { answerId } from "@/components/reviews/changes";
 import type { TrendWeek } from "@/components/reviews/types";
 import { SCORE_LIMITS } from "@/lib/coaching/limits";
 
@@ -23,7 +25,9 @@ export function Answers({ checkin, before }: { checkin: Weekly; before: Weekly }
             <div key={name} className="flex flex-col justify-between border-b pb-1">
               <dt className="text-muted-foreground">{text.name(name)}</dt>
               <dd className="tabular-nums">
-                <span className="text-base font-semibold">{checkin[name] ?? "—"}</span>{" "}
+                <span className="text-base font-semibold">
+                  <Changed id={answerId(name)}>{checkin[name] ?? "—"}</Changed>
+                </span>{" "}
                 {last !== null && (
                   <span className="text-xs text-muted-foreground">
                     {t("lastScore", { score: last })}
@@ -35,7 +39,9 @@ export function Answers({ checkin, before }: { checkin: Weekly; before: Weekly }
         })}
       </dl>
       {checkin.summary && (
-        <p className="max-w-prose break-words whitespace-pre-wrap">{checkin.summary}</p>
+        <p className="max-w-prose break-words whitespace-pre-wrap">
+          <Changed id={answerId("summary")}>{checkin.summary}</Changed>
+        </p>
       )}
     </div>
   );
