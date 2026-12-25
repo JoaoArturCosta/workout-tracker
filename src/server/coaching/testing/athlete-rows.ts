@@ -1,6 +1,5 @@
 import {
   accounts,
-  bodyWeightLogs,
   dailyCheckins,
   deliveryEvents,
   exercises,
@@ -157,15 +156,12 @@ export function athleteRows(
       set: id(base + 2),
       receipt: id(base + 3),
       rest: id(base + 4),
-      weightLog: id(base + 5),
       name: text(`workout-${visibility}`),
       load: 500 + index + (base === 10 ? 0.111 : 0.222),
-      weight: (200 + index + (base === 10 ? 0.11 : 0.22)).toFixed(2),
     };
     mark(visibility, row.session, row.name);
     mark(visibility, row.exercise, `${row.name}-exercise`);
     mark(visibility, row.set, row.load);
-    mark(visibility, row.weightLog, row.weight);
     mark("private", row.receipt, `${row.name}-receipt`);
     mark("private", row.rest, `${row.name}-rest`);
     return row;
@@ -345,14 +341,6 @@ export function athleteRows(
         dueAt: row.at,
         controllerEpoch: 1,
         nextExerciseName: `${row.name}-rest`,
-      }))
-    );
-    await db.insert(bodyWeightLogs).values(
-      workouts.map((row) => ({
-        id: row.weightLog,
-        userId,
-        weight: row.weight,
-        loggedAt: row.at,
       }))
     );
     await db.insert(dailyCheckins).values(

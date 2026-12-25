@@ -38,7 +38,7 @@ A workout tracking application built with TanStack Start, tRPC, Auth.js, and Pos
   - `workout_sessions` - Actual workout executions
   - `session_exercises` - Session exercise tracking
   - `session_sets` - Individual set logging with weight/reps
-  - `body_weight_logs` - Body weight tracking over time
+  - `daily_checkins` - One row per person and day: body weight, food, sleep, steps and cardio
   - Users table (managed by Auth.js)
 
 #### 4. Type-Safe API Layer
@@ -248,15 +248,6 @@ CREATE TABLE session_sets (
   completed BOOLEAN DEFAULT FALSE
 );
 
--- Create body_weight_logs table
-CREATE TABLE body_weight_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  weight DECIMAL(5,2) NOT NULL CHECK (weight > 0 AND weight <= 1000),
-  unit TEXT DEFAULT 'kg' CHECK (unit IN ('kg', 'lbs')),
-  logged_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
 -- Create indexes for performance
 CREATE INDEX idx_exercises_muscle_group ON exercises(muscle_group);
 CREATE INDEX idx_exercises_user_id ON exercises(user_id);
@@ -266,7 +257,6 @@ CREATE INDEX idx_template_exercises_template_id ON template_exercises(template_i
 CREATE INDEX idx_workout_sessions_user_id ON workout_sessions(user_id);
 CREATE INDEX idx_session_exercises_session_id ON session_exercises(session_id);
 CREATE INDEX idx_session_sets_session_exercise_id ON session_sets(session_exercise_id);
-CREATE INDEX idx_body_weight_logs_user_id ON body_weight_logs(user_id);
 ```
 
 ## 📋 Next Steps: Phase 2

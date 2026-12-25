@@ -10,6 +10,7 @@ import { createTestContext } from "@/test/server-context";
 // No row in `users`, so saving anything for this account breaks a foreign key.
 const userId = "80000000-0000-4000-8000-000000000001";
 const weight = 87.65;
+const today = new Date().toISOString().slice(0, 10);
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("an unexpected database error", () => {
   let db: Database;
@@ -29,10 +30,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("an unexpected database error", 
     const response = await fetchRequestHandler({
       endpoint: "/api/trpc",
       router: appRouter,
-      req: new Request("http://localhost/api/trpc/progress.logBodyWeight", {
+      req: new Request("http://localhost/api/trpc/checkin.saveDay", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ weight, unit: "kg" }),
+        body: JSON.stringify({ date: today, values: { weightKg: weight } }),
       }),
       createContext: () => createTestContext({ db, userId }),
       onError: logServerError,
@@ -46,7 +47,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("an unexpected database error", 
       data: {
         code: "INTERNAL_SERVER_ERROR",
         httpStatus: 500,
-        path: "progress.logBodyWeight",
+        path: "checkin.saveDay",
         zodError: null,
         domainErrorCode: null,
       },
@@ -58,11 +59,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("an unexpected database error", 
     expect(log).toHaveBeenCalledTimes(1);
     const logged = log.mock.calls[0];
     expect(logged[1]).toEqual({
-      path: "progress.logBodyWeight",
+      path: "checkin.saveDay",
       name: "error",
       sqlState: "23503",
-      constraint: expect.stringContaining("body_weight_logs"),
-      query: expect.stringContaining('insert into "body_weight_logs"'),
+      constraint: expect.stringContaining("daily_checkins"),
+      query: expect.stringContaining('insert into "daily_checkins"'),
     });
     // Everything console.error would print, also from nested errors.
     const { inspect } = await import("node:util");

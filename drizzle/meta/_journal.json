@@ -78,6 +78,13 @@
       "when": 1798147067644,
       "tag": "0010_checkins",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798158100213,
+      "tag": "0011_drop_body_weight_logs",
+      "breakpoints": true
     }
   ]
 }

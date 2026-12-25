@@ -193,8 +193,6 @@ export const matrix: Matrix = {
     command: { type: "SkipSet", sessionSetId },
   }),
 
-  "progress.logBodyWeight": () => ({ weight: 80 }),
-  "progress.getBodyWeightHistory": () => ({ limit: 100 }),
   "progress.getOneRM": ({ exerciseId }) => ({ exerciseId }),
   "progress.getVolumeProgression": ({ exerciseId }) => ({ exerciseId }),
   "progress.getStrengthStandards": ({ exerciseId }) => ({ exerciseId }),

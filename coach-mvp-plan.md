@@ -152,9 +152,9 @@ It belongs to the relationship, not the user, because it is written to one coach
 
 No summary is stored. With dated targets and locked check-ins it can be recomputed on read.
 
-### Dropped later
+### Dropped
 
-- `body_weight_logs`: backfilled into `daily_checkins` in Phase 4b and dropped in Phase 6.
+- `body_weight_logs`: dropped in Phase 4b. It held no row, so there was no backfill.
 
 ## Design decisions
 
@@ -373,10 +373,12 @@ This phase works online only. A failed save keeps the typed values on screen.
 
 ### Phase 4b: Body weight moves to the daily check-in (M)
 
-- Convert `progress.logBodyWeight` and `getBodyWeightHistory` to Effect and point them at `daily_checkins`. The client sends `localDate`.
-- A preflight script in the style of `scripts/check-workout-migration.ts` reports rows that would fail the new range checks. The backfill inserts the latest entry per day where none exists, with pounds converted to kilograms, and can be run again.
+- `checkin.saveDay` also takes a day from someone without a coach, but only today. `checkin.latestWeight` answers the caller's own latest weight and its date.
+- A client with a coach types their weight in the check-in, and Progress links to it. Someone without a coach types it on Progress. Kilograms only, one weight per day.
+- `progress.logBodyWeight` and `getBodyWeightHistory` are deleted, and `body_weight_logs` is dropped by a migration that fails if the table holds a row. `scripts/fallback.sql` moves the rows by hand in that case.
+- Deploy first, then migrate.
 
-Acceptance: the preflight passes on a copy of production; the home page's weight card shows a solo user the weight they logged before the switch; a weight logged at 00:30 Lisbon time lands on that day; running the backfill twice changes nothing the second time.
+Acceptance: a weight typed in either place is the one that Home shows, with its date when it is not today's; the coach sees it from the start date on; someone without a coach can save today and nothing else of a check-in; the migration drops nothing while the table holds a row.
 
 ### Phase 5a: Weekly review (L)
 
@@ -407,7 +409,6 @@ Acceptance: when a client's week ends, they appear under ready for review, or un
 - Translate the two notifications. The server builds the title and the body in the user's language and sends them in a version 2 push payload. A new alert worker shows what it receives and still accepts version 1. Replace the frozen worker file once: the file under `public/` and the `ALERT_WORKER` name in `build/service-worker-plugin.ts`. Write the replacement steps into `docs/runbooks/rest-alerts.md`, which has none today. Every device then sets up alerts again from the account menu, which is cheapest before clients join.
 - A privacy page in both languages, linked from the invite page and the Google consent screen.
 - One Playwright spec for the whole weekly cycle with a coach and a client. Give Playwright a signed cookie, built with `encodeSessionToken` from `src/server/auth/session-cookie.ts`: every spec skips today unless `E2E_AUTH_READY` is set, and nothing sets it.
-- Run the body-weight backfill again, then drop `body_weight_logs`.
 - The deployment checks under "Before any code".
 
 Acceptance:

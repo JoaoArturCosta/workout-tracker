@@ -42,7 +42,6 @@ export const muscleGroupEnum = pgEnum("muscle_group", [
   "core",
 ]);
 
-export const weightUnitEnum = pgEnum("weight_unit", ["kg", "lbs"]);
 export const workoutStatusEnum = pgEnum("workout_status", [
   "Active",
   "Completed",
@@ -551,24 +550,6 @@ export const deliveryEvents = pgTable(
 );
 deliveryEvents.enableRLS();
 
-// Body weight logs table
-export const bodyWeightLogs = pgTable(
-  "body_weight_logs",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    weight: decimal("weight", { precision: 5, scale: 2 }).notNull(),
-    unit: weightUnitEnum("unit").default("kg"),
-    loggedAt: timestamp("logged_at").defaultNow().notNull(),
-  },
-  (table) => ({
-    userIdIdx: index("idx_body_weight_logs_user_id").on(table.userId),
-  })
-);
-bodyWeightLogs.enableRLS();
-
 /** A user is a Coach if and only if this row exists. */
 export const coachProfiles = pgTable("coach_profiles", {
   userId: uuid("user_id")
@@ -896,7 +877,6 @@ export const usersRelations = relations(users, ({ many }) => ({
   workoutTemplates: many(workoutTemplates),
   workoutSessions: many(workoutSessions),
   workoutDevices: many(workoutDevices),
-  bodyWeightLogs: many(bodyWeightLogs),
 }));
 
 export const accountsRelations = relations(accounts, ({ one }) => ({
@@ -1074,13 +1054,6 @@ export const deliveryEventsRelations = relations(deliveryEvents, ({ one }) => ({
   }),
 }));
 
-export const bodyWeightLogsRelations = relations(bodyWeightLogs, ({ one }) => ({
-  user: one(users, {
-    fields: [bodyWeightLogs.userId],
-    references: [users.id],
-  }),
-}));
-
 // Export types
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
@@ -1120,9 +1093,6 @@ export type NewReadinessAttempt = typeof readinessAttempts.$inferInsert;
 
 export type DeliveryEvent = typeof deliveryEvents.$inferSelect;
 export type NewDeliveryEvent = typeof deliveryEvents.$inferInsert;
-
-export type BodyWeightLog = typeof bodyWeightLogs.$inferSelect;
-export type NewBodyWeightLog = typeof bodyWeightLogs.$inferInsert;
 
 export type CoachProfile = typeof coachProfiles.$inferSelect;
 export type NewCoachProfile = typeof coachProfiles.$inferInsert;

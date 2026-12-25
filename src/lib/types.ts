@@ -28,8 +28,6 @@ export type SessionWithExercises = RouterOutputs["session"]["getById"];
 export type PriorSetValues = NonNullable<RouterOutputs["session"]["getPriorSetValues"]>;
 
 // Progress types
-export type BodyWeightEntry =
-  RouterOutputs["progress"]["getBodyWeightHistory"][0];
 export type PersonalRecord = RouterOutputs["progress"]["getPersonalRecords"][0];
 export type OneRMData = RouterOutputs["progress"]["getOneRM"];
 export type OneRMCalculation = NonNullable<OneRMData>["calculations"][0];
