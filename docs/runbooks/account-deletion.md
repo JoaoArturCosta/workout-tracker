@@ -7,6 +7,41 @@ a coach who has or had clients, and a restored backup.
 Each deletion writes a row to `deleted_accounts` (the id and the time) and one log line,
 `Account deleted`, with the id. Look for these when someone asks whether it happened.
 
+## Before and after the deploy
+
+1. Apply migration `0013` first. Without `deleted_accounts` a session whose account is gone
+   gets a 503. Everyone else is not affected.
+2. After the deploy, clear the Google tokens that earlier sign-ins stored. Start with a dry
+   run, which prints the target and two counts:
+
+   ```sh
+   export CLEAR_TOKENS_DATABASE_URL=...
+   npx tsx scripts/clear-google-tokens.ts
+   ```
+
+   For a database on another machine it asks for `--confirm <user>@<host>:<port>/<database>`.
+   Run it again with the options it prints, then unset the variable. Nobody is signed out.
+
+## Stop devices from removing data
+
+When the server says that an account was deleted, each device of that person removes what
+it stored about them. Only a row in `deleted_accounts` without a row in `users` causes this.
+If it ever happens to someone who did not delete their account:
+
+1. Set `DELETED_ACCOUNT_WIPE=off` in the environment of the app and **deploy again**: a
+   running deployment keeps the old value. Devices then only sign out. What a device already
+   removed does not come back.
+2. Find out why the user row is missing or the record is there, before you turn it on again.
+   Unset, empty and `on` turn it on. Any other value turns it off.
+
+The log lines that matter:
+
+| Line | Meaning |
+| --- | --- |
+| `Account deleted` | Someone deleted their account. |
+| `Signed out an account that is gone and has no deletion record` | A session without a user and without a record. Many of these at once mean a wrong database address, a restored backup, or a role that reads no rows. No device removed anything. |
+| `Session check failed` | The database did not answer. The app answered 503 and signed nobody out. |
+
 ## Remove a coach
 
 The app refuses a coach who ever had a client, because the check-ins and the feedback of

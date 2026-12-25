@@ -135,7 +135,7 @@ A person removes themself and everything about them at once, also what their Coa
 _Avoid_: Deactivation, closing an account
 
 **Deletion record**:
-The id of a deleted account and the time, and nothing else. Only this proves that an account was deleted: that an account is not found can also mean a wrong address or a restored backup.
+The id of a deleted account and the time, and nothing else. The person's other devices learn of the deletion from it, and only then remove what they store about that person. Only this proves that an account was deleted: that an account is not found can also mean a wrong address or a restored backup.
 _Avoid_: Tombstone, audit log
 
 **Removed coach**:
