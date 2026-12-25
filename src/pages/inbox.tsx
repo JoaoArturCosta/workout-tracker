@@ -130,7 +130,7 @@ function Group({ title, rows }: { title: string; rows: InboxRow[] }) {
   );
 }
 
-const ROW = "flex items-center gap-4 p-4 hover:bg-accent";
+const ROW = "flex items-center rounded-lg gap-4 p-4 hover:bg-accent";
 const MORE = "text-sm underline underline-offset-4";
 
 function ClientRow({ row: { clientId, name, week, firstWeekEnds, older, newer } }: { row: InboxRow }) {
@@ -151,7 +151,7 @@ function ClientRow({ row: { clientId, name, week, firstWeekEnds, older, newer } 
         </Link>
       )}
       {hasMore && (
-        <div className="space-y-2 px-4 pb-4">
+        <div className="space-y-2 px-4 pt-2 pb-4">
           {newer && (
             <p>
               <Link

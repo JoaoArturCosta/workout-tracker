@@ -191,14 +191,14 @@ Preconditions:
     for _ in 1 2 3 4 5; do coach open "$1"; coach wait --text "$2"; coach wait 300; coach eval "performance.getEntriesByType('navigation')[0].workerStart > 0" | grep -q true; done
   }
   coach eval "navigator.serviceWorker.ready.then(() => true)"
-  five $BASE/coach/clients "ines@verify.invalid"; five "$CLIENT" "ines@verify.invalid"; five "$BASE/invite/guess" "Não podes usar este convite"; five "$BASE/sign-in" "O início de sessão não terminou"
+  five $BASE/coach "Ines Verify"; five $BASE/feedback "Ainda não tens feedback"; five $BASE/coach/clients "ines@verify.invalid"; five "$CLIENT" "ines@verify.invalid"; five "$BASE/invite/guess" "Não podes usar este convite"; five "$BASE/sign-in" "O início de sessão não terminou"
   coach set offline on; coach wait --fn "!navigator.onLine"
-  five $BASE/coach/clients "Sem ligação ao servidor"; coach screenshot "$EVIDENCE/coach-offline.png"
+  five $BASE/coach "Sem ligação ao servidor"; five $BASE/feedback "Sem ligação ao servidor"; five $BASE/coach/clients "Sem ligação ao servidor"; coach screenshot "$EVIDENCE/coach-offline.png"
   five "$CLIENT" "Sem ligação ao servidor"; five "$BASE/invite/guess" "Um convite só abre com ligação"; five "$BASE/sign-in" "O início de sessão não terminou"
   coach eval "caches.keys().then(async names => {
     const lists = await Promise.all(names.map(async name => (await caches.open(name)).keys()));
     const paths = lists.flat().map(request => new URL(request.url).pathname);
-    return paths.length > 0 && !paths.some(path => /^\/(api|invite|coach)/.test(path));
+    return paths.length > 0 && !paths.some(path => /^\/(api|invite|coach|feedback)/.test(path));
   })" | grep -q true
   coach set offline off
   ```

@@ -24,8 +24,9 @@ export function ReviewMeta({ review, children }: { review: OwnReview; children: 
   const { locale } = useLocaleChoice();
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      <span className="min-w-0 break-words">{children}</span>
-      <span>{formatDate(locale, new Date(review.reviewedAt))}</span>
+      <span className="min-w-0 break-words">
+        {[children, formatDate(locale, new Date(review.reviewedAt))].join(" · ")}
+      </span>
       {review.isNew && <Badge>{t("new")}</Badge>}
     </p>
   );
