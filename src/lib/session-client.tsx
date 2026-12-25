@@ -6,8 +6,10 @@ import {
   type ReactNode,
 } from "react";
 
+import { clearDeletedNotice, finishForgetting, forgetAccount } from "@/lib/deleted-account";
 import { withPendingLocale } from "@/lib/i18n/pending-locale";
-import type { Session } from "@/server/auth/session-cookie";
+import { stopAlerts } from "@/lib/stop-alerts";
+import type { DeletedSession, Session } from "@/server/auth/session-cookie";
 
 export type SessionState =
   | { status: "loading"; data: null }
@@ -24,7 +26,9 @@ const SessionContext = createContext<SessionState>(LOADING);
 
 export const useSession = () => useContext(SessionContext);
 
-type Answer = { reached: true; session: Session | null } | { reached: false };
+type Answer =
+  | { reached: true; session: Session | null; /** The device leaves by itself. */ deleted?: true }
+  | { reached: false };
 
 /**
  * Every session answer renews the cookie. One that arrives after signing out
@@ -54,8 +58,17 @@ async function fetchSession(signal: AbortSignal): Promise<Answer> {
       signal,
     });
     if (!response.ok) return { reached: false };
-    const session = (await response.json()) as Session | null;
-    return { reached: true, session: session?.user ? session : null };
+    const answer = (await response.json()) as Session | DeletedSession | null;
+    if (answer && "user" in answer && answer.user) {
+      clearDeletedNotice();
+      return { reached: true, session: answer };
+    }
+    // Nothing but this code lets the device remove data.
+    if (answer && "code" in answer && answer.code === "ACCOUNT_DELETED" && answer.accountId) {
+      void forgetAccount(answer.accountId);
+      return { reached: true, session: null, deleted: true };
+    }
+    return { reached: true, session: null };
   } catch {
     return { reached: false };
   }
@@ -105,6 +118,18 @@ export async function signOut(): Promise<boolean> {
   return true;
 }
 
+/**
+ * After this device deleted the account. It asks for the session and so hears of it like
+ * every other device, which removes the data and clears the cookie. Without that answer
+ * the next page asks again.
+ */
+export async function leaveDeletedAccount(): Promise<void> {
+  const asked = askServer();
+  await finishAsking(SEND_LIMIT_MS);
+  const answer = await asked;
+  if (!answer.reached || !answer.deleted) window.location.replace("/");
+}
+
 /** Drops the running session checks that take too long to answer. */
 async function finishAsking(limitMs: number) {
   const stop = setTimeout(() => {
@@ -136,18 +161,6 @@ async function postToAuth(action: string, values: Record<string, string> = {}) {
     body: new URLSearchParams({ csrfToken, ...values }),
     signal,
   });
-}
-
-/**
- * This device must not alert for an account that left it, and another account
- * can only set up alerts here with a subscription of its own.
- */
-async function stopAlerts() {
-  try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = await registration?.pushManager.getSubscription();
-    await subscription?.unsubscribe();
-  } catch {}
 }
 
 /**
@@ -195,6 +208,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
     };
 
+    void finishForgetting();
     void refresh().then(tellOtherTabs);
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();

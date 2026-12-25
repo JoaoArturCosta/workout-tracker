@@ -186,3 +186,24 @@ it("shows new feedback above the other cards, also to one whose coaching ended",
   expect(await screen.findByText("Feedback from Olga Fictícia")).toBeVisible();
   expect(screen.queryByText("Your coach")).toBeNull();
 });
+
+describe("signed out after the account was deleted", () => {
+  const sentence = "Your account was deleted, and this device removes what it stored about you.";
+  afterEach(() => window.sessionStorage.clear());
+
+  it.each(["signed-out", "unreachable"])("says why, also when %s", (reason) => {
+    auth.session = { status: "unauthenticated", reason, data: null };
+    const { show } = renderWithApi(<HomePage />, {});
+    expect(screen.queryByText(sentence)).toBeNull();
+    window.sessionStorage.setItem("account-deleted", "someone");
+    show(<HomePage key="again" />);
+    expect(screen.getByText(sentence)).toBeVisible();
+  });
+
+  it("says nothing about it to someone who is signed in", async () => {
+    window.sessionStorage.setItem("account-deleted", "someone");
+    renderWithApi(<HomePage />, empty);
+    expect(await screen.findByText("No data")).toBeVisible();
+    expect(screen.queryByText(sentence)).toBeNull();
+  });
+});
