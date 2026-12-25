@@ -843,6 +843,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       expect(await day("2026-08-01")).toBe("accepted");
     });
 
+    it("closes no day for someone who has no coach any more", async () => {
+      // Monday in Lisbon, and still Sunday in the west: the last day of the week.
+      const now = "2026-08-03T01:00:00Z";
+      await at(now);
+      await mark();
+      const sunday = { date: "2026-08-02", values: { steps: 1 } };
+      expect(await refusal(mine.saveDay(sunday))).toBe("WEEK_REVIEWED");
+      // The test world accepted it later than this week.
+      vi.setSystemTime("2027-01-01T10:00:00Z");
+      await coach.clients.end({ clientId });
+      vi.setSystemTime(now);
+      expect(await refusal(mine.saveDay(sunday))).toBe("accepted");
+    });
+
     it("of a former coach does not stop the days of a new one, nor of another client", async () => {
       const marked = { reviewedAt: past, reviewedVersion: "1-invented", updatedAt: past };
       await db.insert(weeklyReviews).values(
@@ -1095,7 +1109,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
     }
     const known = Object.entries({
       mark: ["accepted", "WEEK_CHANGED", "REVIEW_CHANGED", "CLIENT_NOT_FOUND"],
-      day: ["accepted", "WEEK_REVIEWED", "RELATIONSHIP_NOT_FOUND"],
+      // After the end only today is open to the client, and this day is in last week.
+      day: ["accepted", "WEEK_REVIEWED", "CHECKIN_DAY_NOT_OPEN"],
       // The new coach has other Coaching weeks.
       week: ["accepted", "WEEK_REVIEWED", "RELATIONSHIP_NOT_FOUND", "CHECKIN_WEEK_NOT_OPEN"],
       draft: ["accepted", "REVIEW_CHANGED", "CLIENT_NOT_FOUND"],
