@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { SignInRequired } from "@/components/sign-in-required";
@@ -14,6 +14,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { failureKey, type FailureKey } from "@/lib/i18n/failure-key";
+import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { leaveDeletedAccount, useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 
@@ -52,7 +53,12 @@ export default function DeleteAccountPage() {
       </Button>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent>
-          <Confirmation onCancel={() => setAsking(false)} />
+          {session.data && (
+            <Confirmation
+              userId={session.data.user.id}
+              onCancel={() => setAsking(false)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>
@@ -80,12 +86,32 @@ function Facts({ title, facts }: { title: string; facts: string[] }) {
 
 const plain = (word: string) => word.trim().toLocaleUpperCase();
 
+/** How many of this person's workouts have changes that only this device holds. */
+function useUnsent(userId: string): number {
+  const [unsent, setUnsent] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    listUnsyncedWorkouts(userId).then(
+      (workouts) => {
+        if (!cancelled) setUnsent(workouts.length);
+      },
+      // Without local storage there is nothing unsent to warn about.
+      () => {}
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+  return unsent;
+}
+
 /** Its state goes with the dialog, so every question starts empty. */
-function Confirmation({ onCancel }: { onCancel: () => void }) {
+function Confirmation({ userId, onCancel }: { userId: string; onCancel: () => void }) {
   const t = useTranslations("deleteAccount");
   const tConfirm = useTranslations("confirm");
   const tFailure = useTranslations("failure");
   const id = useId();
+  const unsent = useUnsent(userId);
   const [typed, setTyped] = useState("");
   const [failure, setFailure] = useState<FailureKey | null>(null);
   const remove = api.account.delete.useMutation({
@@ -111,6 +137,9 @@ function Confirmation({ onCancel }: { onCancel: () => void }) {
         <DialogTitle className="leading-snug">{t("confirmTitle")}</DialogTitle>
         <DialogDescription>{t("confirmBody")}</DialogDescription>
       </DialogHeader>
+      {unsent > 0 && (
+        <p className="text-sm font-medium">{t("confirmUnsent", { count: unsent })}</p>
+      )}
       <Field>
         <FieldLabel htmlFor={id}>{t("typeWord", { word: t("word") })}</FieldLabel>
         <Input

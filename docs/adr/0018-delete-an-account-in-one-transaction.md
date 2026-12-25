@@ -12,7 +12,7 @@ A person deletes their account and it is gone when the answer arrives. One trans
 
 ## A coach
 
-- **A coach who has or ever had a client is refused** with `COACH_HAS_CLIENTS`, whatever the status of the relationship is now. The check-ins and the feedback of those clients hang on the coach's rows. The keys to `coach_profiles` and from it are `restrict`, so a bug in this check fails and deletes nothing.
+- **A coach is refused who has clients, or former clients who still have an account,** with `COACH_HAS_CLIENTS`, whatever the status of the relationship is now. The check-ins and the feedback of those clients hang on the coach's rows. The keys to `coach_profiles` and from it are `restrict`, so a bug in this check fails and deletes nothing.
 - A coach with only open first invites can go. Nobody accepted them, so they hold no data of a client.
 - `scripts/remove-coach.ts` removes the others by hand. It keeps the account without a name, and the rows of the clients.
 - It marks that account with `users.removed_at`, and only this makes someone a removed coach. We rejected to tell it from a missing address: Google can leave the address out, and that person would be locked out. We rejected a row in `deleted_accounts`: the account is still there, so the record would be false, and a restore would try to delete it.

@@ -3,6 +3,9 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { deleteOfflineDb } from "@/lib/offline-workouts/db";
+import { complete, DEVICE_A, serverWorkout } from "@/lib/offline-workouts/fixtures";
+import { acknowledge, adoptServer, beginAttempt, enqueue } from "@/lib/offline-workouts/store";
 import { leaveDeletedAccount } from "@/lib/session-client";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
 import { Marked, Portuguese, untranslatedText } from "@/test/locale";
@@ -15,7 +18,16 @@ vi.mock("@/lib/session-client", () => ({
   useSession: () => auth.session,
 }));
 
-beforeEach(() => {
+/** A workout on this device with a change that waits to be sent. */
+const leaveUnsent = async (n: number, userId = "me") => {
+  const id = `dddddddd-0000-4000-8000-00000000000${n}`;
+  await adoptServer(serverWorkout({ id, userId }));
+  await enqueue(id, DEVICE_A, complete(1));
+  return id;
+};
+
+beforeEach(async () => {
+  await deleteOfflineDb();
   vi.clearAllMocks();
   auth.session = { status: "authenticated", data: { user: { id: "me", name: "Vera" } } };
 });
@@ -69,6 +81,34 @@ describe("deleting", () => {
     expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled();
   });
 
+  it.each([
+    [1, "1 workout on this device has changes that were never sent. They are deleted too."],
+    [2, "2 workouts on this device have changes that were never sent. They are deleted too."],
+  ])("says that %i of this person's workouts were never sent", async (count, sentence) => {
+    for (let n = 1; n <= count; n += 1) await leaveUnsent(n);
+    await leaveUnsent(8, "someone else");
+    await ask();
+    expect(await screen.findByText(sentence)).toBeVisible();
+  });
+
+  it("says it in Portuguese too", async () => {
+    await leaveUnsent(1);
+    renderWithApi(<DeleteAccountPage />, ok, { wrapper: Portuguese });
+    await userEvent.click(screen.getByRole("button", { name: "Apagar a minha conta" }));
+    expect(
+      await screen.findByText(
+        "1 treino neste dispositivo tem alterações que nunca foram enviadas. Também são apagadas."
+      )
+    ).toBeVisible();
+  });
+
+  it("says nothing of it when everything was sent", async () => {
+    await acknowledge((await beginAttempt(await leaveUnsent(1), "me"))!, 1);
+    await ask();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText(/never sent\. They/)).toBeNull();
+  });
+
   it("deletes nothing when the question is closed, and forgets the word", async () => {
     const { user, field, request } = await ask();
     await user.type(field, "DELETE");
@@ -80,7 +120,7 @@ describe("deleting", () => {
   });
 
   it.each([
-    ["a coach with clients", () => refuse(409, "COACH_HAS_CLIENTS"), /Ask whoever runs the app to remove it/],
+    ["a coach with clients", () => refuse(409, "COACH_HAS_CLIENTS"), "This account has clients, or former clients who still have an account, so you cannot delete it yourself. Ask whoever runs the app to remove it."],
     ["a busy server", () => refuse(503, "WRITE_BUSY"), /nothing was changed/],
     ["no connection", () => { throw new Error("down"); }, /Can't reach the server/],
   ])("stays and says why with %s", async (_, answer, sentence) => {
@@ -129,6 +169,7 @@ describe("deleting", () => {
 });
 
 it("has no text outside the messages", async () => {
+  await leaveUnsent(1);
   const user = userEvent.setup();
   renderWithApi(
     <DeleteAccountPage />,
@@ -136,6 +177,6 @@ it("has no text outside the messages", async () => {
     { wrapper: Marked }
   );
   await user.click(screen.getByRole("button", { name: "⟦Delete my account⟧" }));
-  await screen.findByRole("dialog");
+  await screen.findByText(/never sent\. They/);
   expect(untranslatedText()).toEqual([]);
 });

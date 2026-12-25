@@ -131,7 +131,7 @@ The one link between a Coach and a Client. It is Invited, Active or Ended. Only 
 _Avoid_: Subscription, contract, coaching
 
 **Account deletion**:
-A person removes themself and everything about them at once, also what their Coaches wrote about them. Nobody can undo it. Exercises of theirs that other people use stay as custom exercises without an owner. A Coach who ever had a Client cannot do it, because the Clients' data hangs on that account.
+A person removes themself and everything about them at once, also what their Coaches wrote about them. Nobody can undo it. Exercises of theirs that other people use stay as custom exercises without an owner. A Coach with Clients, or with former clients who still have an account, cannot do it, because the data of those people hangs on it.
 _Avoid_: Deactivation, closing an account
 
 **Deletion record**:

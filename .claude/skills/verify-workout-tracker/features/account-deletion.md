@@ -1,6 +1,6 @@
 # Account deletion
 
-A person deletes their account on one device. Their other devices find out on their next request, remove what they stored about that person, and keep what belongs to anyone else. A coach who ever had a client is refused.
+A person deletes their account on one device. Their other devices find out on their next request, remove what they stored about that person, and keep what belongs to anyone else. A coach with clients, or former clients who still have an account, is refused.
 
 ## Sub-features
 
@@ -41,7 +41,7 @@ Preconditions:
   $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines
   ```
 
-- **A coach is refused.** Carla opens the page from the menu. The button in the dialog stays off until the word is typed. Then one sentence says that this account has or had clients. Nothing is deleted.
+- **A coach is refused.** Carla opens the page from the menu. The button in the dialog stays off until the word is typed. Then one sentence says that this account has clients, or former clients who still have an account. Nothing is deleted.
 
   ```bash
   coach open $BASE/; coach wait '[aria-label=Account]'; coach find role button click --name "Account"
