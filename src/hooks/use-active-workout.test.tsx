@@ -127,41 +127,67 @@ describe("useActiveWorkout", () => {
     expect(screen.getAllByText(sentence, inToast)).toHaveLength(1);
   });
 
-  it("shows the refusal of a change that the page before it still had to save", async () => {
-    const { enqueue, beginAttempt } = store;
-    const [save, read, answer] = [1, 2, 3].map(() => Promise.withResolvers<void>());
-    vi.spyOn(store, "enqueue").mockImplementation(async (...change) => {
-      await save.promise;
-      return enqueue(...change);
-    });
-    const first = renderWithApi(<Workout />, {
-      ...answers,
-      "session.command": () => answer.promise.then(answers["session.command"]),
-    });
-    await screen.findByText("loaded");
-    await userEvent.click(screen.getByText("Complete"));
-    first.unmount();
+  describe("a change that the page before this one had yet to save", () => {
+    const toasts = () => document.querySelectorAll("[data-slot=toast-title]");
+    const sends = ({ request }: ReturnType<typeof renderWithApi>) =>
+      request.mock.calls.filter(([path]) => path === "session.command").length;
 
-    // The page opens again and finds nothing to send, as nothing is saved yet.
-    const attempts = vi.spyOn(store, "beginAttempt").mockImplementation(beginAttempt);
-    const second = renderWithApi(<Workout />, {
-      ...answers,
-      "session.getById": () => read.promise.then(() => serverWorkout()),
+    /** Tap and reopen the page. It reads the queue before the change is in it, and again before the answer. */
+    async function reopenTooSoon(answer: () => unknown) {
+      const { enqueue, beginAttempt } = store;
+      const [save, read, reply] = [1, 2, 3].map(() => Promise.withResolvers<void>());
+      vi.spyOn(store, "enqueue").mockImplementation(async (...change) => {
+        await save.promise;
+        return enqueue(...change);
+      });
+      const before = renderWithApi(<Workout />, {
+        ...answers,
+        "session.command": () => reply.promise.then(answer),
+      });
+      await screen.findByText("loaded");
+      await userEvent.click(screen.getByText("Complete"));
+      before.unmount();
+
+      const attempts = vi.spyOn(store, "beginAttempt").mockImplementation(beginAttempt);
+      const reopened = renderWithApi(<Workout />, {
+        ...answers,
+        "session.getById": () => read.promise.then(() => serverWorkout()),
+      });
+      await screen.findByText("loaded");
+      await waitFor(() => expect(attempts.mock.settledResults).toEqual([{ type: "fulfilled", value: null }]));
+      save.resolve();
+      await waitFor(() => expect(sends(before)).toBe(1));
+      read.resolve();
+      await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("queued"));
+      expect(toasts()).toHaveLength(0);
+      reply.resolve();
+      return { sent: () => [sends(before), sends(reopened)] };
+    }
+
+    it("shows its refusal once and keeps it", async () => {
+      const { sent } = await reopenTooSoon(answers["session.command"]);
+      await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("blocked"));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      expect(toasts()).toHaveLength(1);
+      expect(toasts()[0]).toHaveTextContent(/^The server rejected an offline change/);
+      expect(sent()).toEqual([1, 0]);
+      expect(await store.readLocalWorkout(SESSION_ID, USER_A)).toMatchObject({
+        queue: [{ envelope: { command: complete(1) } }],
+        block: { code: "STALE_REVISION" },
+      });
     });
-    await screen.findByText("loaded");
-    await waitFor(() => expect(attempts.mock.settledResults).toEqual([{ type: "fulfilled", value: null }]));
 
-    save.resolve();
-    await waitFor(() => expect(first.request).toHaveBeenCalledWith("session.command", expect.anything()));
-    read.resolve();
-    await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("queued"));
-
-    answer.resolve();
-    await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("blocked"));
-    expect(screen.getAllByText(/^The server rejected an offline change/, { selector: "[data-slot=toast-title]" })).toHaveLength(1);
-    expect(first.request.mock.calls.filter(([path]) => path === "session.command")).toHaveLength(1);
-    expect(second.request).not.toHaveBeenCalledWith("session.command", expect.anything());
-    expect(await store.readLocalWorkout(SESSION_ID, USER_A)).toMatchObject({ queue: [{}], block: { code: "STALE_REVISION" } });
+    it("says nothing once it is saved", async () => {
+      const { sent } = await reopenTooSoon(() => ({ result: { revision: 4 } }));
+      await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("idle"));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      expect(toasts()).toHaveLength(0);
+      expect(sent()).toEqual([1, 0]);
+      expect(await store.readLocalWorkout(SESSION_ID, USER_A)).toMatchObject({
+        queue: [],
+        snapshot: { revision: 4 },
+      });
+    });
   });
 
   it("says that it is offline when a read cannot start", async () => {
