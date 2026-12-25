@@ -2,9 +2,11 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { toast } from "@/components/ui/toast";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { signOut } from "@/lib/session-client";
 import { renderWithApi } from "@/test/api";
+import { Marked, untranslatedText } from "@/test/locale";
 import { AccountMenu } from "./account-menu";
 
 vi.mock("@/lib/session-client", () => ({
@@ -16,6 +18,7 @@ vi.mock("@/lib/offline-workouts/store", () => ({ listUnsyncedWorkouts: vi.fn(asy
 
 beforeEach(() => {
   vi.clearAllMocks();
+  toast.dismiss();
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
 });
 
@@ -58,4 +61,18 @@ it("says so when signing out failed", async () => {
   vi.mocked(signOut).mockResolvedValue(false);
   await choose("Sign out");
   expect(await screen.findByText(/Could not sign out/)).toBeVisible();
+});
+
+it("has no text outside the messages", async () => {
+  const user = userEvent.setup();
+  vi.mocked(listUnsyncedWorkouts).mockResolvedValue([{ sessionId: "s", name: "Push" }]);
+  vi.mocked(signOut).mockResolvedValue(false);
+  renderWithApi(<AccountMenu />, {}, { wrapper: Marked });
+  await user.click(screen.getByRole("button", { name: "⟦Account⟧" }));
+  await user.click(await screen.findByRole("menuitem", { name: "⟦Sign out⟧" }));
+  expect(await screen.findByText("⟦Sign out with unsynced changes?⟧")).toBeVisible();
+  expect(untranslatedText(["Vera", "English", "Português"])).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "⟦Sign out⟧" }));
+  expect(await screen.findByText(/^⟦Could not sign out/)).toBeVisible();
+  expect(untranslatedText(["Vera", "English", "Português"])).toEqual([]);
 });

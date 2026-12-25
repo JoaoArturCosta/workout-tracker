@@ -162,16 +162,16 @@ No summary is stored. With dated targets and locked check-ins it can be recomput
 
 **Sign-in and invites.** Google only for the pilot. The invite page must detect an in-app browser (Instagram, and others where Google refuses sign-in) and tell the client to open the link in Safari or Chrome. The token is read through a mutation, because a tRPC query would put it in request URLs and logs. Whoever opens a new invite first can accept it, so the coach's list shows the accepting account's name and email.
 
-**Translation.** `use-intl` in the browser, without locale routes. `use-intl` is the library under `next-intl`: a React provider, `useTranslations`, and ICU messages. It needs no build plugin and no server part, which fits an app whose pages render only in the browser.
+**Translation.** `use-intl` in the browser, without locale routes. `use-intl` is the library under `next-intl`: a React provider, `useTranslations`, and ICU messages. It needs no build plugin and no server part. The pages render only in the browser, but the root layout in `src/routes/__root.tsx` also renders on the server, so everything translated sits inside `ClientOnly` there. The provider goes around both `ErrorBoundary` and `Providers`, because the error page has text too.
 
 - Messages live in `src/messages/en.json` and `src/messages/pt-PT.json`. Both are imported by the app, so the service worker stores them with the scripts and the app opens offline in either language.
-- The locale comes from `users.locale`, then from this device's storage, then from the device's language. The app writes the server's value to storage whenever it learns it, so the first paint and an offline start use the last known language.
-- The service worker shows one stored document for every page, so that document cannot carry the language. The app sets `document.documentElement.lang` in the browser.
+- The locale comes from this device's storage, then from the device's language. Storage is a copy of `users.locale`: the app writes the server's value there whenever it learns it, and removes the copy when the account has no language. So an offline start uses the last known language.
+- The service worker shows one stored document for every page, so that document cannot carry the language. The first paint is that document: the bar with the brand and a spinner, without translated text. The first render in the browser is in the last known language, and a change made on another device follows when the server answers. The app sets `document.documentElement.lang` in the browser.
 - Translation goes in first so every new screen is written with keys.
 - Decimal fields become text inputs with `inputMode="decimal"` and one parser, because a `type="number"` field follows the browser's language, not the app's.
 - Notification text is a separate problem. Devices run a frozen alert worker (`ALERT_WORKER` in `build/service-worker-plugin.ts`) that builds the text in English, and replacing that file makes every device set up alerts again. So notifications stay in English until Phase 6, which replaces the worker once.
 
-I have not verified `use-intl` against React 19.3 and Vite 8 in this repo. Check that in the first hour of Phase 0a, with a production build opened offline.
+Phase 0a verified `use-intl` against React 19.3 and Vite 8 with a production build opened offline (`.claude/skills/verify-workout-tracker/features/language.md`).
 
 **Routes and data on the device.** Existing athlete routes stay. New client routes: `/check-in`, `/profile`, `/invite/$token`. New coach routes: `/coach`, `/coach/clients/$clientId` with tabs for review, check-ins, training, programme and profile, and `/coach/clients/$clientId/weeks/$weekStart`. Each is a file under `src/routes/` that sets `ssr: false` and points at a component under `src/pages/`, like the existing ones. The nav in `src/routes/__root.tsx` shows the coach entry only to users with a Coach profile. Enforcement is in tRPC.
 
@@ -194,7 +194,7 @@ Signing out already reloads the app, so no data of the account stays in memory. 
 - Drizzle 0.44 on `pg`, the schema and the migrations. Drizzle's own Effect driver (`drizzle-orm/effect-postgres`) is installed from the 1.0 pre-release. Revisit it when Drizzle 1.0 is stable.
 - Auth.js (`@auth/core`) and the session cookie code in `src/server/auth/`.
 
-**Version and toolchain.** Effect 4, the long-term support line: 4.2.2 on npm on 2026-12-24. Its README asks for TypeScript 5.9 and Node 22.19 or newer. `package.json` already requires Node `^22.22.0`. The lockfile has TypeScript 5.8.3, so TypeScript moves in the foundation phase. The locked `typescript-eslint` 8.77.0 accepts TypeScript below 6.1 and stays.
+**Version and toolchain.** Effect 4, the long-term support line: 4.2.2 on npm on 2026-12-24. Its README asks for TypeScript 5.9 and Node 22.19 or newer. `package.json` requires Node `^26.7.0`. The lockfile has TypeScript 5.8.3, so TypeScript moves in the foundation phase. The locked `typescript-eslint` 8.77.0 accepts TypeScript below 6.1 and stays.
 
 **Shape.**
 

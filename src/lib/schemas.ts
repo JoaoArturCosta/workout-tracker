@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOCALES } from "@/lib/i18n/locale";
 import {
   CommandEnvelopeSchema,
   DurationSetResultSchema,
@@ -28,6 +29,26 @@ export {
   WorkoutSetStateSchema,
   WorkoutStatusEnum,
 };
+
+// Preferences
+export const LocaleSchema = z.enum(LOCALES);
+
+/**
+ * A name such as "Europe/Lisbon". Node also accepts "+01:00", but Postgres
+ * reads that sign the other way round, so a name must start with a letter.
+ */
+export const TimeZoneSchema = z
+  .string()
+  .max(64)
+  .regex(/^[A-Za-z]/)
+  .refine((timeZone) => {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Unknown time zone");
 
 // Muscle Groups
 export const MuscleGroupEnum = z.enum([

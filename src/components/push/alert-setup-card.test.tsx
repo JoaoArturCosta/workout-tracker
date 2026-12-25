@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Marked, render, untranslatedText } from "@/test/locale";
 import { AlertSetupCard } from "./alert-setup-card";
 import { ForegroundOnlyWarning } from "./foreground-only-warning";
 
@@ -10,7 +11,10 @@ vi.mock("./worker-fingerprint", () => ({
 }));
 
 /** A browser with a push subscription left from an earlier setup. */
-function stubPush(unsubscribe: () => Promise<boolean>) {
+function stubPush(
+  unsubscribe: () => Promise<boolean>,
+  { permission = "granted", p256dh = "p256dh" } = {}
+) {
   const subscription = (name: string) => ({
     unsubscribe: async () => {
       const removed = await unsubscribe();
@@ -19,7 +23,7 @@ function stubPush(unsubscribe: () => Promise<boolean>) {
     },
     toJSON: () => ({
       endpoint: `https://push.example/${name}`,
-      keys: { p256dh: "p256dh", auth: "auth" },
+      keys: { p256dh, auth: "auth" },
     }),
   });
   let current: ReturnType<typeof subscription> | undefined =
@@ -29,7 +33,7 @@ function stubPush(unsubscribe: () => Promise<boolean>) {
     subscribe: async () => (current ??= subscription("new")),
   };
   vi.stubGlobal("PushManager", class {});
-  vi.stubGlobal("Notification", { requestPermission: async () => "granted" });
+  vi.stubGlobal("Notification", { requestPermission: async () => permission });
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: { ready: Promise.resolve({ pushManager }) },
@@ -39,6 +43,7 @@ function stubPush(unsubscribe: () => Promise<boolean>) {
 describe("Alert setup", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     Reflect.deleteProperty(navigator, "serviceWorker");
   });
 
@@ -75,6 +80,94 @@ describe("Alert setup", () => {
       expect.objectContaining({ endpoint: `https://push.example/${endpoint}` })
     );
   });
+
+  describe("says why it failed", () => {
+    const removed = async () => true;
+
+    async function fail({
+      save = async () => ({ subscriptionId: "subscription-1" }),
+      test = async () => "Ready",
+    }: Partial<{
+      save: () => Promise<{ subscriptionId: string }>;
+      test: () => Promise<"Ready" | "Failed" | "Expired">;
+    }> = {}) {
+      render(
+        <AlertSetupCard
+          state="NeedsSetup"
+          publicVapidKey="BPubl1cKey"
+          onSaveSubscription={save}
+          onRunReadiness={test}
+          onSkip={vi.fn()}
+        />,
+        { wrapper: Marked }
+      );
+      await userEvent.click(screen.getByRole("button", { name: "⟦Set up alerts⟧" }));
+      const alert = await screen.findByRole("alert");
+      expect(untranslatedText()).toEqual([]);
+      return expect(alert);
+    }
+
+    it("without support in the browser", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      (await fail()).toHaveTextContent("This browser does not support background alerts.");
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    it("without permission", async () => {
+      stubPush(removed, { permission: "denied" });
+      (await fail()).toHaveTextContent("Notification access was not granted.");
+    });
+
+    it("with an incomplete subscription", async () => {
+      stubPush(removed, { p256dh: "" });
+      (await fail()).toHaveTextContent(
+        "The browser returned an incomplete push subscription."
+      );
+    });
+
+    it("when the test alert was not shown in time", async () => {
+      stubPush(removed);
+      (await fail({ test: async () => "Expired" })).toHaveTextContent(
+        "The test alert was not shown within 15 seconds."
+      );
+    });
+
+    it("when the test alert was not sent", async () => {
+      stubPush(removed);
+      (await fail({ test: async () => "Failed" })).toHaveTextContent(
+        "The test alert could not be sent."
+      );
+    });
+
+    it("without the text of an error it does not know, which it logs", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      stubPush(removed);
+      const error = new Error("Failed to fetch");
+      const save = () => Promise.reject(error);
+      (await fail({ save })).toHaveTextContent("Background alert setup failed.");
+      expect(logged.mock.calls).toEqual([[error]]);
+    });
+  });
+
+  it.each(["NeedsInstall", "NeedsSetup", "Ready"] as const)(
+    "has no text outside the messages while %s",
+    (state) => {
+      render(
+        <>
+          <AlertSetupCard
+            state={state}
+            publicVapidKey="public-key"
+            onSaveSubscription={vi.fn()}
+            onRunReadiness={vi.fn()}
+            onSkip={vi.fn()}
+          />
+          <ForegroundOnlyWarning />
+        </>,
+        { wrapper: Marked }
+      );
+      expect(untranslatedText()).toEqual([]);
+    }
+  );
 
   it("can be skipped without blocking the workout", async () => {
     const user = userEvent.setup();

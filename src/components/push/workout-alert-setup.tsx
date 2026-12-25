@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { api, trpcClient } from "@/lib/trpc";
 import { ReadStatus } from "@/components/read-status";
@@ -11,15 +12,20 @@ interface WorkoutAlertSetupProps {
   onSkip: () => void;
 }
 
+/** The dialog says what failed. The app would add a toast in English. */
+const quiet = { onError: () => {} };
+
 export function WorkoutAlertSetup({
   deviceId,
   onSkip,
 }: WorkoutAlertSetupProps) {
+  const t = useTranslations("alertSetup");
+  const [updateFailed, setUpdateFailed] = useState(false);
   const status = api.device.pushStatus.useQuery({ deviceId });
-  const register = api.device.register.useMutation();
-  const replace = api.device.replacePushSubscription.useMutation();
-  const unsubscribe = api.device.unsubscribePush.useMutation();
-  const startTest = api.device.startReadinessTest.useMutation();
+  const register = api.device.register.useMutation(quiet);
+  const replace = api.device.replacePushSubscription.useMutation(quiet);
+  const unsubscribe = api.device.unsubscribePush.useMutation(quiet);
+  const startTest = api.device.startReadinessTest.useMutation(quiet);
   const backgroundAlertReady = status.data?.backgroundAlertReady ?? false;
   const activeSubscriptionId = status.data?.subscriptionId ?? null;
   const replaceSubscription = replace.mutateAsync;
@@ -77,7 +83,15 @@ export function WorkoutAlertSetup({
         await refetchStatus();
       }
     };
-    void validate();
+    validate().then(
+      () => {
+        if (!cancelled) setUpdateFailed(false);
+      },
+      (error: unknown) => {
+        console.error(error);
+        if (!cancelled) setUpdateFailed(true);
+      }
+    );
     return () => {
       cancelled = true;
     };
@@ -91,7 +105,7 @@ export function WorkoutAlertSetup({
   ]);
 
   if (!status.data) {
-    return <ReadStatus what="alert settings" query={status} />;
+    return <ReadStatus what="alertSettings" query={status} />;
   }
 
   const publicVapidKey = status.data.publicVapidKey;
@@ -146,6 +160,11 @@ export function WorkoutAlertSetup({
         }}
         onSkip={onSkip}
       />
+      {state === "Ready" && updateFailed && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("updateFailed")}
+        </p>
+      )}
       {state !== "Ready" && <ForegroundOnlyWarning />}
     </div>
   );

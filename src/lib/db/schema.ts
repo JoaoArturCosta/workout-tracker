@@ -61,6 +61,10 @@ export const users = pgTable("users", {
   emailVerified: timestamp("email_verified"),
   image: text("image"),
   createdAt: timestamp("created_at").defaultNow(),
+  /** The chosen language. Null follows the device. */
+  locale: varchar("locale", { length: 10 }),
+  /** An IANA name, as the browser last reported it. */
+  timeZone: varchar("time_zone", { length: 64 }),
 });
 users.enableRLS();
 

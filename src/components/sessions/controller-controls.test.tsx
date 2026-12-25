@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { Marked, render, untranslatedText } from "@/test/locale";
 import { ControllerControls } from "./controller-controls";
 
 const devices = [
@@ -55,8 +56,8 @@ describe("ControllerControls", () => {
   });
 
   it("says when the devices can't be loaded", () => {
-    render(<ControllerControls {...props} devicesError="You are offline" controllerState="Controlling" open />);
-    expect(screen.getByRole("alert")).toHaveTextContent("You are offline");
+    render(<ControllerControls {...props} devicesError="offline" controllerState="Controlling" open />);
+    expect(screen.getByRole("alert")).toHaveTextContent("You are offline. Connect to hand off.");
     expect(screen.queryByRole("button", { name: /Hand off to/ })).not.toBeInTheDocument();
   });
 
@@ -67,4 +68,19 @@ describe("ControllerControls", () => {
     expect(screen.getByText("ReadOnly")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /device control/i })).not.toBeInTheDocument();
   });
+});
+
+it.each([
+  ["controlling", { controllerState: "Controlling" as const }],
+  ["alone", { controllerState: "Controlling" as const, devices: devices.slice(0, 1) }],
+  ["looking", { controllerState: "Controlling" as const, devices: undefined }],
+  ["read-only", { controllerState: "ReadOnly" as const }],
+])("has no text outside the messages when %s", (_name, state) => {
+  const ages = [0, 5, 3 * 60].map((minutes, index) => ({
+    deviceId: `other-${index}`,
+    label: "Mac",
+    lastSeenAt: new Date(Date.now() - minutes * 60_000),
+  }));
+  render(<ControllerControls {...props} devices={[...devices, ...ages]} {...state} open />, { wrapper: Marked });
+  expect(untranslatedText(["iPhone · Safari", "Mac"])).toEqual([]);
 });

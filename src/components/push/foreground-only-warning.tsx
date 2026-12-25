@@ -1,6 +1,8 @@
 import { BellOff } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 export function ForegroundOnlyWarning() {
+  const t = useTranslations("alertSetup");
   return (
     <div
       role="status"
@@ -8,11 +10,8 @@ export function ForegroundOnlyWarning() {
     >
       <BellOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
       <div>
-        <p className="font-medium">Foreground-only alerts</p>
-        <p className="text-sm">
-          Keep this app open for rest alerts. You can set up background alerts
-          at any time.
-        </p>
+        <p className="font-medium">{t("foregroundOnly")}</p>
+        <p className="text-sm">{t("foregroundOnlyBody")}</p>
       </div>
     </div>
   );

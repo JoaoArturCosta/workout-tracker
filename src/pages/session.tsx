@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
 import { signIn, useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 import { findCurrentSet, findLatestCompletedSet, resolveSelection } from "@/lib/workouts/current-set";
@@ -9,6 +10,7 @@ import { isEnded } from "@/lib/workouts/state-machine";
 import { useActiveWorkout } from "@/hooks/use-active-workout";
 import { useDeviceControl } from "@/hooks/use-device-control";
 import { useDeviceId } from "@/hooks/use-device-id";
+import { message } from "@/components/message";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SignInRequired } from "@/components/sign-in-required";
 import { useConfirm } from "@/components/ui/confirm";
@@ -23,6 +25,7 @@ import { ControllerControls } from "@/components/sessions/controller-controls";
 import { exportLocalCopy } from "@/components/sessions/export-local-copy";
 import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
 import { useOnline } from "@/hooks/use-online";
+import { useReportFailure } from "@/hooks/use-report-failure";
 import { ArrowLeft, Download, LogIn } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
@@ -36,6 +39,11 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const { status: auth } = useSession();
   const isAuthenticated = auth === "authenticated";
   const confirm = useConfirm();
+  const report = useReportFailure();
+  const t = useTranslations("workout");
+  const tSync = useTranslations("sync");
+  const tControl = useTranslations("deviceControl");
+  const tFailure = useTranslations("failure");
   const deviceId = useDeviceId();
   const { server, serverError, local, sync, change, refresh, takeServerVersion } = useActiveWorkout({ sessionId, deviceId, authenticated: isAuthenticated });
   const view = deriveSessionView({ server, serverError, local, sync, deviceId, auth });
@@ -66,13 +74,13 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const priorQueryEnabled = isAuthenticated && !!workout?.templateId && !!selected && selected.status !== "Completed";
   const priorQuery = api.session.getPriorSetValues.useQuery(priorQueryInput, { enabled: priorQueryEnabled });
 
-  const exportArchive = local?.archived && <Button variant="outline" size="sm" onClick={() => void exportLocalCopy(sessionId).catch((error: Error) => toast.error(error.message))}><Download />Export recovery copy</Button>;
+  const exportArchive = local?.archived && <Button variant="outline" size="sm" onClick={() => void exportLocalCopy(sessionId).catch((error: unknown) => report(error, { fallback: "storage" }))}><Download />{t("exportRecovery")}</Button>;
 
-  if (view.type === "loading") return <div className="container mx-auto p-6">Loading workout…</div>;
-  if (view.type === "signed-out") return <SignInRequired>Sign in to view this workout.</SignInRequired>;
-  if (view.type === "unavailable") return <div className="container mx-auto space-y-3 p-6"><p role="alert">Unable to load this workout: {view.message}</p><div className="flex flex-wrap gap-2"><Link to="/sessions" className={buttonVariants({ variant: "outline", size: "sm" })}>Back to workouts</Link>{exportArchive}</div></div>;
+  if (view.type === "loading") return <div className="container mx-auto p-6">{t("loading")}</div>;
+  if (view.type === "signed-out") return <SignInRequired>{t("signIn")}</SignInRequired>;
+  if (view.type === "unavailable") return <div className="container mx-auto space-y-3 p-6"><p role="alert">{t("unavailable", { reason: tFailure(view.message) })}</p><div className="flex flex-wrap gap-2"><Link to="/sessions" className={buttonVariants({ variant: "outline", size: "sm" })}>{t("backToWorkouts")}</Link>{exportArchive}</div></div>;
 
-  const askToComplete = () => confirm({ title: "Complete this workout?", confirmLabel: "Complete" });
+  const askToComplete = () => confirm({ title: t("finishTitle"), confirmLabel: t("finish") });
   const completeSet = async (setId: string, result: SetChecklistResult) => {
     const source = flatSets.find(({ id }) => id === setId);
     if (!source || readOnly) return false;
@@ -93,12 +101,12 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
     void change({ type: "SkipSet", sessionSetId: setId });
   };
   const replaceLostDevice = async () => {
-    const yes = await confirm({ title: "Replace the lost controller?", description: "Unsynced changes may be lost.", confirmLabel: "Replace", destructive: true });
+    const yes = await confirm({ title: tControl("replaceTitle"), description: tControl("replaceBody"), confirmLabel: tControl("replaceConfirm"), destructive: true });
     if (yes) await control.takeOver();
   };
   const useServer = async () => {
     if (await takeServerVersion()) return;
-    toast.info("The server no longer has this workout. A copy stays on this device.");
+    toast.info(message("sync.serverGone"));
   };
 
   const ended = view.type === "ended";
@@ -106,17 +114,17 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const failing = sync.type === "queued" && sync.reason === "failing";
   const canMoveControl = !!deviceId && !ended && view.type !== "ending" && !(server && isEnded(server.status));
   return <main className="container mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
-    {ended && <Link to="/progress" className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-3 w-fit" })}><ArrowLeft />Back to history</Link>}
+    {ended && <Link to="/progress" className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-3 w-fit" })}><ArrowLeft />{t("backToHistory")}</Link>}
     <WorkoutHeader name={view.workout.templateName} status={status} completedSets={completedSets} totalSets={flatSets.length} startedAt={String(view.workout.startTime)} />
     {(view.type === "blocked" || failing) && <SyncConflictDialog sessionId={sessionId} block={sync.type === "blocked" ? sync.block : null} onUseServerVersion={useServer} />}
-    {sync.type === "queued" && (sync.reason === "offline" || sync.reason === "retrying") && <p role="status" className="text-sm text-muted-foreground">{sync.reason === "offline" ? "You are offline." : "The connection is unstable."} {sync.count} {sync.count === 1 ? "change" : "changes"} will sync later.</p>}
+    {sync.type === "queued" && (sync.reason === "offline" || sync.reason === "retrying") && <p role="status" className="text-sm text-muted-foreground">{tSync(sync.reason === "offline" ? "offline" : "unstable", { count: sync.count })}</p>}
     {view.type !== "blocked" && exportArchive}
-    {sync.type === "storage-error" && <p role="alert" className="text-sm text-destructive">Changes can&apos;t be saved on this device: {sync.message}</p>}
-    {sync.type === "queued" && sync.reason === "signed-out" && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><p className="text-sm">Sign in with the account that started this workout to sync {sync.count} {sync.count === 1 ? "change" : "changes"}.</p><Button size="sm" onClick={() => signIn()}><LogIn />Sign in</Button></CardContent></Card>}
+    {sync.type === "storage-error" && <p role="alert" className="text-sm text-destructive">{tSync("storageFailed", { reason: tFailure(sync.message) })}</p>}
+    {sync.type === "queued" && sync.reason === "signed-out" && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><p className="text-sm">{tSync("wrongAccount", { count: sync.count })}</p><Button size="sm" onClick={() => signIn()}><LogIn />{tSync("signIn")}</Button></CardContent></Card>}
     {!ended && <WorkoutActions onDeviceControl={canMoveControl ? () => setControllerOpen(true) : undefined} canUndo={!readOnly && completedSets > 0} onUndo={readOnly ? undefined : () => { if (latestCompletedSetId) void change({ type: "Undo", sessionSetId: latestCompletedSetId }); }} onEnd={readOnly ? undefined : () => void change({ type: "End" })} onDiscard={readOnly ? undefined : () => void change({ type: "Discard" })} />}
-    {canMoveControl && <ControllerControls deviceId={deviceId} devices={devices.data} devicesError={!online ? "You are offline. Connect to hand off." : devices.error?.data?.httpStatus === 401 ? "Sign in to hand off." : devices.error ? "Your devices can't be loaded. Trying again…" : null} open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={view.controllerDeviceId === deviceId ? "Controlling" : "ReadOnly"} controllerDeviceId={view.controllerDeviceId} controllerEpoch={view.controllerEpoch} acknowledgedRevision={view.revision} pendingOperationCount={local?.queue.length ?? 0} disabled={control.state !== "idle"} onHandoff={(nextDeviceId) => void control.handOff(nextDeviceId)} onReplaceLostDevice={() => void replaceLostDevice()} />}
+    {canMoveControl && <ControllerControls deviceId={deviceId} devices={devices.data} devicesError={!online ? "offline" : devices.error?.data?.httpStatus === 401 ? "signedOut" : devices.error ? "failed" : null} open={controllerOpen} onOpenChange={setControllerOpen} hideTrigger controllerState={view.controllerDeviceId === deviceId ? "Controlling" : "ReadOnly"} controllerDeviceId={view.controllerDeviceId} controllerEpoch={view.controllerEpoch} acknowledgedRevision={view.revision} pendingOperationCount={local?.queue.length ?? 0} disabled={control.state !== "idle"} onHandoff={(nextDeviceId) => void control.handOff(nextDeviceId)} onReplaceLostDevice={() => void replaceLostDevice()} />}
     {view.workout.rest && !readOnly && <RestTimer startedAt={view.workout.rest.startedAt} dueAt={view.workout.rest.dueAt} onSkip={() => void change({ type: "SkipRest" })} />}
-    <Card><CardHeader><CardTitle>Exercises</CardTitle></CardHeader><CardContent><WorkoutChecklist exercises={exercises} prior={priorQueryEnabled ? priorQuery.data : undefined} selectedSetId={selectedSetId} onSelectSet={setSelectedSetId} readOnly={readOnly} onCompleteSet={completeSet} onUncompleteSet={(setId) => void change({ type: "Undo", sessionSetId: setId })} onSkipSet={!readOnly && currentId && pendingCount > 1 ? skipSet : undefined} onSaveSet={saveSet} /></CardContent></Card>
+    <Card><CardHeader><CardTitle>{t("exercises")}</CardTitle></CardHeader><CardContent><WorkoutChecklist exercises={exercises} prior={priorQueryEnabled ? priorQuery.data : undefined} selectedSetId={selectedSetId} onSelectSet={setSelectedSetId} readOnly={readOnly} onCompleteSet={completeSet} onUncompleteSet={(setId) => void change({ type: "Undo", sessionSetId: setId })} onSkipSet={!readOnly && currentId && pendingCount > 1 ? skipSet : undefined} onSaveSet={saveSet} /></CardContent></Card>
     {!ended && selectedOccurrence && selected && <PreviousSessionValues templateId={view.workout.templateId} exerciseId={selectedOccurrence.exerciseId} mode={selectedOccurrence.mode} setNumber={selected.set.setNumber} prior={priorQuery.data ?? null} />}
   </main>;
 }

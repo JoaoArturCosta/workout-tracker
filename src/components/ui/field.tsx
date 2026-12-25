@@ -1,12 +1,13 @@
 import * as React from "react"
 import {
   Field as FieldPrimitive,
+  FieldError as FieldErrorPrimitive,
   FieldLabel as FieldLabelPrimitive,
 } from "@ui-sdk/react/field"
 
 import { cn } from "@/lib/utils"
 
-/** One control with its label. `disabled` covers both. */
+/** One control with its label and error. `disabled` covers them all. */
 function Field({
   className,
   ...props
@@ -42,4 +43,19 @@ function FieldLabel({
   )
 }
 
-export { Field, FieldLabel }
+/** Shows, and describes the control, while its Field is `invalid`. */
+function FieldError({
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof FieldErrorPrimitive>, "className"> & {
+  className?: string
+}) {
+  return (
+    <FieldErrorPrimitive
+      className={cn("text-sm text-destructive", className)}
+      {...props}
+    />
+  )
+}
+
+export { Field, FieldError, FieldLabel }

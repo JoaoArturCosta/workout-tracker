@@ -106,6 +106,17 @@ describe("queueing a change", () => {
     expect(await read()).toEqual(before);
   });
 
+  it("gives every refusal its code", async () => {
+    await expect(change(1)).rejects.toMatchObject({ code: "NOT_LOADED" });
+    await adoptServer(serverWorkout());
+    await expect(enqueue(SESSION_ID, DEVICE_B, complete(1))).rejects.toMatchObject({
+      code: "NOT_CONTROLLING",
+    });
+    await change(1);
+    await refuseHead();
+    await expect(change(2)).rejects.toMatchObject({ code: "BLOCKED" });
+  });
+
   it("refuses when nobody controls the workout", async () => {
     await adoptServer(serverWorkout({ controllerDeviceId: null }));
     await expect(change(1)).rejects.toThrow("Another device");
@@ -437,4 +448,18 @@ describe("the stored Active workout", () => {
     await dropReplacedWorkouts(USER_A, OTHER, Date.now() + 1_000);
     expect((await read()).queue).toHaveLength(1);
   });
+});
+
+it("says that a workout has no name, and leaves the words to the screen", async () => {
+  await adoptServer(serverWorkout({ templateName: null }));
+  await change(1);
+  const unnamed = { sessionId: SESSION_ID, name: null };
+  expect(await listUnsyncedWorkouts(USER_A)).toEqual([unnamed]);
+  expect(await findStoredActiveWorkout(USER_A, DEVICE_A)).toEqual(unnamed);
+});
+
+it("drops the English name that older versions stored, at the next server read", async () => {
+  await adoptServer(serverWorkout({ templateName: "Workout" }));
+  await adoptServer(serverWorkout({ templateName: null }));
+  expect((await read()).snapshot?.data.templateName).toBeNull();
 });

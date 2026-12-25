@@ -1,5 +1,7 @@
 import React from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import { useTranslations } from "use-intl";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -54,7 +56,8 @@ interface ErrorFallbackProps {
   resetError: () => void;
 }
 
-function DefaultErrorFallback({ error, resetError }: ErrorFallbackProps) {
+function DefaultErrorFallback({ resetError }: ErrorFallbackProps) {
+  const t = useTranslations("error");
   return (
     <div className="min-h-[400px] flex items-center justify-center p-6">
       <Card className="w-full max-w-md">
@@ -62,23 +65,21 @@ function DefaultErrorFallback({ error, resetError }: ErrorFallbackProps) {
           <div className="mx-auto mb-4 h-12 w-12 rounded-full bg-red-100 flex items-center justify-center">
             <AlertTriangle className="h-6 w-6 text-red-600" />
           </div>
-          <CardTitle className="text-xl">Something went wrong</CardTitle>
+          <CardTitle className="text-xl">{t("title")}</CardTitle>
         </CardHeader>
         <CardContent className="text-center space-y-4">
-          <p className="text-muted-foreground">
-            {error.message || "An unexpected error occurred. Please try again."}
-          </p>
+          <p className="text-muted-foreground">{t("body")}</p>
           <div className="space-y-2">
             <Button onClick={resetError} className="w-full">
               <RefreshCw className="h-4 w-4 mr-2" />
-              Try again
+              {t("tryAgain")}
             </Button>
             <Button
               variant="outline"
               onClick={() => window.location.reload()}
               className="w-full"
             >
-              Reload page
+              {t("reload")}
             </Button>
           </div>
         </CardContent>

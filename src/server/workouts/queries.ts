@@ -53,7 +53,8 @@ export type WorkoutSnapshot = {
   controllerEpoch: number;
   controllerDeviceId: string | null;
   templateId: string;
-  templateName: string;
+  /** Null in workouts that never stored one. The screens name those. */
+  templateName: string | null;
   templateDayNumber: number | null;
   startTime: Date;
   endTime: Date | null;
@@ -179,7 +180,6 @@ const loadSnapshot = async ({
 
   return {
     ...workout,
-    templateName: workout.templateName ?? "Workout",
     rest: rest ?? null,
     occurrences: [...occurrences.values()],
   };

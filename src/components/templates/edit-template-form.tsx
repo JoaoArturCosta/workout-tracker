@@ -1,6 +1,7 @@
 import { ReadStatus } from "@/components/read-status";
 import { TemplateForm } from "@/components/templates/template-form";
 import { toast } from "@/components/ui/toast";
+import { useReportFailure } from "@/hooks/use-report-failure";
 import { api } from "@/lib/trpc";
 
 export function EditTemplateForm({
@@ -15,12 +16,13 @@ export function EditTemplateForm({
     { id: templateId },
     { gcTime: 0 }
   );
+  const report = useReportFailure();
   const update = api.template.update.useMutation({
     onSuccess: () => {
       toast.success("Template updated");
       onSuccess();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => report(error),
   });
 
   if (!query.data) return <ReadStatus what="template" query={query} />;

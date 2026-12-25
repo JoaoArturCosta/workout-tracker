@@ -4,6 +4,7 @@ import { templateRouter } from "@/server/api/routers/template";
 import { sessionRouter } from "@/server/api/routers/session";
 import { progressRouter } from "@/server/api/routers/progress";
 import { deviceRouter } from "@/server/api/routers/device";
+import { preferencesRouter } from "@/server/api/routers/preferences";
 
 /**
  * This is the primary router for your server.
@@ -16,6 +17,7 @@ export const appRouter = createTRPCRouter({
   session: sessionRouter,
   progress: progressRouter,
   device: deviceRouter,
+  preferences: preferencesRouter,
 });
 
 // export type definition of API
