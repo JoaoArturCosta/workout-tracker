@@ -1,6 +1,6 @@
 import { useTranslations } from "use-intl";
 
-import type { WeekDraft } from "@/components/checkins/drafts";
+import type { WeekTyped } from "@/components/checkins/drafts";
 import { DraftFields } from "@/components/coaching/draft-fields";
 import { useDraftForm } from "@/components/coaching/use-draft-form";
 import { useLocaleChoice } from "@/components/locale-provider";
@@ -11,7 +11,7 @@ import { addDays } from "@/lib/coaching/weeks";
 import { formatPlainRange } from "@/lib/i18n/format";
 import type { RouterOutputs } from "@/lib/trpc";
 
-type Weekly = NonNullable<RouterOutputs["checkin"]["week"]["checkin"]>;
+type Weekly = Omit<NonNullable<RouterOutputs["checkin"]["week"]["checkin"]>, "updatedAt">;
 
 const WEEK_NAMES = Object.keys(WEEKLY_LIMITS) as (keyof Weekly)[];
 
@@ -19,7 +19,9 @@ const WEEK_NAMES = Object.keys(WEEKLY_LIMITS) as (keyof Weekly)[];
 export function WeekForm({
   weekStart,
   isOver,
+  isEarlier = false,
   saved,
+  isNewer = false,
   typed,
   setTyped,
   stillSaving,
@@ -30,9 +32,13 @@ export function WeekForm({
   weekStart: string;
   /** A later week has ended too. It holds something that was not sent. */
   isOver: boolean;
+  /** It was typed for a coaching that has ended, and is here only to be copied. */
+  isEarlier?: boolean;
   saved: Weekly | null;
-  typed: WeekDraft;
-  setTyped: (change: (now: WeekDraft) => WeekDraft) => void;
+  /** `saved` was stored after they began to type, so they typed over something else. */
+  isNewer?: boolean;
+  typed: WeekTyped;
+  setTyped: (change: (now: WeekTyped) => WeekTyped) => void;
   stillSaving: boolean;
   disabled: boolean;
   /** Then only what was typed and not saved can still change, to copy it or put it back. */
@@ -51,6 +57,13 @@ export function WeekForm({
     stillSaving,
     save: (changes) => save(SaveWeekSchema.parse({ weekStart, ...changes })),
   });
+  /** What a save would replace, and they may not have seen. */
+  const storedUnder = (name: keyof Weekly) => {
+    const stored = String(saved?.[name] ?? "");
+    if (!isNewer || typed[name] === undefined || typed[name].trim() === stored) return null;
+    return stored ? t("weeklyStored", { value: stored }) : t("weeklyStoredEmpty");
+  };
+  const replaces = WEEK_NAMES.some((name) => storedUnder(name) !== null);
   return (
     <Card>
       <CardHeader>
@@ -61,8 +74,17 @@ export function WeekForm({
           <p role="status" className="text-sm">{failure("weekReviewed")}</p>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {isOver ? t("weeklyOver") : saved ? t("weeklySent") : t("weeklyHelp")}
+            {isEarlier
+              ? t("weeklyEarlier")
+              : isOver
+                ? t("weeklyOver")
+                : saved
+                  ? t("weeklySent")
+                  : t("weeklyHelp")}
           </p>
+        )}
+        {replaces && !isReviewed && (
+          <p role="status" className="text-sm">{t("weeklyNewer")}</p>
         )}
       </CardHeader>
       <CardContent>
@@ -70,6 +92,7 @@ export function WeekForm({
           form={form}
           names={WEEK_NAMES}
           labels={{ summary: t("weeklyNote") }}
+          hint={storedUnder}
           disabled={disabled || isReviewed}
           readOnly={isReviewed && Object.keys(typed).length === 0}
           compact

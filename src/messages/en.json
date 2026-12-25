@@ -329,6 +329,7 @@
     "weekNotEnded": "This week has not ended yet.",
     "weekChanged": "The numbers changed since you opened this week. Look at them again, then mark it.",
     "reviewChanged": "This feedback was changed on another device.",
+    "checkinWeekChanged": "This check-in changed since you opened it, so yours was not sent. Look at what is saved now, then send it again.",
     "checkinWeekIncomplete": "This week was not sent yet. Fill in every score to send it.",
     "signInFailed": "Could not start the sign-in. Check your connection and try again."
   },
@@ -789,6 +790,10 @@
     "weeklyHelp": "Rate the week from 0, the lowest, to 10, the highest. Your coach sees it.",
     "weeklySent": "You sent this one. You can still correct it.",
     "weeklyOver": "You did not send what you typed here. This week may have closed since then.",
+    "weeklyEarlier": "You typed this for an earlier coaching, and it was not sent. Your coach now does not see it. You can copy it from here.",
+    "weeklyNewer": "This check-in was saved again after you started typing. If you save, what you typed replaces what is saved now.",
+    "weeklyStored": "Saved now: {value}",
+    "weeklyStoredEmpty": "Saved now: nothing",
     "weeklyNote": "Notes for your coach",
     "sendWeekly": "Send weekly check-in",
     "saveWeekly": "Save weekly check-in",

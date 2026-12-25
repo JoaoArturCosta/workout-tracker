@@ -259,7 +259,14 @@ export const LatestWeightOutput = z
   .nullable();
 
 /** The client reads this. Nothing in it may come from `coach_notes`. */
+const OwnWeeklyOutput = WeeklyOutput.extend({
+  /** A save sends it back, so that it replaces nothing newer. */
+  updatedAt: z.date(),
+});
 export const OwnWeekOutput = ClientWeekOutput.extend({
+  /** A save of the weekly answers names it, so that they reach no other coach. */
+  relationshipId: z.string(),
+  checkin: OwnWeeklyOutput.nullable(),
   /** Their coach marked this week, so its days and its answers are closed. */
   reviewed: z.boolean(),
   /** The first day that the coach sees. An earlier one counts in no number. */
@@ -272,7 +279,7 @@ export const OwnWeekOutput = ClientWeekOutput.extend({
    * What the weekly form is about, with what they sent. Null: no week has ended yet, or
    * the coach marked those that did.
    */
-  report: z.object({ weekStart: z.string(), checkin: WeeklyOutput.nullable() }).nullable(),
+  report: z.object({ weekStart: z.string(), checkin: OwnWeeklyOutput.nullable() }).nullable(),
 });
 
 const ReviewStateOutput = z.enum(["none", "draft", "reviewed", "reopened"]);

@@ -238,6 +238,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     expect(await answers()).toEqual(before);
   });
 
+  // The one id of a relationship that a client sends and that decides where health data
+  // goes. A different answer for one of them would say that it exists.
+  it.each(["client", "sibling"] as const)(
+    "%s is told the same about every relationship that is not their Active one",
+    async (caller) => {
+      await world.sendLastWeek();
+      const { change, remove } = createDisturbance(db, world, caller, "client");
+      const path = "checkin.saveWeek";
+      const calls = harness
+        .targetsOf(path)
+        .filter(({ empty }) => !empty)
+        .map((target): Call => ({ path, caller, target }));
+      const refused = calls.filter((one) => requiredRefusal(one));
+      expect(refused).toHaveLength(calls.length - 1);
+      const answers = async () => {
+        const all = await Promise.all(refused.map(harness.call));
+        return [...new Set(all.map((answer) => JSON.stringify(answer)))];
+      };
+      const before = await answers();
+      expect(before).toHaveLength(1);
+      expect(before[0]).toContain('"status":404');
+
+      const rows = await harness.storedRows();
+      await change(rows, [caller], false);
+      expect(await answers()).toEqual(before);
+      await remove(rows, [caller], false);
+      expect(await answers()).toEqual(before);
+      // The one that is theirs still works, so the answers above are refusals.
+      const own = calls.filter((one) => !requiredRefusal(one)).map(harness.call);
+      expect((await Promise.all(own)).map(({ status }) => status)).toEqual([200]);
+    }
+  );
+
   /**
    * What a client must learn nothing about. The dates are close to today, because an
    * answer can depend on whether a payment is due or a note is new.
@@ -280,6 +313,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
           body: withoutOtherFiles(all[index].body),
         }));
       };
+      await world.sendLastWeek();
       // One answer holds the time.
       vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
       await answers();

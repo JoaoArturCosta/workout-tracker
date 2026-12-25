@@ -293,6 +293,7 @@ export const readOwnWeek = async (
   }));
   return {
     ...week,
+    relationshipId: own.relationshipId,
     days: await listDays(db, own, week.weekStart, addDays(week.weekStart, 6)),
     reviewed: reviewed.includes(week.weekStart),
     sharedFrom: since,
@@ -357,13 +358,40 @@ export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values
     return ok;
   });
 
+type Answers = Omit<WeekToSave, "weekStart" | "relationshipId" | "updatedAt">;
+
+/**
+ * Call it after the lock. A page that did not read what is stored now would replace it
+ * unseen. The same answers again replace nothing: the first save's answer was lost.
+ */
+const refuseUnread = (
+  membership: Membership,
+  weekStart: string,
+  readAt: Date | null,
+  answers: Answers
+) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const [stored] = yield* tx.run((q) => listWeeklies(q, membership, [weekStart]));
+    if (stored?.updatedAt.getTime() === readAt?.getTime()) return;
+    const isStored =
+      stored !== undefined &&
+      (Object.keys(answers) as (keyof Answers)[]).every(
+        (name) => answers[name] === undefined || answers[name] === stored[name]
+      );
+    if (!isStored) return yield* refuse("CHECKIN_WEEK_CHANGED");
+  });
+
 /** Changes only the answers that were sent. The first time, every score must be. */
 export const saveWeek = (
   { membership }: LockedAthlete,
-  { weekStart, ...answers }: WeekToSave
+  { weekStart, relationshipId: readFor, updatedAt: readAt, ...answers }: WeekToSave
 ) =>
   Effect.gen(function* () {
-    if (!membership) return yield* refuse("RELATIONSHIP_NOT_FOUND");
+    // The same answer for every other id, so that it does not say which ones exist.
+    if (!membership || (readFor !== undefined && readFor !== membership.relationshipId)) {
+      return yield* refuse("RELATIONSHIP_NOT_FOUND");
+    }
     const { relationshipId, checkinWeekday } = membership;
     const tx = yield* Tx;
     const updatedAt = yield* DateTime.nowAsDate;
@@ -374,6 +402,7 @@ export const saveWeek = (
       return yield* refuse("CHECKIN_WEEK_NOT_OPEN");
     }
     yield* refuseReviewed(membership, weekStart);
+    if (readAt !== undefined) yield* refuseUnread(membership, weekStart, readAt, answers);
     const changes = { ...answers, updatedAt };
     if (hasEveryScore(answers)) {
       yield* tx.run((q) =>

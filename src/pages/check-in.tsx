@@ -97,11 +97,11 @@ function CheckIn({
   const drafts = useCheckinDrafts();
   const { checkin } = api.useUtils();
   const queryClient = useQueryClient();
-  const { today, openDays, sharedFrom, report: due } = first;
+  const { today, openDays, relationshipId, report: due } = first;
   const day = drafts.shownOn(today);
 
   const startOf = (date: string) => weekStartOf(date, weekdayOf(openDays.from));
-  const weekDrafts = drafts.weeksOf(sharedFrom);
+  const weekDrafts = drafts.weeks[relationshipId] ?? {};
   const unsentWeeks = Object.keys(weekDrafts);
   const others = [
     ...new Set([openDays.from, startOf(today), startOf(day), ...unsentWeeks]),
@@ -111,13 +111,15 @@ function CheckIn({
   );
   const missing = queries.find(({ data }) => data === undefined);
   const weeks = [first, ...queries.flatMap(({ data }) => data ?? [])];
-  const weekFrom = (start: string) => weeks.find(({ weekStart }) => weekStart === start);
-  const week = weekFrom(startOf(day));
+  const week = weeks.find(({ weekStart }) => weekStart === startOf(day));
+  // After a change of coach, some answers can still be about the one before.
+  const ownWeeks = weeks.filter((week) => week.relationshipId === relationshipId);
+  const weekFrom = (start: string) => ownWeeks.find(({ weekStart }) => weekStart === start);
   /** Only their coach can open it again, and a day that has closed stays closed. */
   const isReviewed = (week: OwnWeek | undefined) =>
     canSave && week !== undefined && week.reviewed && week.weekStart >= openDays.from;
   // Without a week to answer for: none has ended yet, or the coach has reviewed them.
-  const lastReviewed = weeks.filter(isReviewed).map(({ weekStart }) => weekStart).sort().at(-1);
+  const lastReviewed = ownWeeks.filter(isReviewed).map(({ weekStart }) => weekStart).sort().at(-1);
   // With an earlier one, if something was typed there and not sent.
   const formWeeks = [
     ...new Set([...unsentWeeks, ...(due ? [due.weekStart] : lastReviewed ? [lastReviewed] : [])]),
@@ -152,6 +154,18 @@ function CheckIn({
     checkin.week
       .refetch(undefined, { type: "active" }, { throwOnError: true })
       .then(() => true, saysNoCoach);
+  /** The latest `updatedAt` that was read for a week. */
+  const lastRead = (weekStart: string) =>
+    queryClient
+      .getQueriesData<OwnWeek>({ queryKey: getQueryKey(api.checkin.week) })
+      .flatMap(([, week]) =>
+        week?.relationshipId === relationshipId ? [week, ...(week.report ? [week.report] : [])] : []
+      )
+      .flatMap((week) =>
+        week.weekStart === weekStart && week.checkin ? [week.checkin.updatedAt] : []
+      )
+      .sort()
+      .at(-1) ?? null;
   /** So the page shows what was stored, also when the week can't be read again. */
   const noteSaved = (date: string, values: Partial<DayValues>) =>
     queryClient.setQueriesData<OwnWeek>({ queryKey: getQueryKey(api.checkin.week) }, (week) => {
@@ -168,26 +182,54 @@ function CheckIn({
     const isDue = weekStart === due?.weekStart;
     // What they sent is not known yet.
     if (!isDue && !weekFrom(weekStart)) return null;
+    const saved = (isDue ? due.checkin : weekFrom(weekStart)?.checkin) ?? null;
+    const updatedAt = saved?.updatedAt ?? null;
+    const draft = weekDrafts[weekStart];
+    const form = `${relationshipId} ${weekStart}`;
+    const isSaving = drafts.isSaving(form);
     return (
       <WeekForm
-        key={weekStart}
+        key={form}
         weekStart={weekStart}
         isOver={!isDue}
-        saved={(isDue ? due.checkin : weekFrom(weekStart)?.checkin) ?? null}
-        typed={weekDrafts[weekStart] ?? {}}
-        setTyped={(change) => drafts.typeWeek(sharedFrom, weekStart, change)}
-        stillSaving={drafts.isSaving(`${sharedFrom} ${weekStart}`)}
+        saved={saved}
+        isNewer={draft !== undefined && draft.over !== updatedAt && !isSaving}
+        typed={draft?.typed ?? {}}
+        setTyped={(change) => drafts.typeWeek(relationshipId, weekStart, updatedAt, change)}
+        stillSaving={isSaving}
         disabled={!canSave}
         isReviewed={isReviewed(weekFrom(weekStart))}
         save={(answers) =>
-          drafts.whileSaving(`${sharedFrom} ${weekStart}`, async () => {
-            await saveWeek.mutateAsync(answers);
-            return readAgain();
+          drafts.whileSaving(form, async () => {
+            await saveWeek.mutateAsync({ ...answers, relationshipId, updatedAt });
+            const isRead = await readAgain();
+            drafts.rebaseWeek(relationshipId, weekStart, lastRead(weekStart));
+            return isRead;
           })
         }
       />
     );
   });
+  // Typed for a coach they no longer have. It can be copied, and is sent to nobody.
+  const earlierForms = Object.entries(drafts.weeks)
+    .filter(([earlier]) => earlier !== relationshipId)
+    .flatMap(([earlier, weeks]) =>
+      Object.entries(weeks).map(([weekStart, { typed, over }]) => (
+        <WeekForm
+          key={`${earlier} ${weekStart}`}
+          weekStart={weekStart}
+          isOver
+          isEarlier
+          saved={null}
+          typed={typed}
+          setTyped={(change) => drafts.typeWeek(earlier, weekStart, over, change)}
+          stillSaving={drafts.isSaving(`${earlier} ${weekStart}`)}
+          disabled
+          isReviewed={false}
+          save={() => Promise.resolve(false)}
+        />
+      ))
+    );
   const dayCard = (
     <Card key="day">
       <CardContent className="space-y-4">
@@ -233,7 +275,10 @@ function CheckIn({
     </Card>
   );
   // One list, so a form that moves keeps the focus.
-  const forms = weeklyFirst ? [...weekForms, dayCard] : [dayCard, ...weekForms];
+  const forms = [
+    ...(weeklyFirst ? [...weekForms, dayCard] : [dayCard, ...weekForms]),
+    ...earlierForms,
+  ];
   return (
     <>
       {forms}

@@ -326,7 +326,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
         [WEEK, 4],
       ]);
       for (const { weekStart, summary, targets, checkin } of trend) {
-        const own = await mine.week({ date: weekStart, today: "2026-08-04" });
+        // What only the client reads, such as when they sent it, is not the coach's.
+        const own = ClientWeekOutput.parse(
+          await mine.week({ date: weekStart, today: "2026-08-04" })
+        );
         expect({ summary, targets, checkin }).toEqual({
           summary: own.summary,
           targets: own.targets,

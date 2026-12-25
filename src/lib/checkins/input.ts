@@ -7,6 +7,7 @@ import {
   WEEKLY_NOTE_LIMIT,
 } from "@/lib/coaching/limits";
 import { date, number, text } from "@/lib/coaching/profile";
+import { OpenedAtSchema } from "@/lib/schemas";
 
 // What a client may send. As for the profile, everything the tables would refuse is
 // refused here, and every object is strict.
@@ -52,7 +53,14 @@ const AnswersSchema = z
  * An answer that is absent stays as it is. The first time every score is needed, and
  * only the server knows whether it is the first. A score cannot be cleared.
  */
-export const SaveWeekSchema = AnswersSchema.extend({ weekStart: CheckinDateSchema })
+export const SaveWeekSchema = AnswersSchema.extend({
+  weekStart: CheckinDateSchema,
+  // What the page had read. Both are absent on a page from before they existed.
+  /** The coaching that the answers are for. */
+  relationshipId: z.string().uuid().optional(),
+  /** Of the check-in for this week. Null: none was sent. */
+  updatedAt: OpenedAtSchema.nullable().optional(),
+})
   .strict()
   .refine(
     (week) => AnswersSchema.keyof().options.some((name) => week[name] !== undefined),
