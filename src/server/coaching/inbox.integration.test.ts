@@ -221,6 +221,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the review inbox", () => {
     expect(await weeks()).toEqual([`${LAST} reviewed`]);
     await coach.reviews.reopen({ clientId, weekStart: LAST });
     expect((await row()).week).toMatchObject({ status: "waiting", reopened: true });
+    // At the same instant nobody can tell which came first. The coach's word stands.
+    await mine.saveDay({ date: "2026-07-29", values: { steps: 5 } });
+    expect((await row()).week).toMatchObject({ status: "waiting", daysLogged: 1 });
     at("2026-08-03T10:00:00Z");
     // Of another week, so it answers nothing.
     await mine.saveDay({ date: NEXT, values: { steps: 5 } });
