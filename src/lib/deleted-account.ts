@@ -39,11 +39,14 @@ async function forget(userId: string) {
 
 /**
  * On open: ends what a closed tab began. Also after a removal that went well, because the
- * page before this one may have stored an answer that was still on its way.
+ * page before this one may have stored an answer that was still on its way. Call it once
+ * the server has said who is signed in: a backup can bring an account back, and nothing of
+ * someone who is signed in may go.
  */
-export async function finishForgetting(): Promise<void> {
+export async function finishForgetting(signedIn: string | null): Promise<void> {
+  if (signedIn) writePending(readPending().filter((id) => id !== signedIn));
   for (const userId of readPending()) {
-    leaveNotice(userId);
+    if (!signedIn) leaveNotice(userId);
     if (await remove(userId)) {
       writePending(readPending().filter((id) => id !== userId));
     }
@@ -52,8 +55,13 @@ export async function finishForgetting(): Promise<void> {
 
 /** Calls back with each account that another tab removes. */
 export function onAccountForgotten(callback: (userId: string) => void): () => void {
-  const listener = ({ key, newValue }: StorageEvent) => {
-    if (key === PENDING_KEY) parseIds(newValue).forEach(callback);
+  const listener = ({ key, oldValue, newValue }: StorageEvent) => {
+    if (key !== PENDING_KEY) return;
+    // The list also changes when one goes. Those left are for the next page that opens.
+    const before = parseIds(oldValue);
+    parseIds(newValue)
+      .filter((id) => !before.includes(id))
+      .forEach(callback);
   };
   window.addEventListener("storage", listener);
   return () => window.removeEventListener("storage", listener);

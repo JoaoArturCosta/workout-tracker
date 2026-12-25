@@ -37,6 +37,10 @@ If it ever happens to someone who did not delete their account:
    `true`. When it is on again, the devices that opened meanwhile learn of their deletion
    the next time they open the app.
 
+The switch does not stop a device that was told before and did not finish. It has a note and
+finishes the next time the app opens there with a connection, unless that account is signed
+in there again: then it drops the note and removes nothing.
+
 A device removes its data the next time someone opens the app there, not before. It must
 still have its session cookie, which lasts 30 days from the last time the app was used there
 (`SESSION_MAX_AGE_S` in `src/server/auth/session-cookie.ts`; each session answer renews it,
@@ -145,5 +149,8 @@ before anyone can open the app.
    ```
 
 7. Delete both files.
+
+To keep an account that the backup brought back, leave its id out of the copy. The person signs
+in as before, and a device that was still to remove their data then keeps it.
 
 The backup itself still holds the deleted accounts until the provider removes it.

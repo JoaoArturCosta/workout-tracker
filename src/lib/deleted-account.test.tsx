@@ -341,11 +341,66 @@ describe("two tabs", () => {
     expect(await stored(ANA)).toBe(true);
     expect(JSON.parse(local.getItem("accounts-to-forget")!)).toEqual([ANA]);
 
-    // The next time the app opens it finishes, with or without a connection.
+    // Without an answer nobody knows whether the account is back, so it waits.
     answers = {};
+    const third = open();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(await stored(ANA)).toBe(true);
+    third.unmount();
+
+    // It finishes as soon as the server answers, whoever that says is signed in.
+    answers["/session"] = () => Response.json({ user: { id: BEA }, expires: "" });
     open();
     await waitFor(async () => expect(await stored(ANA)).toBe(false));
     await waitFor(() => expect(local.getItem("accounts-to-forget")).toBeNull());
+    expect(await stored(BEA)).toBe(true);
+  });
+});
+
+describe("an account that a backup brought back", () => {
+  const note = (...ids: string[]) =>
+    local.setItem("accounts-to-forget", JSON.stringify(ids));
+
+  it("keeps its data when it is signed in, and the note goes", async () => {
+    note(ANA);
+    answers["/session"] = signedIn;
+    open();
+    await screen.findByText("authenticated");
+    await expectUntouched();
+    expect(local.getItem("accounts-to-forget")).toBeNull();
+    expect(wasAccountDeleted()).toBe(false);
+  });
+
+  it("keeps it too when someone else is still to be forgotten there", async () => {
+    note(BEA, ANA);
+    answers["/session"] = signedIn;
+    open();
+    await waitFor(async () => expect(await stored(BEA)).toBe(false));
+    await waitFor(() => expect(local.getItem("accounts-to-forget")).toBeNull());
+    await expectUntouched();
+    expect(wasAccountDeleted()).toBe(false);
+  });
+
+  it("keeps it in a tab that hears of a note which was there before", async () => {
+    answers["/session"] = signedIn;
+    open();
+    await screen.findByText("authenticated");
+    await act(async () => {
+      const [oldValue, newValue] = [JSON.stringify([BEA, ANA]), JSON.stringify([ANA])];
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "accounts-to-forget", oldValue, newValue })
+      );
+    });
+    await expectUntouched();
+  });
+
+  it("still finishes a removal when nobody is signed in", async () => {
+    note(ANA);
+    answers["/session"] = () => Response.json(null);
+    open();
+    await waitFor(async () => expect(await stored(ANA)).toBe(false));
+    await waitFor(() => expect(local.getItem("accounts-to-forget")).toBeNull());
+    expect(wasAccountDeleted()).toBe(true);
     expect(await stored(BEA)).toBe(true);
   });
 });

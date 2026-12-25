@@ -178,10 +178,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let latest = 0;
+    let finished = false;
     const refresh = async () => {
       const request = ++latest;
       const answer = await askServer();
       if (request !== latest) return;
+      // The device that hears of a deletion now leaves the page, and the next one finishes.
+      if (answer.reached && !answer.deleted && !finished) {
+        finished = true;
+        void finishForgetting(answer.session?.user.id ?? null);
+      }
       setState((previous) => {
         if (!answer.reached) {
           // A lost connection does not sign anyone out.
@@ -195,7 +201,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
     };
 
-    void finishForgetting();
     void refresh().then(tellOtherTabs);
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();

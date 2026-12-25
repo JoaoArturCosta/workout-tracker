@@ -44,7 +44,7 @@ A session is a signed cookie that lasts 30 days, so deleting the rows ends none 
 ## The person's devices
 
 - **A device removes data only for `ACCOUNT_DELETED` with an id,** never for a 401, a 503, or an answer without a session. `src/lib/deleted-account.ts` removes the workouts, unsent changes, archives and timers of that id, and what `localStorage` holds under it. It never deletes the whole database: another person can use the same browser, and their unsent changes exist nowhere else. The device keeps its id.
-- It first writes down whom to forget. If the page closes halfway, or the browser refuses a write, the next start does it again. The other tabs hear of it through that same note.
+- It first writes down whom to forget. If the page closes halfway, or the browser refuses a write, the next start does it again, once the server has said who is signed in. If that is the noted person, a backup brought the account back: the note goes and the data stays. The other tabs hear of it through that same note.
 - Only when everything is removed does it sign out. It names the account then, and the server ignores a sign-out for another one than the cookie's: someone else may have signed in from another tab meanwhile.
 - **A device that does not open the app in time keeps its rows.** The cookie lasts 30 days (`SESSION_MAX_AGE_S`), counted from the last answer to a signed-in session request, and a deletion ends the renewals. After that the device asks for nobody and learns nothing.
 - The device that deleted the account asks the session endpoint and learns it like any other one.
