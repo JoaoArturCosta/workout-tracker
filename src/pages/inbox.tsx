@@ -8,6 +8,7 @@ import { CoachOnly } from "@/components/coaching/coach-only";
 import { lostAccess } from "@/components/coaching/lost-access";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { ReadStatus } from "@/components/read-status";
+import { groupOf, type InboxRow, type InboxWeek } from "@/components/reviews/inbox-groups";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,21 +16,8 @@ import { useOnline } from "@/hooks/use-online";
 import { addDays } from "@/lib/coaching/weeks";
 import { FRESH } from "@/lib/fresh";
 import { formatPlainDate, formatPlainRange } from "@/lib/i18n/format";
-import { api, type RouterOutputs } from "@/lib/trpc";
+import { api } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-
-type InboxRow = RouterOutputs["coach"]["reviews"]["inbox"][number];
-type InboxWeek = NonNullable<InboxRow["week"]>;
-
-const GROUP_OF = {
-  ready: "ready",
-  changed: "ready",
-  unpublished: "ready",
-  waiting: "waiting",
-  reviewed: "upToDate",
-} as const satisfies Record<InboxWeek["status"], string>;
-
-const groupOf = ({ week }: InboxRow) => (week ? GROUP_OF[week.status] : "upToDate");
 
 /** The week of each client that most needs a look, for the coach. */
 export default function InboxPage() {

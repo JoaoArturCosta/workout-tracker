@@ -10,6 +10,7 @@ import {
   useFeedbackBoxOn,
   useNoteReview,
 } from "@/components/reviews/feedback-drafts";
+import { NextWeek } from "@/components/reviews/next-week";
 import type { ReviewWeek } from "@/components/reviews/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -66,6 +67,7 @@ export function Feedback({
   const { weekStart } = week;
   const place = { clientId, weekStart, clientName };
   const { box, boxes } = useFeedbackBox(place);
+  const [didMark, setDidMark] = useState(false);
 
   const text = box && showsTyped(box, review.text) ? box.text : review.text;
   const saveState = saveStateOf(box, review);
@@ -80,7 +82,9 @@ export function Feedback({
   // Targets can change for the current week and the one after it, and for no other.
   const targets = nextWeek > current ? nextWeek : current;
   const mark = async () => {
-    if (await boxes.mark(place, review.text, version)) onMarked();
+    if (!(await boxes.mark(place, review.text, version))) return;
+    setDidMark(true);
+    onMarked();
   };
   return (
     <aside
@@ -181,6 +185,7 @@ export function Feedback({
                 </p>
               </>
             )}
+            {didMark && hasMarked && <NextWeek clientId={clientId} weekStart={weekStart} />}
             {review.reviewedAt &&
               (!isOpen ? (
                 <p>{t("closedToClient")}</p>
