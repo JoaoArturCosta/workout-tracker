@@ -91,6 +91,24 @@ export default tseslint.config(
     },
   },
   {
+    // The browser must not download Effect. vite.config.ts checks it too.
+    files: ["**/*.{ts,tsx,js,mjs}"],
+    ignores: ["src/server/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["effect", "effect/*", "@effect/*"],
+              message: "Use Effect only in src/server/. See docs/adr/0012.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.tsx", "src/{hooks,components,pages}/**/*.ts"],
     ignores: [
       "**/*.test.*",

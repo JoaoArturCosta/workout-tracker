@@ -10,6 +10,7 @@ import {
   isEnded,
   type WorkoutStateSet,
 } from "@/lib/workouts/state-machine";
+import { describeForLog } from "@/server/api/log-error";
 
 export type CommandSetResult = SetResult;
 
@@ -263,7 +264,7 @@ export const executeWorkoutCommand = async ({
       // The first failure makes the client retry. After that the command is
       // saved, so an alert outage must not hold up the rest of the workout.
       if (!transactionResult.replayed) throw error;
-      console.error("Post-commit work failed again on replay", error);
+      console.error("Post-commit work failed again on replay", describeForLog(error));
     }
   }
 

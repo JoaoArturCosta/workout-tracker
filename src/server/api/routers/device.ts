@@ -325,11 +325,15 @@ export const deviceRouter = createTRPCRouter({
         },
       });
 
-      const attempt = await readiness.start({
-        userId: ctx.session.user.id,
-        deviceId: record.deviceId,
-        subscriptionId: record.subscriptionId,
-      });
+      const attempt = await readiness
+        .start({
+          userId: ctx.session.user.id,
+          deviceId: record.deviceId,
+          subscriptionId: record.subscriptionId,
+        })
+        .catch((error: unknown) => {
+          throw mapDeviceError(error);
+        });
       return {
         attemptId: attempt.id,
         status: attempt.status,
@@ -365,7 +369,13 @@ function mapDeviceError(error: unknown): TRPCError {
   if (message === "Push endpoint belongs to another device") {
     return new TRPCError({ code: "CONFLICT", message });
   }
-  return new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+  if (message === "Active push subscription not found") {
+    return new TRPCError({ code: "PRECONDITION_FAILED", message });
+  }
+  if (message === "Too many readiness tests. Wait one minute.") {
+    return new TRPCError({ code: "TOO_MANY_REQUESTS", message });
+  }
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", cause: error });
 }
 
 function mapControllerError(error: unknown): never {

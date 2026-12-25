@@ -5,6 +5,11 @@ import { env } from "@/env.mjs";
 import { ACCOUNT_HEADER, sessionFor } from "@/lib/account-header";
 import { db, type Database } from "@/lib/db";
 import { readSession, type Session } from "@/server/auth/session-cookie";
+import {
+  appRuntime,
+  makeAppRuntime,
+  type AppRuntime,
+} from "@/server/effect/runtime";
 
 export type CreateContextOptions = {
   session: Session | null;
@@ -14,6 +19,8 @@ export type CreateContextOptions = {
 export type TRPCContext = {
   session: Session | null;
   db: Database;
+  /** Runs Effects on the same `db`. */
+  runtime: AppRuntime;
 };
 
 /**
@@ -31,6 +38,7 @@ export const createInnerTRPCContext = (
   return {
     session: opts.session,
     db: opts.db ?? db,
+    runtime: opts.db ? makeAppRuntime(opts.db) : appRuntime,
   };
 };
 
@@ -62,6 +70,15 @@ const t = initTRPC.context<TRPCContext>().create({
   // Its own default sends stack traces to clients unless the host sets NODE_ENV.
   isDev: env.NODE_ENV === "development",
   errorFormatter({ shape, error }) {
+    // Nobody wrote this message for the browser: it can hold SQL and values.
+    if (error.code === "INTERNAL_SERVER_ERROR") {
+      const { code, httpStatus, path } = shape.data;
+      return {
+        ...shape,
+        message: "Something went wrong. Please try again.",
+        data: { code, httpStatus, path, zodError: null, domainErrorCode: null },
+      };
+    }
     const domainErrorCode =
       typeof error.cause === "object" &&
       error.cause !== null &&

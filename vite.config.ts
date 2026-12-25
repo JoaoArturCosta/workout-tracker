@@ -37,6 +37,7 @@ export default defineConfig(async ({ command }) => {
               "src/lib/db/**",
               "src/env.mjs",
             ],
+            specifiers: ["effect", /^effect\//, /^@effect\//],
           },
         },
       }),

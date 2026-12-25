@@ -11,6 +11,7 @@ import {
   workoutTemplates,
 } from "@/lib/db/schema";
 import { applyWorkoutCommand } from "@/lib/workouts/state-machine";
+import { readPostgresError } from "@/server/effect/postgres-error";
 import { withEndTime } from "./command-service";
 import { createWorkoutTransaction } from "./drizzle-stores";
 import { getWorkoutSnapshot } from "./queries";
@@ -31,12 +32,6 @@ export class StartWorkoutError extends Error {
     this.name = "StartWorkoutError";
   }
 }
-
-const isUniqueViolation = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === "23505";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -217,7 +212,10 @@ export const startWorkout = async ({
     });
   } catch (error) {
     if (error instanceof StartWorkoutError) throw error;
-    if (isUniqueViolation(error)) {
+    if (
+      readPostgresError(error)?.constraint ===
+      "uq_workout_sessions_one_active_user"
+    ) {
       throw new StartWorkoutError(
         "ACTIVE_WORKOUT_EXISTS",
         "Another workout started first; try again"
