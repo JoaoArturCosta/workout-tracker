@@ -4,6 +4,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SyncConflictDialog } from "@/components/sessions/sync-conflict-dialog";
+import { toast } from "@/components/ui/toast";
 import { deleteOfflineDb } from "@/lib/offline-workouts/db";
 import {
   complete,
@@ -22,6 +23,9 @@ import { useDeviceControl } from "./use-device-control";
 const session = vi.hoisted(() => ({ userId: "" }));
 vi.mock("@/lib/session-client", () => ({ getSession: async () => ({ user: { id: session.userId } }) }));
 vi.mock("@/hooks/use-account", () => ({ useAccount: () => ({ userId: USER_A, known: true }) }));
+
+// The card in the page and the region for screen readers say it too.
+const inToast = { selector: "[data-slot=toast-title]" };
 
 function Workout({ deviceId = DEVICE_A }: { deviceId?: string }) {
   const { local, serverError, sync, change, refresh, takeServerVersion } = useActiveWorkout({
@@ -43,6 +47,8 @@ function Workout({ deviceId = DEVICE_A }: { deviceId?: string }) {
 }
 
 beforeEach(async () => {
+  // A toast outlives its page, so the next test would find it.
+  toast.dismiss();
   await deleteOfflineDb();
 });
 afterEach(() => {
@@ -88,12 +94,10 @@ describe("useActiveWorkout", () => {
     renderWithApi(<Workout />, answers, { wrapper: Switching });
     await screen.findByText("loaded");
     await userEvent.click(screen.getByText("Complete"));
-    // The card in the page explains it too.
-    const toasts = { selector: "[data-slot=toast-title]" };
-    expect(await screen.findByText(/^The server rejected an offline change/, toasts)).toBeVisible();
+    expect(await screen.findByText(/^The server rejected an offline change/, inToast)).toBeVisible();
     act(() => speak("pt-PT"));
-    expect(await screen.findAllByText(/^O servidor recusou uma alteração/, toasts)).toHaveLength(1);
-    expect(screen.queryByText(/^The server rejected/, toasts)).toBeNull();
+    expect(await screen.findAllByText(/^O servidor recusou uma alteração/, inToast)).toHaveLength(1);
+    expect(screen.queryByText(/^The server rejected/, inToast)).toBeNull();
   });
 
   it.each([
@@ -114,12 +118,12 @@ describe("useActiveWorkout", () => {
     const { unmount } = renderWithApi(<Workout />, answers);
     await screen.findByText("loaded");
     await userEvent.click(screen.getByText("Complete"));
-    await screen.findByText(sentence);
+    await screen.findByText(sentence, inToast);
     unmount();
     renderWithApi(<Workout />, answers);
     await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("blocked"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
-    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(screen.getAllByText(sentence, inToast)).toHaveLength(1);
   });
 
   it("says that it is offline when a read cannot start", async () => {
