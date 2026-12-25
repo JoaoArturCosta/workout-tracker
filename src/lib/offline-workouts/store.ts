@@ -91,7 +91,7 @@ async function read(
   };
 }
 
-/** Run one change of a stored workout, then tell the other tabs. */
+/** Run one change of a stored workout, then tell every open page of it. */
 async function change(
   sessionId: string,
   run: (tx: OfflineTransaction) => Promise<unknown>
