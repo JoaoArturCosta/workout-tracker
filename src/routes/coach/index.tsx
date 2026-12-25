@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import ClientsPage from "@/pages/clients";
+import InboxPage from "@/pages/inbox";
 
-export const Route = createFileRoute("/coach/")({ ssr: false, component: ClientsPage });
+export const Route = createFileRoute("/coach/")({ ssr: false, component: InboxPage });

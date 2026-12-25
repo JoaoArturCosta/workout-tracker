@@ -48,7 +48,8 @@ Preconditions:
 - **Invite.** `Invite client` refuses an empty form. With a name and a Check-in day it shows the link once. The stored row holds only its hash.
 
   ```bash
-  coach click 'nav a[href="/coach"]'; coach wait --text "Invite your first client"; shoot coach coach-empty
+  coach click 'nav a[href="/coach"]'; coach wait --text "Invite your first client"; shoot coach inbox-empty
+  coach find role link click --name "Invite client"; coach wait --url "**/coach/clients"; coach wait 'xpath=//button[contains(., "Invite client")]'; shoot coach coach-empty
   coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
   coach find role button click --name "Create link"; coach wait --text "Enter a name of up to 80 characters."; coach wait --text "Choose a day."
   coach find label "Name" fill "Ines from the gym"

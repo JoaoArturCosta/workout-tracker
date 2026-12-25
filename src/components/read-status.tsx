@@ -13,6 +13,7 @@ interface ReadStatusProps {
     | "alertSettings"
     | "invite"
     | "clients"
+    | "inbox"
     | "client"
     | "coaching"
     | "profile"

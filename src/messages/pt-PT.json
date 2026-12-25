@@ -81,6 +81,11 @@
       "loading": "A carregar os teus clientes…",
       "failed": "Não foi possível carregar os teus clientes."
     },
+    "inbox": {
+      "offline": "Estás offline. As semanas por rever só abrem com ligação.",
+      "loading": "A carregar as semanas por rever…",
+      "failed": "Não foi possível carregar as semanas por rever."
+    },
     "client": {
       "offline": "Estás offline. Um cliente só abre com ligação.",
       "loading": "A carregar o cliente…",
@@ -593,6 +598,26 @@
     "linkDone": "Concluído",
     "linkReplaced": "O link que enviaste antes já não funciona.",
     "nextPayment": "Próximo pagamento a {date}"
+  },
+  "inbox": {
+    "allClients": "Todos os clientes e convites",
+    "ready": "Por rever",
+    "waiting": "À espera do cliente",
+    "upToDate": "Em dia",
+    "nothing": "Não tens nenhuma semana por rever.",
+    "nothingBody": "Quando uma semana de um cliente acaba, aparece aqui para a reveres.",
+    "openInvites": "{count, plural, one {Tens # convite aberto. Ainda ninguém o aceitou.} other {Tens # convites abertos. Ainda ninguém os aceitou.}}",
+    "firstWeek": "Primeira semana",
+    "firstWeekEnds": "Acaba a {date}",
+    "checkinNotSent": "Check-in semanal por enviar",
+    "daysLogged": "{count} de 7 dias registados",
+    "changed": "Mudou desde que a marcaste como revista",
+    "unpublished": "Texto mais recente por publicar",
+    "reviewed": "Revista",
+    "reopened": "Reabriste esta semana.",
+    "reopenedNoChange": "Reabriste esta semana. Ainda nada mudou.",
+    "newer": "À espera do cliente: {range}",
+    "older": "{count, plural, one {e mais # semana antiga} other {e mais # semanas antigas}}"
   },
   "inviteForm": {
     "createTitle": "Convidar um cliente",

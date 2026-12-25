@@ -26,12 +26,13 @@ export function EndClient({
     networkMode: "always",
     onSuccess: () => {
       onEnded?.();
-      return coach.clients.list.invalidate();
+      return Promise.all([coach.clients.list.invalidate(), coach.reviews.inbox.invalidate()]);
     },
     onError: (error) => {
       report(error);
       // The client may have ended it first.
       void coach.clients.invalidate();
+      void coach.reviews.inbox.invalidate();
     },
   });
 

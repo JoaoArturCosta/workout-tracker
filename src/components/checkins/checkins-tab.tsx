@@ -7,10 +7,8 @@ import { ReadStatus } from "@/components/read-status";
 import { TrendTable } from "@/components/reviews/trend-table";
 import { Button } from "@/components/ui/button";
 import { addDays } from "@/lib/coaching/weeks";
+import { FRESH } from "@/lib/fresh";
 import { api } from "@/lib/trpc";
-
-/** The client logs all the time. Health data does not stay after the page is left. */
-const FRESH = { staleTime: 0, gcTime: 0, refetchOnWindowFocus: true } as const;
 
 /** The weeks of a client, the newest first. Each leads to its review. */
 export function CheckinsTab({ clientId }: { clientId: string }) {

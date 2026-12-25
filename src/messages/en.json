@@ -81,6 +81,11 @@
       "loading": "Loading your clients…",
       "failed": "Could not load your clients."
     },
+    "inbox": {
+      "offline": "You are offline. The weeks to review open only with a connection.",
+      "loading": "Loading the weeks to review…",
+      "failed": "Could not load the weeks to review."
+    },
     "client": {
       "offline": "You are offline. A client opens only with a connection.",
       "loading": "Loading the client…",
@@ -593,6 +598,26 @@
     "linkDone": "Done",
     "linkReplaced": "The link you sent before no longer works.",
     "nextPayment": "Next payment on {date}"
+  },
+  "inbox": {
+    "allClients": "All clients and invites",
+    "ready": "Ready for review",
+    "waiting": "Waiting for the client",
+    "upToDate": "Up to date",
+    "nothing": "No week is waiting for you.",
+    "nothingBody": "When a week of a client ends, it appears here for you to review.",
+    "openInvites": "{count, plural, one {# invite is open. Nobody has accepted it yet.} other {# invites are open. Nobody has accepted them yet.}}",
+    "firstWeek": "First week",
+    "firstWeekEnds": "Ends on {date}",
+    "checkinNotSent": "Weekly check-in not sent",
+    "daysLogged": "{count} of 7 days logged",
+    "changed": "Changed since you reviewed it",
+    "unpublished": "Newer text not published",
+    "reviewed": "Reviewed",
+    "reopened": "You opened this week again.",
+    "reopenedNoChange": "You opened this week again. No change yet.",
+    "newer": "Waiting for the client: {range}",
+    "older": "{count, plural, one {and # older week} other {and # older weeks}}"
   },
   "inviteForm": {
     "createTitle": "Invite a client",

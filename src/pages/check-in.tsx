@@ -22,6 +22,7 @@ import { useDeviceDate } from "@/hooks/use-device-date";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import type { DayValues } from "@/lib/checkins/summary";
 import { addDays, weekdayOf, weekStartOf } from "@/lib/coaching/weeks";
+import { FRESH } from "@/lib/fresh";
 import { formatDayName, formatPlainDate, formatPlainRange } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
 import { api, type RouterOutputs } from "@/lib/trpc";
@@ -32,8 +33,6 @@ type OwnWeek = RouterOutputs["checkin"]["week"];
  * The coach can change the targets, and review a week or open it again while this page
  * is open. Health data does not stay after the page is left.
  */
-const FRESH = { staleTime: 0, gcTime: 0, refetchOnWindowFocus: true } as const;
-
 const NOTHING_LOGGED = Object.fromEntries(DAY_FIELDS.map((field) => [field, null])) as DayValues;
 
 const saysNoCoach = (error: unknown) =>

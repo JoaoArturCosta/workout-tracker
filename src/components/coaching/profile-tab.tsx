@@ -62,6 +62,7 @@ export function ProfileTab({
       report(error);
       // The client may have ended the coaching, or a new week has started.
       void coach.clients.invalidate();
+      void coach.reviews.inbox.invalidate();
     },
   } as const;
   const setTargets = api.coach.clients.setTargets.useMutation(options);
@@ -79,6 +80,8 @@ export function ProfileTab({
         startWeek={targetsWeek}
         save={async (effectiveFrom, values) => {
           await setTargets.mutateAsync({ clientId, effectiveFrom, values });
+          // A reviewed week can now show other targets.
+          void coach.reviews.inbox.invalidate();
           return readAgain();
         }}
       />
