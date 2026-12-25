@@ -651,11 +651,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
     ])("in %s, of the week of %s, needs its last day to be over", async (...[timeZone, weekStart, before, after]) => {
       await at(before, { timeZone });
       expect((await seen(weekStart)).week.ended).toBe(false);
+      expect(await seen(null)).toMatchObject({ current: weekStart, week: { weekStart } });
       expect(await refusal(mark("x", "", weekStart))).toBe("WEEK_NOT_ENDED");
       // A coach can already write.
       expect(await refusal(draft("x", "", weekStart))).toBe("accepted");
       vi.setSystemTime(new Date(after));
       expect((await seen(weekStart)).week.ended).toBe(true);
+      const current = addDays(weekStart, 7);
+      expect(await seen(null)).toMatchObject({ current, week: { weekStart: current } });
       expect(await refusal(mark("x", "x", weekStart))).toBe("accepted");
     });
   });
