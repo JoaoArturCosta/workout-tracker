@@ -253,6 +253,11 @@ export const ClientWeekOutput = z.object({
   changedAt: z.date().nullable(),
 });
 
+/** Their own, with a coach or without. Null: none of their days has a weight. */
+export const LatestWeightOutput = z
+  .object({ date: z.string(), weightKg: z.number() })
+  .nullable();
+
 /** The client reads this. Nothing in it may come from `coach_notes`. */
 export const OwnWeekOutput = ClientWeekOutput.extend({
   /** The first day that the coach sees. An earlier one counts in no number. */

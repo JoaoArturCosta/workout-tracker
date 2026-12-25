@@ -171,7 +171,7 @@ What a Client answers about one Coaching week: how well they followed the plan, 
 _Avoid_: Review, report
 
 **Open day**:
-A date that a Client can still log: any day of this Coaching week up to today, and of the one before. Today is the date on their device.
+A date that a Client can still log: any day of this Coaching week up to today, and of the one before. Without a coach only today is open. Today is the date on their device.
 _Avoid_: Editable day
 
 **Week summary**:

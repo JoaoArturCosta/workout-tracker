@@ -29,6 +29,7 @@ import {
   type Subject,
   type UncheckedClientId,
 } from "./access";
+import { readLatestWeight } from "./checkins";
 import type { Full } from "./testing/harness";
 
 declare const db: Database;
@@ -158,6 +159,7 @@ export const clientAccepted = [
   () => findMembership(db, self),
   () => protectedProcedure.query(({ ctx }) => findMembership(ctx.db, ctx.self)),
   () => readOwn(membership),
+  () => readLatestWeight(db, self),
   () => Db.use((db) => db.transaction(writeAsClient(self, writeOwn))),
   () =>
     writeAsClient(self, ({ membership }) =>
@@ -218,6 +220,8 @@ export const clientNotSignedIn = [
       .input(z.object({ athleteId: z.string().uuid() }))
       // @ts-expect-error Nor does anyone read as them.
       .query(({ ctx, input }) => findMembership(ctx.db, input.athleteId)),
+  // @ts-expect-error A coach does not read their client's, from before the start date too.
+  () => readLatestWeight(db, subject.athleteId),
   // @ts-expect-error The id in the session is a plain string too.
   () => protectedProcedure.query(({ ctx }) => findMembership(ctx.db, ctx.session.user.id)),
   // @ts-expect-error Nobody but access.ts can open it.

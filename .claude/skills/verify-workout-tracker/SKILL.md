@@ -1,6 +1,6 @@
 ---
 name: verify-workout-tracker
-description: Launch a disposable Workout Tracker (TanStack Start web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress, coaching invites, the client list, a coach's programme and training log, client profiles, Daily targets, check-ins, sign-in.
+description: Launch a disposable Workout Tracker (TanStack Start web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress, coaching invites, the client list, a coach's programme and training log, client profiles, Daily targets, check-ins, body weight, sign-in.
 ---
 
 # Verify Workout Tracker

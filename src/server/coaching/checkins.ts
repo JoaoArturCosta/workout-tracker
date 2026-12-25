@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, lt, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import {
@@ -10,6 +10,7 @@ import {
 import { summarizeWeek } from "@/lib/checkins/summary";
 import {
   isDayOpen,
+  isTodaySomewhere,
   isWeekOpen,
   offeredDays,
   readToday,
@@ -20,7 +21,7 @@ import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { dailyCheckins, weeklyCheckins, workoutSessions } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
-import type { LockedAthlete, Membership, Subject } from "./access";
+import { isOwn, type LockedAthlete, type Membership, type SignedInUserId, type Subject } from "./access";
 import { listTargets, relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
 import { sinceInstant } from "./since";
@@ -162,18 +163,36 @@ export const readOwnWeek = async (
   };
 };
 
+/** Of their own days, the latest that has a weight. It needs no coach. */
+export const readLatestWeight = async (db: ReadDatabase, self: SignedInUserId) => {
+  const [latest = null] = await db
+    .select({
+      date: dailyCheckins.localDate,
+      // The filter below: a row that comes back has one.
+      weightKg: sql<number>`${dailyCheckins.weightKg}`.mapWith(dailyCheckins.weightKg),
+    })
+    .from(dailyCheckins)
+    .where(and(isOwn(dailyCheckins.userId, self), isNotNull(dailyCheckins.weightKg)))
+    .orderBy(desc(dailyCheckins.localDate))
+    .limit(1);
+  return latest;
+};
+
 const ok = { ok: true as const };
 
-/** Changes only the values that were sent, in one statement. */
+/**
+ * Changes only the values that were sent, in one statement. Someone without a coach
+ * has no Coaching weeks, so only today is open to them.
+ */
 export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values }: DayToSave) =>
   Effect.gen(function* () {
-    if (!membership) return yield* refuse("RELATIONSHIP_NOT_FOUND");
     const tx = yield* Tx;
     // After the lock: the day can close while this waits.
     const updatedAt = yield* DateTime.nowAsDate;
-    if (!isDayOpen(date, updatedAt, membership.checkinWeekday)) {
-      return yield* refuse("CHECKIN_DAY_NOT_OPEN");
-    }
+    const isOpen = membership
+      ? isDayOpen(date, updatedAt, membership.checkinWeekday)
+      : isTodaySomewhere(date, updatedAt);
+    if (!isOpen) return yield* refuse("CHECKIN_DAY_NOT_OPEN");
     const changes = { ...values, updatedAt };
     yield* tx.run((q) =>
       q

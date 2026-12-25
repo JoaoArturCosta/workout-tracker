@@ -99,6 +99,13 @@ export function checkinServer({
             report: reports.find(({ checkin }) => !checkin) ?? reports.at(-1) ?? null,
           };
         },
+        "checkin.latestWeight": (): RouterOutputs["checkin"]["latestWeight"] => {
+          const [latest] = listed("2000-01-01", "2100-12-31").reverse()
+            .flatMap(({ localDate, weightKg }) =>
+              weightKg === null ? [] : [{ date: localDate, weightKg }]
+            );
+          return latest ?? null;
+        },
         "checkin.saveDay": ({ date, values }: { date: string; values: Partial<DayValues> }) => {
           this.broken.save?.();
           days.set(date, { ...NO_DAY, ...days.get(date), ...values });

@@ -253,7 +253,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
       const before = await answers();
       const works = (path: string) =>
         before.some((one) => one.path === path && one.status === 200);
-      // Who has no coach has no intake to save, and no check-in.
+      // Who has no coach has no intake to save, and no week to read or to send.
       const isRefused = (path: string) =>
         calls.every((one) => one.path !== path || requiredRefusal(one) !== null);
       const paths = [...new Set(calls.map(({ path }) => path))];

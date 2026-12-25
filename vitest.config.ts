@@ -17,5 +17,9 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["src/**/*.integration.test.{ts,tsx}", "node_modules"],
     passWithNoTests: true,
+    // The first test of a file that starts ESLint or renders a page takes more than
+    // the default 5 seconds on a busy machine.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

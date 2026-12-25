@@ -148,6 +148,7 @@
     "minutesPerSession": "minutes per session",
     "currentWeight": "Current Weight",
     "bodyWeight": "Body weight",
+    "bodyWeightOn": "Body weight on {date}",
     "noData": "No data",
     "quickActions": "Quick Actions",
     "startNewWorkout": "Start New Workout",
@@ -161,6 +162,11 @@
     "recentActivity": "Recent Activity",
     "day": "Day {day}",
     "minutes": "{minutes}min"
+  },
+  "bodyWeight": {
+    "title": "Body weight",
+    "oneADay": "One weight a day. If you save again today, it replaces the first.",
+    "inCheckin": "Your weight is part of your check-in."
   },
   "muscleGroup": {
     "chest": "chest",
@@ -301,6 +307,7 @@
     "checkinDayFixed": "The Check-in day of a former client can't change.",
     "targetsWeekPassed": "This week has passed, so its targets can't change. Choose a week and save again.",
     "checkinDayNotOpen": "This day can't be changed now. Choose one of the open days.",
+    "deviceDateWrong": "Your weight was not saved, because the date on this device seems to be wrong. Correct it and try again.",
     "checkinWeekNotOpen": "The check-in for this week can't be sent now.",
     "checkinWeekIncomplete": "This week was not sent yet. Fill in every score to send it.",
     "signInFailed": "Could not start the sign-in. Check your connection and try again."
@@ -726,7 +733,7 @@
     "signIn": "Sign in to log your check-in.",
     "title": "Your check-in",
     "noCoach": "You have no coach right now, so there is no check-in to fill in.",
-    "ended": "You have no coach right now, so nothing here can be saved. What you typed stays until you leave this page, so you can copy it.",
+    "ended": "You have no coach right now, so your check-in is closed. You can log today's weight on Progress. What you typed here and did not save stays until you leave this page, so you can copy it.",
     "home": "Back to home",
     "day": "Day",
     "dayState": "{day}{logged, select, yes {, logged} other {}}{unsaved, select, yes {, not saved} other {}}",

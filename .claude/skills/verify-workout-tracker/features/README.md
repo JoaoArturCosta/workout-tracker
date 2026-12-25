@@ -40,6 +40,7 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Client profile and Daily targets](./client-profile.md): intake, targets for two weeks, private notes, a week that passed, ending.
 - [Daily and weekly check-in](./check-in.md): today on a phone, a missed day, a stopped server, the weekly form, the coach's view, a spreadsheet.
 - [App updates](./updates.md): a new page in an old tab, unknown addresses.
-- [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
+- [Body weight](./body-weight.md): on Progress without a coach, in the check-in with one, the latest one on Home, no connection, an old tab.
+- [Progress and history](./progress.md): totals, history, exercise analytics, a weight, a save that fails.
 
 Not mapped yet: custom exercises.

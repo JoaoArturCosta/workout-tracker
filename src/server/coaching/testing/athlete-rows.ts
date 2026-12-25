@@ -1,6 +1,5 @@
 import {
   accounts,
-  bodyWeightLogs,
   dailyCheckins,
   deliveryEvents,
   exercises,
@@ -157,15 +156,12 @@ export function athleteRows(
       set: id(base + 2),
       receipt: id(base + 3),
       rest: id(base + 4),
-      weightLog: id(base + 5),
       name: text(`workout-${visibility}`),
       load: 500 + index + (base === 10 ? 0.111 : 0.222),
-      weight: (200 + index + (base === 10 ? 0.11 : 0.22)).toFixed(2),
     };
     mark(visibility, row.session, row.name);
     mark(visibility, row.exercise, `${row.name}-exercise`);
     mark(visibility, row.set, row.load);
-    mark(visibility, row.weightLog, row.weight);
     mark("private", row.receipt, `${row.name}-receipt`);
     mark("private", row.rest, `${row.name}-rest`);
     return row;
@@ -183,12 +179,14 @@ export function athleteRows(
         id: id(n),
         localDate: addDays(START_DATE, offset),
         steps: 50_000 + 10 * index + n,
-        weightKg: 60 + index + n / 100,
+        // Never ends in a zero, which JSON would drop and leave part of another.
+        weightKg: Number(`${60 + index}.${n + 11}`),
         // The coach must not learn from an answer that a hidden day was saved later.
         updatedAt: new Date(`2026-12-0${visibility === "shared" ? 2 : 3}T10:00:00Z`),
       };
-      // As JSON has it. The bare digits could also be part of a time.
-      mark(visibility, row.id, `":${row.steps}`);
+      // The steps as JSON has them, because the bare digits could be part of a time. A
+      // weight cannot: no second is 60 or more.
+      mark(visibility, row.id, `":${row.steps}`, row.weightKg);
       return row;
     });
 
@@ -343,14 +341,6 @@ export function athleteRows(
         dueAt: row.at,
         controllerEpoch: 1,
         nextExerciseName: `${row.name}-rest`,
-      }))
-    );
-    await db.insert(bodyWeightLogs).values(
-      workouts.map((row) => ({
-        id: row.weightLog,
-        userId,
-        weight: row.weight,
-        loggedAt: row.at,
       }))
     );
     await db.insert(dailyCheckins).values(

@@ -16,7 +16,7 @@ A client logs weight, food, sleep, steps and cardio for a day, and answers six s
 - `checkin-sheet` compares a week with a spreadsheet.
 - `checkin-release` keeps what was typed while a new version of the app takes over.
 - `checkin-offline` opens `/check-in` without a connection.
-- `checkin-ended` keeps what was typed when the coaching ends, and can't save it.
+- `checkin-ended` still saves today when the coaching has just ended, says that the check-in is closed, and keeps only what was not sent.
 
 ## How to get to it (user POV)
 
@@ -227,14 +227,15 @@ Preconditions:
   client set offline off
   ```
 
-- **End the coaching while the client types.** The save is refused. The page says that nothing can be saved, and what was typed stays to be copied. Once it is cleared, the page has nothing to fill in. No session had an error.
+- **End the coaching while the client types.** Today is still saved, as the client's own day, and has no unsaved mark. The page then says that the check-in is closed and that Progress takes today's weight. The notes that were not sent stay to be copied. Once they are cleared, the page has nothing to fill in. No session had an error.
 
   ```bash
   client open $BASE/check-in; client wait --text "Save $(on 0 en)"; client find label "Steps" fill "9999"; client find label "Notes for your coach" fill "Boa semana"
   coach open $BASE/coach; coach wait --text "ines@verify.invalid"; coach find role button click --name "End coaching"; coach wait '[role=alertdialog]'; coach wait 300; coach click 'xpath=//*[@role="alertdialog"]//button[text()="End coaching"]'; $V expect "select count(*) from coaching_relationships where ended_at is null" 0
-  button client "Save $(on 0 en)"; client wait --text "You have no coach right now, so nothing here can be saved."; values | grep -q 9999; [ "$(client get value textarea)" = "Boa semana" ]
-  [ "$(client get count 'button[type=submit]:not([disabled])')" = 0 ]; shoot client checkin-ended-en; $V expect "$(row 0)" "72.40 2080 138 231 68 7.5 9450 35"
-  client find label "Steps" fill "9450"; client find label "Notes for your coach" fill "Dormi pior na quarta, melhor no domingo"; client wait --text "so there is no check-in to fill in"
+  button client "Save $(on 0 en)"; client wait --text "You have no coach right now, so your check-in is closed."; values | grep -q 9999; [ "$(client get count "button[aria-pressed][aria-label$='not saved']")" = 0 ]; [ "$(client get value textarea)" = "Boa semana" ]
+  [ "$(client get count 'button[type=submit]:not([disabled])')" = 0 ]; shoot client checkin-ended-en; $V expect "$(row 0)" "72.40 2080 138 231 68 7.5 9999 35"; $V expect "select count(*) from weekly_checkins where summary = 'Boa semana'" 0
+  client wait --fn "!document.querySelector('.toast')"; language client Account "Português"; client wait --text "o teu check-in está fechado"; shoot client checkin-ended-pt; language client Conta "English"
+  client find label "Notes for your coach" fill "Dormi pior na quarta, melhor no domingo"; client wait --text "so there is no check-in to fill in"
   clean client coach visitor
   ```
 

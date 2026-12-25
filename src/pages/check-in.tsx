@@ -1,11 +1,14 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { TRPCClientError } from "@trpc/client";
+import { getQueryKey } from "@trpc/react-query";
 import { useTranslations } from "use-intl";
 
 import { DayForm } from "@/components/checkins/day-form";
 import { DayStrip } from "@/components/checkins/day-strip";
 import { useCheckinDrafts } from "@/components/checkins/drafts";
-import { isLogged } from "@/components/checkins/is-logged";
+import { DAY_FIELDS, isLogged } from "@/components/checkins/is-logged";
 import { WeekForm } from "@/components/checkins/week-form";
 import { WeekNumbers } from "@/components/checkins/week-numbers";
 import { useLocaleChoice } from "@/components/locale-provider";
@@ -17,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { useDeviceDate } from "@/hooks/use-device-date";
 import { useReportFailure } from "@/hooks/use-report-failure";
+import type { DayValues } from "@/lib/checkins/summary";
 import { addDays, weekdayOf, weekStartOf } from "@/lib/coaching/weeks";
 import { formatDayName, formatPlainDate, formatPlainRange } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
@@ -26,6 +30,11 @@ type OwnWeek = RouterOutputs["checkin"]["week"];
 
 /** The coach can change the targets. Health data does not stay after the page is left. */
 const FRESH = { staleTime: 0, gcTime: 0 } as const;
+
+const NOTHING_LOGGED = Object.fromEntries(DAY_FIELDS.map((field) => [field, null])) as DayValues;
+
+const saysNoCoach = (error: unknown) =>
+  error instanceof TRPCClientError && error.data?.domainErrorCode === "RELATIONSHIP_NOT_FOUND";
 
 /** What a client logs for their coach. */
 export default function CheckInPage() {
@@ -42,7 +51,7 @@ export default function CheckInPage() {
   // On a new day the last answer stays until there is another, also when the read
   // fails, but only for what is being typed: it would offer yesterday to someone who
   // starts today.
-  const hasNoCoach = query.error?.data?.domainErrorCode === "RELATIONSHIP_NOT_FOUND";
+  const hasNoCoach = saysNoCoach(query.error);
   const first = query.data ?? (holdsUnsaved || hasNoCoach ? last : undefined);
   // Someone whose coaching ends while they type can still read and copy it.
   const staysToCopy = hasNoCoach && holdsDraft && first !== undefined;
@@ -89,6 +98,7 @@ function CheckIn({
   const report = useReportFailure();
   const drafts = useCheckinDrafts();
   const { checkin } = api.useUtils();
+  const queryClient = useQueryClient();
   const { today, openDays, sharedFrom, report: due } = first;
   const day = drafts.shownOn(today);
 
@@ -126,13 +136,28 @@ function CheckIn({
       void checkin.week.invalidate();
     },
   } as const;
-  const saveDay = api.checkin.saveDay.useMutation(options);
+  const saveDay = api.checkin.saveDay.useMutation({
+    ...options,
+    // Home shows it. Also after a failure: only the answer may be lost.
+    onSettled: () => void checkin.latestWeight.invalidate(),
+  });
   const saveWeek = api.checkin.saveWeek.useMutation(options);
+  /** After a save. If the coaching has ended there is nothing to read, and it is stored. */
   const readAgain = () =>
-    checkin.week.refetch(undefined, { type: "active" }, { throwOnError: true }).then(
-      () => true,
-      () => false
-    );
+    checkin.week
+      .refetch(undefined, { type: "active" }, { throwOnError: true })
+      .then(() => true, saysNoCoach);
+  /** So the page shows what was stored, also when the week can't be read again. */
+  const noteSaved = (date: string, values: Partial<DayValues>) =>
+    queryClient.setQueriesData<OwnWeek>({ queryKey: getQueryKey(api.checkin.week) }, (week) => {
+      if (week?.weekStart !== startOf(date)) return week;
+      const before = week.days.find(({ localDate }) => localDate === date);
+      const others = week.days.filter((row) => row !== before);
+      return {
+        ...week,
+        days: [...others, { ...NOTHING_LOGGED, ...before, ...values, localDate: date }],
+      };
+    });
 
   const weekForms = formWeeks.map((weekStart) => {
     const isDue = weekStart === due?.weekStart;
@@ -184,6 +209,7 @@ function CheckIn({
               save={(values) =>
                 drafts.whileSaving(day, async () => {
                   await saveDay.mutateAsync({ date: day, values });
+                  noteSaved(day, values);
                   drafts.stayOn(day, today);
                   return readAgain();
                 })

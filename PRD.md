@@ -138,13 +138,11 @@ session_sets
   rpe: integer (6-10, optional)
   completed: boolean (default false)
 
--- Body Weight Logs
-body_weight_logs
-  id: uuid (primary key)
+-- Body weight: one value per person and day, in kilograms
+daily_checkins
   user_id: uuid (foreign key)
-  weight: decimal (positive, max 1000)
-  unit: enum (kg, lbs, default kg)
-  logged_at: timestamp
+  local_date: date (unique with user_id)
+  weight_kg: decimal (20-400, optional)
 ```
 
 ### 3.2 Zod Validation Schemas

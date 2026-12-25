@@ -148,6 +148,7 @@
     "minutesPerSession": "minutos por treino",
     "currentWeight": "Peso atual",
     "bodyWeight": "Peso corporal",
+    "bodyWeightOn": "Peso corporal a {date}",
     "noData": "Sem dados",
     "quickActions": "Ações rápidas",
     "startNewWorkout": "Começar novo treino",
@@ -161,6 +162,11 @@
     "recentActivity": "Atividade recente",
     "day": "Dia {day}",
     "minutes": "{minutes} min"
+  },
+  "bodyWeight": {
+    "title": "Peso corporal",
+    "oneADay": "Um peso por dia. Se voltares a guardar hoje, substitui o anterior.",
+    "inCheckin": "O teu peso faz parte do teu check-in."
   },
   "muscleGroup": {
     "chest": "peito",
@@ -301,6 +307,7 @@
     "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar.",
     "targetsWeekPassed": "Esta semana já passou, por isso as suas metas não podem mudar. Escolhe uma semana e guarda novamente.",
     "checkinDayNotOpen": "Agora não é possível alterar este dia. Escolhe um dos dias abertos.",
+    "deviceDateWrong": "O teu peso não foi guardado, porque a data deste dispositivo parece estar errada. Corrige-a e tenta novamente.",
     "checkinWeekNotOpen": "Agora não é possível enviar o check-in desta semana.",
     "checkinWeekIncomplete": "Esta semana ainda não foi enviada. Preenche todas as pontuações para a enviares.",
     "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
@@ -726,7 +733,7 @@
     "signIn": "Inicia sessão para registares o teu check-in.",
     "title": "O teu check-in",
     "noCoach": "Neste momento não tens treinador, por isso não há check-in para preencheres.",
-    "ended": "Neste momento não tens treinador, por isso não podes guardar nada aqui. O que escreveste fica até saíres desta página, para o poderes copiar.",
+    "ended": "Neste momento não tens treinador, por isso o teu check-in está fechado. Podes registar o peso de hoje em Progresso. O que escreveste aqui e não guardaste fica até saíres desta página, para o poderes copiar.",
     "home": "Voltar ao início",
     "day": "Dia",
     "dayState": "{day}{logged, select, yes {, registado} other {}}{unsaved, select, yes {, por guardar} other {}}",

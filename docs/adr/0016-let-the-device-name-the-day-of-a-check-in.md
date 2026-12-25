@@ -15,6 +15,12 @@ A daily check-in is about a day where the client is, and only their device knows
 - The server refuses any other day with `CHECKIN_DAY_NOT_OPEN`. The screen never decides that. It names the open days and keeps what was typed.
 - If the device names a date that exists nowhere on Earth now, its clock is wrong. The server then answers with the date in the relationship's time zone.
 
+### Without a coach
+
+- Only today is open: a date that is today somewhere on Earth, so the server's date in UTC or one day either side. There is no Coaching week to fill in, and no screen that offers another day.
+- `checkin.latestWeight` answers the caller's own latest weight, with a coach or without one. Every other read and save of a check-in is refused with `RELATIONSHIP_NOT_FOUND`.
+- When the coaching ends while the client types, today can still be saved, as their own day.
+
 ## Which week the weekly form is about
 
 - The latest week whose last day has come. On the Check-in day that is the week that ended the day before. The server names it in `report`, and the form shows its dates.
@@ -44,6 +50,6 @@ A daily check-in is about a day where the client is, and only their device knows
 ## What this does not catch
 
 - A request that the network delivers twice, or late, overwrites a newer value while the day is open.
-- A first invite accepted during a save is not held back, because its row names no client until then. It does no harm: a save needs an Active coach.
+- A first invite accepted during a save is not held back, because its row names no client until then. It does no harm: a save that found no coach takes only today, which a client can save too.
 - With statement logging on, a normal save puts health values in the Postgres log. See [ADR 0014](0014-keep-what-a-coach-writes-for-themself-in-its-own-table.md).
 - A closed week still changes in one number: its weight change follows the days of the week before it, while those are open.

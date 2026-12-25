@@ -2,9 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { CheckinDrafts } from "@/components/checkins/drafts";
+import { toast } from "@/components/ui/toast";
 import { TEMPLATE_NAME_MAX } from "@/lib/schemas";
 import { refuse, renderWithApi } from "@/test/api";
+import { checkinServer } from "@/test/checkins";
 import { English, Portuguese } from "@/test/locale";
+import CheckInPage from "./check-in";
 import HomePage from "./home";
 import ProgressPage from "./progress";
 import SessionsPage from "./sessions";
@@ -33,7 +37,8 @@ const failing = Object.fromEntries(
     "session.getCurrent",
     "session.getHistory",
     "progress.getSessionHistory",
-    "progress.getBodyWeightHistory",
+    "checkin.latestWeight",
+    "coaching.status",
     "progress.getPersonalRecords",
     "progress.getDurationSummary",
   ].map((path) => [path, fail])
@@ -41,6 +46,8 @@ const failing = Object.fromEntries(
 const empty = {
   ...Object.fromEntries(Object.keys(failing).map((path) => [path, () => []])),
   "session.getCurrent": () => null,
+  "checkin.latestWeight": () => null,
+  "coaching.status": () => ({ coach: null, relationship: null }),
   "progress.getDurationSummary": () => ({ completedDurationSets: 0, totalActualSeconds: 0 }),
 };
 
@@ -117,44 +124,61 @@ it.each([
   expect(screen.getAllByText("Push")).toHaveLength(50);
 });
 
-it("Home shows the last body weight, however old", async () => {
-  const { request } = renderWithApi(<HomePage />, empty);
-  await waitFor(() =>
-    expect(request).toHaveBeenCalledWith("progress.getBodyWeightHistory", { limit: 1 })
-  );
-});
+describe("the weight on Home", () => {
+  const relationship = {
+    relationshipId: "r",
+    coachName: "Rui Fictício",
+    startDate: "2027-02-01",
+    checkinWeekday: 1,
+  };
+  const progress = <CheckinDrafts><ProgressPage /></CheckinDrafts>;
+  const checkIn = <CheckinDrafts><CheckInPage /></CheckinDrafts>;
+  const home = <CheckinDrafts><HomePage /></CheckinDrafts>;
 
-describe("body weight", () => {
-  const button = () => screen.getByRole("button", { name: "Log" });
-
-  it("shows on Home right after it was logged", async () => {
+  it.each([
+    ["Progress, without a coach", progress, null, "Save"],
+    ["the check-in, with one", checkIn, relationship, /^Save /],
+  ])("is the new one right after it was saved on %s", async (_, page, relationship, button) => {
     const user = userEvent.setup();
-    const logs: unknown[] = [];
-    const { show } = renderWithApi(<HomePage />, {
+    const { show } = renderWithApi(home, {
       ...empty,
-      "progress.getBodyWeightHistory": () => [...logs],
-      "progress.logBodyWeight": (input: { weight: number; unit: string }) => {
-        logs.unshift({ ...input, id: "w" });
-        return logs[0];
+      ...checkinServer().handlers(),
+      "coaching.status": () => ({ coach: null, relationship }),
+    });
+    expect(await screen.findByText("No data")).toBeVisible();
+    show(page);
+    await user.type(await screen.findByLabelText("Weight (kg)"), "81.5");
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(await screen.findByText("Saved")).toBeVisible();
+    show(home);
+    expect(await screen.findByText("81.5 kg")).toBeVisible();
+    toast.dismiss();
+  });
+
+  // The server saved it, and its answer got lost.
+  it.each([
+    ["Progress, without a coach", progress, null, "Save"],
+    ["the check-in, with one", checkIn, relationship, /^Save /],
+  ])("is the stored one after a save that seemed to fail on %s", async (_, page, relationship, button) => {
+    const user = userEvent.setup();
+    const handlers = checkinServer().handlers();
+    const { show } = renderWithApi(home, {
+      ...empty,
+      ...handlers,
+      "coaching.status": () => ({ coach: null, relationship }),
+      "checkin.saveDay": (input: never) => {
+        handlers["checkin.saveDay"](input);
+        throw new Error("down");
       },
     });
     expect(await screen.findByText("No data")).toBeVisible();
-    show(<ProgressPage />);
-    await user.type(await screen.findByLabelText("Weight"), "81.5");
-    await user.click(button());
-    await waitFor(() => expect(logs).toHaveLength(1));
-    show(<HomePage />);
+    show(page);
+    await user.type(await screen.findByLabelText("Weight (kg)"), "81.5");
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(await screen.findByText(/^Can't reach the server/)).toBeVisible();
+    show(home);
     expect(await screen.findByText("81.5 kg")).toBeVisible();
-  });
-
-  it.each(["0", "0.001", "1000"])("can't be %s", async (value) => {
-    const user = userEvent.setup();
-    renderWithApi(<ProgressPage />, empty);
-    await user.type(await screen.findByLabelText("Weight"), value);
-    expect(button()).toBeDisabled();
-    expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(
-      "Enter a weight from 0.01 to 999.99."
-    );
+    toast.dismiss();
   });
 });
 

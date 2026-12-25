@@ -119,6 +119,7 @@ export const matrix: Matrix = {
   "coaching.end": ({ relationshipId }) => ({ relationshipId }),
 
   "checkin.week": ({ date, today }) => ({ date, today }),
+  "checkin.latestWeight": () => undefined,
   "checkin.saveDay": ({ today }) => ({
     date: today,
     values: {
@@ -187,8 +188,6 @@ export const matrix: Matrix = {
     command: { type: "SkipSet", sessionSetId },
   }),
 
-  "progress.logBodyWeight": () => ({ weight: 80 }),
-  "progress.getBodyWeightHistory": () => ({ limit: 100 }),
   "progress.getOneRM": ({ exerciseId }) => ({ exerciseId }),
   "progress.getVolumeProgression": ({ exerciseId }) => ({ exerciseId }),
   "progress.getStrengthStandards": ({ exerciseId }) => ({ exerciseId }),
