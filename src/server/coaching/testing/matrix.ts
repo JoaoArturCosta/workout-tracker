@@ -80,6 +80,8 @@ export const matrix: Matrix = {
 
   "coach.training.log": ({ clientId, date }) => ({ clientId, until: date }),
 
+  "coach.checkins.week": ({ clientId, date }) => ({ clientId, date }),
+
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({
     relationshipId,
@@ -115,6 +117,32 @@ export const matrix: Matrix = {
     medication: "Changed",
   }),
   "coaching.end": ({ relationshipId }) => ({ relationshipId }),
+
+  "checkin.week": ({ date, today }) => ({ date, today }),
+  "checkin.latestWeight": () => undefined,
+  "checkin.saveDay": ({ today }) => ({
+    date: today,
+    values: {
+      weightKg: 81.25,
+      caloriesKcal: 1,
+      proteinG: 1,
+      carbsG: 1,
+      fatG: 1,
+      sleepHours: 1.5,
+      steps: 1,
+      cardioMinutes: 1,
+    },
+  }),
+  "checkin.saveWeek": ({ lastWeek }) => ({
+    weekStart: lastWeek,
+    adherence: 1,
+    hunger: 1,
+    sleepQuality: 1,
+    energy: 1,
+    stress: 1,
+    drive: 1,
+    summary: "Changed",
+  }),
 
   "exercise.getAll": () => ({}),
   "exercise.create": () => ({ name: "Row", muscleGroup: "back" }),
@@ -160,8 +188,6 @@ export const matrix: Matrix = {
     command: { type: "SkipSet", sessionSetId },
   }),
 
-  "progress.logBodyWeight": () => ({ weight: 80 }),
-  "progress.getBodyWeightHistory": () => ({ limit: 100 }),
   "progress.getOneRM": ({ exerciseId }) => ({ exerciseId }),
   "progress.getVolumeProgression": ({ exerciseId }) => ({ exerciseId }),
   "progress.getStrengthStandards": ({ exerciseId }) => ({ exerciseId }),

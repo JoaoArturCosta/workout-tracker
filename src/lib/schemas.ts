@@ -60,8 +60,6 @@ export const MuscleGroupEnum = z.enum([
   "core",
 ]);
 
-export const WeightUnitEnum = z.enum(["kg", "lbs"]);
-
 // Exercise Schemas
 export const ExerciseSchema = z.object({
   id: z.string().uuid(),
@@ -158,10 +156,6 @@ export const TemplateExerciseSchema = TemplateExerciseSchemaBase.superRefine(
 export const TEMPLATE_NAME_MAX = 50;
 /** The `updatedAt` of the template that a page shows, as the API answered it. */
 export const OpenedAtSchema = z.string().datetime().transform((at) => new Date(at));
-
-/** The column holds five digits, two of them decimals. */
-export const BODY_WEIGHT_MIN = 0.01;
-export const BODY_WEIGHT_MAX = 999.99;
 
 export const CreateTemplateExerciseSchema = TemplateExerciseSchemaBase.omit({
   id: true,
@@ -274,20 +268,6 @@ export const CreateWorkoutSessionSchema = WorkoutSessionSchema.omit({
   exercises: true,
 });
 
-// Body Weight Schemas
-export const BodyWeightLogSchema = z.object({
-  id: z.string().uuid(),
-  userId: z.string().uuid(),
-  weight: z.number().positive().max(1000),
-  unit: WeightUnitEnum.default("kg"),
-  loggedAt: z.string().datetime().or(z.date()),
-});
-
-export const CreateBodyWeightLogSchema = BodyWeightLogSchema.omit({
-  id: true,
-  loggedAt: true,
-});
-
 // Progress Schemas
 export const ProgressCalculationSchema = z.object({
   oneRepMax: z.number().positive(),
@@ -324,13 +304,10 @@ export type SessionExercise = z.infer<typeof SessionExerciseSchema>;
 export type SessionSet = z.infer<typeof SessionSetSchema>;
 export type CreateSessionSet = z.infer<typeof CreateSessionSetSchema>;
 export type UpdateSessionSet = z.infer<typeof UpdateSessionSetSchema>;
-export type BodyWeightLog = z.infer<typeof BodyWeightLogSchema>;
-export type CreateBodyWeightLog = z.infer<typeof CreateBodyWeightLogSchema>;
 export type ProgressCalculation = z.infer<typeof ProgressCalculationSchema>;
 export type ExerciseFilter = z.infer<typeof ExerciseFilterSchema>;
 export type ProgressQuery = z.infer<typeof ProgressQuerySchema>;
 export type MuscleGroup = z.infer<typeof MuscleGroupEnum>;
-export type WeightUnit = z.infer<typeof WeightUnitEnum>;
 export type WorkoutStatus = z.infer<typeof WorkoutStatusEnum>;
 export type SetStatus = z.infer<typeof SetStatusEnum>;
 export type WorkoutMode = z.infer<typeof WorkoutModeEnum>;

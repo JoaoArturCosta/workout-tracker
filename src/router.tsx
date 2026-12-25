@@ -2,7 +2,7 @@ import { createRouter } from "@tanstack/react-router";
 
 import { AppLoading } from "@/components/app-loading";
 import { NotFound } from "@/components/not-found";
-import { appWasReplaced } from "@/lib/app-update";
+import { mustReload } from "@/lib/app-update";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -24,9 +24,15 @@ export function getRouter() {
       if (!route.isRoot) route.options.ssr = false;
     }
     router.subscribe("onBeforeNavigate", ({ toLocation, pathChanged }) => {
-      if (pathChanged && appWasReplaced()) {
+      if (pathChanged && mustReload()) {
         window.location.assign(toLocation.href);
       }
+    });
+    // A new version removes the scripts of this one. While a check-in is not saved
+    // the app does not reload, so it needs those of every page by then.
+    router.subscribe("onResolved", ({ toLocation }) => {
+      if (toLocation.pathname !== "/check-in") return;
+      for (const route of Object.values(router.routesById)) void router.loadRouteChunk(route);
     });
   }
   return router;

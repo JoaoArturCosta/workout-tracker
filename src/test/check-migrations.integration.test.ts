@@ -79,6 +79,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-migrations", () => {
     });
   });
 
+  it("with --only, passes only when that one is all there is to apply", async () => {
+    const drop: Entries[number] = [4000, "0003_drop"];
+    const only = () => run("--before", "--only", "0003_drop");
+    write(first);
+    await apply();
+
+    // The one that must come first, before the deploy, is still to apply.
+    write([...first, [3000, "0002_c"], drop]);
+    expect(await run("--before")).toMatchObject({ code: 0 });
+    expect(await only()).toMatchObject({
+      code: 1,
+      text: expect.stringContaining("Expected only 0003_drop to apply. To apply: 0002_c, 0003_drop"),
+    });
+
+    write([...first, [3000, "0002_c"]]);
+    await apply();
+    expect(await only()).toMatchObject({
+      code: 1,
+      text: expect.stringContaining("Expected only 0003_drop to apply. To apply: none"),
+    });
+    write([...first, [3000, "0002_c"], drop]);
+    expect(await only()).toMatchObject({
+      code: 0,
+      text: expect.stringContaining("OK: 3 applied, 1 to apply: 0003_drop"),
+    });
+    expect(await run("--before", "--only", "0002_c")).toMatchObject({ code: 1 });
+
+    await apply();
+    expect(await only()).toMatchObject({ code: 1 });
+  });
+
   it("finds the migration that Drizzle would skip without a word", async () => {
     write(first);
     await apply();
@@ -165,14 +196,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-migrations", () => {
     expect(code).toBe(0);
   });
 
-  it.each([[[]], [["--before", "--after"]], [["--befor"]], [["--before", "extra"]]])(
-    "refuses the arguments %j",
-    async (argv) => {
-      const { code, text } = await run(...argv);
-      expect(code).toBe(1);
-      expect(text).toContain("Usage:");
-    }
-  );
+  it.each([
+    [[]],
+    [["--before", "--after"]],
+    [["--befor"]],
+    [["--before", "extra"]],
+    [["--before", "--only"]],
+    [["--only", "0000_a"]],
+    [["--after", "--only", "0000_a"]],
+  ])("refuses the arguments %j", async (argv) => {
+    const { code, text } = await run(...argv);
+    expect(code).toBe(1);
+    expect(text).toContain("Usage:");
+  });
 });
 
 it("needs its own variable and never falls back", async () => {

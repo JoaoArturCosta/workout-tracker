@@ -1,6 +1,7 @@
 import { useState, type ComponentType } from "react";
 import { useTranslations } from "use-intl";
 
+import { CheckinsTab } from "@/components/checkins/checkins-tab";
 import { ProfileTab } from "@/components/coaching/profile-tab";
 import { ProgrammeTab } from "@/components/coaching/programme-tab";
 import { TrainingTab } from "@/components/coaching/training-tab";
@@ -21,6 +22,7 @@ const CLIENT_TABS: readonly ClientTab[] = [
   { id: "programme", label: "programme", Panel: ProgrammeTab },
   { id: "training", label: "training", Panel: TrainingTab },
   { id: "profile", label: "profile", Panel: ProfileTab },
+  { id: "checkins", label: "checkins", Panel: CheckinsTab },
 ];
 
 export function ClientTabs({

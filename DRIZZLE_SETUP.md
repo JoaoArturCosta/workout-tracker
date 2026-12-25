@@ -41,7 +41,7 @@ export default {
 Complete Drizzle schema definitions including:
 
 - **8 core tables** with proper relationships
-- **Type-safe enums** (muscle_group, weight_unit)
+- **Type-safe enums** (muscle_group, workout_status)
 - **Indexes** for performance optimization
 - **Foreign key constraints** with cascade deletes
 - **Auto-generated types** for TypeScript

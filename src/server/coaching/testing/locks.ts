@@ -12,3 +12,12 @@ export async function untilBlockedBy(pool: Pool, pid: number) {
   }
   throw new Error("Nobody waited for the lock");
 }
+
+/** Makes the statement fail that waits for a lock of `pid`: its connection is lost. */
+export async function failBlockedBy(pool: Pool, pid: number) {
+  await untilBlockedBy(pool, pid);
+  await pool.query(
+    "select pg_terminate_backend(pid) from pg_stat_activity where $1 = any(pg_blocking_pids(pid))",
+    [pid]
+  );
+}

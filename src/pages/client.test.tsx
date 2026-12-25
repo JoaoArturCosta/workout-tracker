@@ -6,6 +6,7 @@ import { ClientTabs } from "@/components/coaching/client-tabs";
 import { ProfileTab } from "@/components/coaching/profile-tab";
 import { toast } from "@/components/ui/toast";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
+import { checkinServer } from "@/test/checkins";
 import { English, Marked, Portuguese, render, untranslatedText } from "@/test/locale";
 import ClientPage from "./client";
 
@@ -57,10 +58,10 @@ describe("the page of a client", () => {
     expect(screen.getByText("Monday")).toBeVisible();
     expect(request).toHaveBeenCalledWith("coach.clients.get", { clientId: "c-ines" });
     const tabs = screen.getAllByRole("tab").map(({ textContent }) => textContent);
-    expect(tabs).toEqual(["Programme", "Training", "Profile"]);
+    expect(tabs).toEqual(["Programme", "Training", "Profile", "Check-ins"]);
     expect(await screen.findByText(/^This client has no templates yet/)).toBeVisible();
     // The other tabs ask when they are opened.
-    for (const path of ["coach.training.log", "coach.clients.profile"]) {
+    for (const path of ["coach.training.log", "coach.clients.profile", "coach.checkins.week"]) {
       expect(request).not.toHaveBeenCalledWith(path, expect.anything());
     }
     await userEvent.click(screen.getByRole("tab", { name: "Profile" }));
@@ -118,16 +119,32 @@ it("shows nothing of the client once a tab learns that the coaching has ended", 
   expect(screen.queryByRole("tab")).toBeNull();
 });
 
+it("shows nothing of the client once the check-ins say that the coaching has ended", async () => {
+  let ended = false;
+  const answer = (value: unknown) => () => (ended ? refuse(404, "CLIENT_NOT_FOUND") : value);
+  open({
+    "coach.clients.get": answer(ines),
+    "coach.checkins.week": answer(checkinServer().clientWeek("2027-02-03")),
+  });
+  const tab = await screen.findByRole("tab", { name: "Check-ins" });
+  ended = true;
+  await userEvent.click(tab);
+  await waitFor(() => expect(screen.queryByText("ines@people.invalid")).toBeNull());
+  expect(screen.getByText(/^This person is not your client/)).toBeVisible();
+  expect(screen.queryByRole("tab")).toBeNull();
+});
+
 it("keeps what the coach typed about a client while they look at another tab", async () => {
   const user = userEvent.setup();
   open({
     "coach.clients.get": () => ines,
     "coach.training.log": () => ({ weeks: [], hasEarlier: false, workouts: [] }),
+    "coach.checkins.week": () => checkinServer().clientWeek("2027-02-03"),
   });
   await user.click(await screen.findByRole("tab", { name: "Profile" }));
   await user.type(await screen.findByLabelText("Private notes"), "Prefere manhãs");
   await user.type(screen.getByLabelText("Steps per day"), "8000");
-  for (const name of ["Training", "Programme"]) {
+  for (const name of ["Training", "Programme", "Check-ins"]) {
     await user.click(screen.getByRole("tab", { name }));
     expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("textbox")).toBeNull();

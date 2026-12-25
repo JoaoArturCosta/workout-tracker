@@ -21,9 +21,12 @@ import {
 import { relations, sql } from "drizzle-orm";
 
 import {
+  CHECKIN_DATE_LIMIT,
+  DAY_LIMITS,
   EFFECTIVE_FROM_LIMIT,
   INTAKE_LIMITS,
   NOTES_LIMITS,
+  SCORE_LIMITS,
   TARGET_LIMITS,
   type Limit,
   type NumberLimit,
@@ -39,7 +42,6 @@ export const muscleGroupEnum = pgEnum("muscle_group", [
   "core",
 ]);
 
-export const weightUnitEnum = pgEnum("weight_unit", ["kg", "lbs"]);
 export const workoutStatusEnum = pgEnum("workout_status", [
   "Active",
   "Completed",
@@ -548,24 +550,6 @@ export const deliveryEvents = pgTable(
 );
 deliveryEvents.enableRLS();
 
-// Body weight logs table
-export const bodyWeightLogs = pgTable(
-  "body_weight_logs",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    weight: decimal("weight", { precision: 5, scale: 2 }).notNull(),
-    unit: weightUnitEnum("unit").default("kg"),
-    loggedAt: timestamp("logged_at").defaultNow().notNull(),
-  },
-  (table) => ({
-    userIdIdx: index("idx_body_weight_logs_user_id").on(table.userId),
-  })
-);
-bodyWeightLogs.enableRLS();
-
 /** A user is a Coach if and only if this row exists. */
 export const coachProfiles = pgTable("coach_profiles", {
   userId: uuid("user_id")
@@ -817,6 +801,74 @@ export const dailyTargets = pgTable(
 );
 dailyTargets.enableRLS();
 
+/**
+ * What a client logged for one of their own days. It is theirs and not of one
+ * relationship: a coach reads the days from the start date on.
+ */
+export const dailyCheckins = pgTable(
+  "daily_checkins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The date where the client was, as their device named it. */
+    localDate: date("local_date").notNull(),
+    weightKg: limitedDecimal("weight_kg", DAY_LIMITS.weightKg),
+    caloriesKcal: integer("calories_kcal"),
+    proteinG: integer("protein_g"),
+    carbsG: integer("carbs_g"),
+    fatG: integer("fat_g"),
+    sleepHours: limitedDecimal("sleep_hours", DAY_LIMITS.sleepHours),
+    steps: integer("steps"),
+    cardioMinutes: integer("cardio_minutes"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    dayUniqueIdx: uniqueIndex("uq_daily_checkins_day").on(table.userId, table.localDate),
+    rangeCheck: rangeCheck("daily_checkins_range_check", table, {
+      localDate: CHECKIN_DATE_LIMIT,
+      ...DAY_LIMITS,
+    }),
+  })
+);
+dailyCheckins.enableRLS();
+
+/**
+ * What a client answered about one Coaching week. A row exists once it was sent. The
+ * input needs every score, and the columns do not: a failed not-null prints the row.
+ */
+export const weeklyCheckins = pgTable(
+  "weekly_checkins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    /** The first day of that Coaching week. */
+    weekStart: date("week_start").notNull(),
+    adherence: smallint("adherence"),
+    hunger: smallint("hunger"),
+    sleepQuality: smallint("sleep_quality"),
+    energy: smallint("energy"),
+    stress: smallint("stress"),
+    drive: smallint("drive"),
+    summary: text("summary"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    weekUniqueIdx: uniqueIndex("uq_weekly_checkins_week").on(
+      table.relationshipId,
+      table.weekStart
+    ),
+    rangeCheck: rangeCheck("weekly_checkins_range_check", table, {
+      weekStart: CHECKIN_DATE_LIMIT,
+      ...SCORE_LIMITS,
+    }),
+  })
+);
+weeklyCheckins.enableRLS();
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
@@ -825,7 +877,6 @@ export const usersRelations = relations(users, ({ many }) => ({
   workoutTemplates: many(workoutTemplates),
   workoutSessions: many(workoutSessions),
   workoutDevices: many(workoutDevices),
-  bodyWeightLogs: many(bodyWeightLogs),
 }));
 
 export const accountsRelations = relations(accounts, ({ one }) => ({
@@ -1003,13 +1054,6 @@ export const deliveryEventsRelations = relations(deliveryEvents, ({ one }) => ({
   }),
 }));
 
-export const bodyWeightLogsRelations = relations(bodyWeightLogs, ({ one }) => ({
-  user: one(users, {
-    fields: [bodyWeightLogs.userId],
-    references: [users.id],
-  }),
-}));
-
 // Export types
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
@@ -1049,9 +1093,6 @@ export type NewReadinessAttempt = typeof readinessAttempts.$inferInsert;
 
 export type DeliveryEvent = typeof deliveryEvents.$inferSelect;
 export type NewDeliveryEvent = typeof deliveryEvents.$inferInsert;
-
-export type BodyWeightLog = typeof bodyWeightLogs.$inferSelect;
-export type NewBodyWeightLog = typeof bodyWeightLogs.$inferInsert;
 
 export type CoachProfile = typeof coachProfiles.$inferSelect;
 export type NewCoachProfile = typeof coachProfiles.$inferInsert;

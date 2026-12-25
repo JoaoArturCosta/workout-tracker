@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { useLocaleChoice } from "@/components/locale-provider";
-import { formatDate, formatDecimal } from "@/lib/i18n/format";
+import { formatDate, formatPlainDate } from "@/lib/i18n/format";
 import { useSession } from "@/lib/session-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CheckinCard } from "@/components/checkins/checkin-card";
 import { CoachCard } from "@/components/coaching/coach-card";
+import { useFieldText } from "@/components/coaching/profile-fields";
 import { ReadStatus } from "@/components/read-status";
 import { StoredWorkouts } from "@/components/sessions/stored-workouts";
 import { SignInRequired } from "@/components/sign-in-required";
@@ -15,8 +17,10 @@ import {
   CardSkeleton,
   StatCardSkeleton,
 } from "@/components/ui/loading-skeleton";
+import { useDeviceDate } from "@/hooks/use-device-date";
 import { useSignIn } from "@/hooks/use-sign-in";
 import { useStartWorkout } from "@/hooks/use-start-workout";
+import { DAY_LIMITS } from "@/lib/coaching/limits";
 import { api } from "@/lib/trpc";
 import type { Template, TemplateExercise, Session } from "@/lib/types";
 import {
@@ -38,6 +42,8 @@ export default function HomePage() {
   const muscleGroup = useTranslations("muscleGroup");
   const workoutStatus = useTranslations("workoutStatus");
   const { locale } = useLocaleChoice();
+  const text = useFieldText();
+  const [today] = useDeviceDate();
   const auth = useSession();
   const signIn = useSignIn();
   const { data: session, status } = auth;
@@ -62,11 +68,11 @@ export default function HomePage() {
   );
   const recentSession = recentQuery.data;
 
-  const weightQuery = api.progress.getBodyWeightHistory.useQuery(
-    { limit: 1 },
+  const weightQuery = api.checkin.latestWeight.useQuery(
+    undefined,
     { enabled: !!session, staleTime: 10 * 60 * 1000 } // Cache for 10 minutes
   );
-  const currentWeight = weightQuery.data?.[0];
+  const latestWeight = weightQuery.data;
 
   const weekQuery = api.progress.getSessionHistory.useQuery(
     { timeframe: "week", limit: 50 },
@@ -214,6 +220,7 @@ export default function HomePage() {
       </div>
 
       <StoredWorkouts />
+      <CheckinCard />
       <CoachCard userId={session.user.id} />
 
       {/* Quick Stats */}
@@ -286,13 +293,17 @@ export default function HomePage() {
               </CardHeader>
               <CardContent>
                 <div className="text-lg sm:text-xl font-bold">
-                  {currentWeight
-                    ? `${formatDecimal(locale, currentWeight.weight)} ${currentWeight.unit}`
-                    : weightQuery.data
+                  {latestWeight
+                    ? text.value("weightKg", DAY_LIMITS.weightKg, latestWeight.weightKg)
+                    : latestWeight === null
                       ? t("noData")
                       : "—"}
                 </div>
-                <p className="text-xs text-muted-foreground">{t("bodyWeight")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {latestWeight && latestWeight.date !== today
+                    ? t("bodyWeightOn", { date: formatPlainDate(locale, latestWeight.date) })
+                    : t("bodyWeight")}
+                </p>
               </CardContent>
             </Card>
           </>

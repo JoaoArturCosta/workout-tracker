@@ -21,11 +21,12 @@ export function localDateIn(timeZone: string, now: Date): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+/** The weekday of `date`: 1 is Monday and 7 is Sunday. */
+export const weekdayOf = (date: string) => new Date(parse(date)).getUTCDay() || 7;
+
 /** The latest Check-in day on or before `date`. `checkinWeekday`: 1 is Monday. */
-export function weekStartOf(date: string, checkinWeekday: number): string {
-  const weekday = new Date(parse(date)).getUTCDay();
-  return addDays(date, -((weekday - checkinWeekday + 7) % 7));
-}
+export const weekStartOf = (date: string, checkinWeekday: number) =>
+  addDays(date, -((weekdayOf(date) - checkinWeekday + 7) % 7));
 
 /** The number of the week that holds `date`. The week of the start date is the first. */
 export const weekIndexOf = (date: string, startDate: string, checkinWeekday: number) =>

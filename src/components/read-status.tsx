@@ -18,7 +18,9 @@ interface ReadStatusProps {
     | "profile"
     | "clientProfile"
     | "programme"
-    | "training";
+    | "training"
+    | "checkin"
+    | "clientCheckins";
   query: {
     data: unknown;
     isError: boolean;

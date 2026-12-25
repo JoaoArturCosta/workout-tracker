@@ -38,7 +38,9 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Coaching](./coaching.md): invite, consent, sign-in, the client list, ending, inviting again, a person without a coach.
 - [Coached programme](./coaching-programme.md): a coach's templates for a client, the badge, the training log by week, refused saves. Needs `$V seed coaching`.
 - [Client profile and Daily targets](./client-profile.md): intake, targets for two weeks, private notes, a week that passed, ending.
+- [Daily and weekly check-in](./check-in.md): today on a phone, a missed day, a stopped server, the weekly form, the coach's view, a spreadsheet.
 - [App updates](./updates.md): a new page in an old tab, unknown addresses.
-- [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
+- [Body weight](./body-weight.md): on Progress without a coach, in the check-in with one, the latest one on Home, no connection, an old tab.
+- [Progress and history](./progress.md): totals, history, exercise analytics, a weight, a save that fails.
 
 Not mapped yet: custom exercises.

@@ -1,5 +1,5 @@
-// What a client profile, a coach's notes and Daily targets may hold. The input
-// schemas and the checks of the tables are both built from this, so Postgres never
+// What a client profile, a coach's notes, Daily targets and check-ins may hold. The
+// input schemas and the checks of the tables are both built from this, so Postgres never
 // refuses what an input accepted: its log would then print the whole row.
 
 /** `decimals`: how many the column keeps. Both ends are allowed. */
@@ -55,3 +55,34 @@ export const TARGET_LIMITS = {
   workoutsWeek: whole(0, 21),
   waterL: { min: 0, max: 20, decimals: 1 },
 } as const satisfies Record<string, NumberLimit>;
+
+/** The date of a check-in, for a day and for the first day of a week. */
+export const CHECKIN_DATE_LIMIT = DATE;
+/** What a client logs for one day. */
+export const DAY_LIMITS = {
+  weightKg: { min: 20, max: 400, decimals: 2 },
+  caloriesKcal: whole(0, 20_000),
+  proteinG: whole(0, 2000),
+  carbsG: whole(0, 2000),
+  fatG: whole(0, 2000),
+  sleepHours: { min: 0, max: 24, decimals: 1 },
+  steps: whole(0, 100_000),
+  cardioMinutes: whole(0, 1440),
+} as const satisfies Record<string, NumberLimit>;
+
+const SCORE = whole(0, 10);
+/** How a client rates one Coaching week. */
+export const SCORE_LIMITS = {
+  adherence: SCORE,
+  hunger: SCORE,
+  sleepQuality: SCORE,
+  energy: SCORE,
+  stress: SCORE,
+  drive: SCORE,
+} as const satisfies Record<string, NumberLimit>;
+export const WEEKLY_NOTE_LIMIT: TextLimit = { maxLength: 5000 };
+/** All that a client answers about a week. */
+export const WEEKLY_LIMITS = {
+  ...SCORE_LIMITS,
+  summary: WEEKLY_NOTE_LIMIT,
+} as const satisfies Record<string, Limit>;

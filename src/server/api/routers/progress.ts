@@ -2,12 +2,10 @@ import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import {
-  bodyWeightLogs,
   sessionExercises,
   sessionSets,
   workoutSessions,
 } from "@/lib/db/schema";
-import { BODY_WEIGHT_MAX, BODY_WEIGHT_MIN } from "@/lib/schemas";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { summarizeCompletedSets } from "@/server/workouts/progress-analytics";
 
@@ -15,7 +13,7 @@ const TimeframeSchema = z.enum(["week", "month", "year", "all"]);
 
 /** Only rows from the timeframe on. No condition for all time. */
 const since = (
-  column: typeof workoutSessions.startTime | typeof bodyWeightLogs.loggedAt,
+  column: typeof workoutSessions.startTime,
   timeframe: z.infer<typeof TimeframeSchema> = "all"
 ) => {
   if (timeframe === "all") return undefined;
@@ -28,46 +26,6 @@ const since = (
 const round = (value: number) => Math.round(value * 100) / 100;
 
 export const progressRouter = createTRPCRouter({
-  logBodyWeight: protectedProcedure
-    .input(
-      z.object({
-        weight: z.number().min(BODY_WEIGHT_MIN).max(BODY_WEIGHT_MAX),
-        unit: z.enum(["kg", "lbs"]).default("kg"),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const [result] = await ctx.db
-        .insert(bodyWeightLogs)
-        .values({
-          userId: ctx.session.user.id,
-          weight: input.weight.toString(),
-          unit: input.unit,
-        })
-        .returning();
-      return result;
-    }),
-
-  getBodyWeightHistory: protectedProcedure
-    .input(
-      z.object({
-        timeframe: TimeframeSchema.optional(),
-        limit: z.number().int().min(1).max(100).default(50),
-      })
-    )
-    .query(async ({ input, ctx }) => {
-      return ctx.db
-        .select()
-        .from(bodyWeightLogs)
-        .where(
-          and(
-            eq(bodyWeightLogs.userId, ctx.session.user.id),
-            since(bodyWeightLogs.loggedAt, input.timeframe)
-          )
-        )
-        .orderBy(desc(bodyWeightLogs.loggedAt))
-        .limit(input.limit);
-    }),
-
   getOneRM: protectedProcedure
     .input(z.object({ exerciseId: z.string().uuid() }))
     .query(async ({ input, ctx }) => {

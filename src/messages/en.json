@@ -111,6 +111,16 @@
       "loading": "Loading the profile…",
       "failed": "Could not load this profile."
     },
+    "checkin": {
+      "offline": "You are offline. Your check-in opens only with a connection.",
+      "loading": "Loading your check-in…",
+      "failed": "Could not load your check-in."
+    },
+    "clientCheckins": {
+      "offline": "You are offline. A client's check-ins open only with a connection.",
+      "loading": "Loading the check-ins…",
+      "failed": "Could not load these check-ins."
+    },
     "tryAgain": "Try again"
   },
   "home": {
@@ -138,6 +148,7 @@
     "minutesPerSession": "minutes per session",
     "currentWeight": "Current Weight",
     "bodyWeight": "Body weight",
+    "bodyWeightOn": "Body weight on {date}",
     "noData": "No data",
     "quickActions": "Quick Actions",
     "startNewWorkout": "Start New Workout",
@@ -151,6 +162,11 @@
     "recentActivity": "Recent Activity",
     "day": "Day {day}",
     "minutes": "{minutes}min"
+  },
+  "bodyWeight": {
+    "title": "Body weight",
+    "oneADay": "One weight a day. If you save again today, it replaces the first.",
+    "inCheckin": "Your weight is part of your check-in."
   },
   "muscleGroup": {
     "chest": "chest",
@@ -276,6 +292,7 @@
     "blockedNotFound": "The server rejected an offline change: Workout not found.",
     "blockedInvalid": "The server rejected an offline change, because it does not fit this workout.",
     "blockedUnsent": "An offline change could not be saved on the server.",
+    "writeBusy": "The server is busy, so nothing was changed. Try again.",
     "notACoach": "Only a coach can do this.",
     "clientNotFound": "This person is not your client, or the coaching has ended.",
     "ownInvite": "You can't accept your own invite.",
@@ -289,6 +306,10 @@
     "inviteChanged": "Your coach changed this invite. Read it again before you accept.",
     "checkinDayFixed": "The Check-in day of a former client can't change.",
     "targetsWeekPassed": "This week has passed, so its targets can't change. Choose a week and save again.",
+    "checkinDayNotOpen": "This day can't be changed now. Choose one of the open days.",
+    "deviceDateWrong": "Your weight was not saved, because the date on this device seems to be wrong. Correct it and try again.",
+    "checkinWeekNotOpen": "The check-in for this week can't be sent now.",
+    "checkinWeekIncomplete": "This week was not sent yet. Fill in every score to send it.",
     "signInFailed": "Could not start the sign-in. Check your connection and try again."
   },
   "workoutList": {
@@ -530,11 +551,11 @@
     "identity": "your name and email;",
     "training": "your training: all your templates, including archived ones, your own exercises, and your workouts from {date};",
     "profile": "your profile: birth year, height, goal, target weight and its date, activity level, allergies, foods you avoid, food restrictions and medication;",
-    "logs": "what you log from {date}: body weight, calories and macros, sleep, steps and cardio;",
-    "checkins": "your weekly check-ins: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
+    "logs": "your daily entries dated {date} or later, including any you already made: body weight, calories and macros, sleep, steps and cardio;",
+    "checkins": "your weekly check-ins from the week of {date}: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
     "writes": "They can write your programme, your daily targets and a weekly review. They also keep private notes about you, a plan name and a payment date, which you do not see.",
     "ending": "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
-    "returning": "You worked with {coach} before. Your earlier profile, check-ins and reviews become visible to them again. The templates they wrote for you become theirs to edit again.",
+    "returning": "You worked with {coach} before. Your earlier profile and reviews become visible to them again, and your check-ins from {date}. The templates they wrote for you become theirs to edit again.",
     "agree": "I agree to share this, including health information, with {coach}."
   },
   "clients": {
@@ -584,7 +605,8 @@
     "unnamed": "Client",
     "programme": "Programme",
     "training": "Training",
-    "profile": "Profile"
+    "profile": "Profile",
+    "checkins": "Check-ins"
   },
   "programme": {
     "intro": "Your client can start and copy the templates from you, but not change them. Only they can change their own.",
@@ -659,7 +681,16 @@
     "waterL": "Water",
     "planLabel": "Plan name",
     "nextPaymentDate": "Next payment date",
-    "notes": "Private notes"
+    "notes": "Private notes",
+    "weightKg": "Weight",
+    "cardioMinutes": "Cardio",
+    "adherence": "Adherence to the plan",
+    "hunger": "Hunger",
+    "sleepQuality": "Sleep quality",
+    "energy": "Energy",
+    "stress": "Stress",
+    "drive": "Drive",
+    "summary": "Notes"
   },
   "unit": {
     "cm": "cm",
@@ -697,5 +728,56 @@
     "inherited": "Next week keeps this week's targets until you save others.",
     "notesTitle": "Your notes",
     "notesHelp": "Only you see this. Your client does not."
+  },
+  "checkin": {
+    "signIn": "Sign in to log your check-in.",
+    "title": "Your check-in",
+    "noCoach": "You have no coach right now, so there is no check-in to fill in.",
+    "ended": "You have no coach right now, so your check-in is closed. You can log today's weight on Progress. What you typed here and did not save stays until you leave this page, so you can copy it.",
+    "home": "Back to home",
+    "day": "Day",
+    "dayState": "{day}{logged, select, yes {, logged} other {}}{unsaved, select, yes {, not saved} other {}}",
+    "saveDay": "Save {day}",
+    "steps": "Steps",
+    "target": "Target: {value}",
+    "cardioWeek": "Week total: {total}",
+    "cardioTarget": "Week total: {total}. Target: {target}",
+    "notShared": "This day is from before your coaching started on {date}. Your coach does not see it.",
+    "closed": "This day has closed. You can log {range}. What you typed is still here.",
+    "weekly": "Weekly check-in: {range}",
+    "weeklyHelp": "Rate the week from 0, the lowest, to 10, the highest. Your coach sees it.",
+    "weeklySent": "You sent this one. You can still correct it.",
+    "weeklyOver": "You did not send what you typed here. This week may have closed since then.",
+    "weeklyNote": "Notes for your coach",
+    "sendWeekly": "Send weekly check-in",
+    "saveWeekly": "Save weekly check-in",
+    "todayLogged": "Today is logged.",
+    "todayNotLogged": "You have not logged today yet.",
+    "open": "Open check-in"
+  },
+  "week": {
+    "title": "Week of {range}",
+    "help": "Each average counts only the days that have a value.",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "noDays": "No days",
+    "target": "Target: {target}",
+    "targetDifference": "Target: {target} ({difference})",
+    "weightChange": "Weight change",
+    "weightChangeHelp": "From the average of the week before",
+    "noWeightChange": "Needs a weight in this week and the one before",
+    "met": "Met",
+    "notMet": "Not met",
+    "notLogged": "Not logged here",
+    "countsFrom": "These numbers count only the days from {date}, which your coach sees.",
+    "before": "Week before",
+    "after": "Week after",
+    "changed": "Last changed on {date} at {time}",
+    "numbers": "Averages and totals",
+    "weekly": "Weekly check-in",
+    "notSent": "Not sent yet.",
+    "dayList": "Days",
+    "day": "Day",
+    "steps": "Steps",
+    "noDayLogged": "No day is logged in this week."
   }
 }

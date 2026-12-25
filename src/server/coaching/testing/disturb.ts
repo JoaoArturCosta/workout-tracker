@@ -42,6 +42,32 @@ const TARGETS = [
   // The day they were set.
   "updated_at",
 ];
+const DAYS = [
+  "local_date",
+  "weight_kg",
+  "calories_kcal",
+  "protein_g",
+  "carbs_g",
+  "fat_g",
+  "sleep_hours",
+  "steps",
+  "cardio_minutes",
+  // When they were changed last.
+  "updated_at",
+];
+const WEEKLY = [
+  "week_start",
+  "adherence",
+  "hunger",
+  "sleep_quality",
+  "energy",
+  "stress",
+  "drive",
+  "summary",
+  "updated_at",
+];
+// Only how many there are in a week.
+const WORKOUTS = ["user_id", "status", "start_time"];
 
 /**
  * What a `coach.*` answer may depend on, for the coach's own rows and those of an
@@ -109,10 +135,13 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
   client_profiles: INTAKE,
   coach_notes: ["plan_label", "next_payment_date", "notes"],
   daily_targets: TARGETS,
+  daily_checkins: DAYS,
+  weekly_checkins: WEEKLY,
 };
 
 /**
- * What a `coaching.*` answer may depend on, for a client's own Active relationship.
+ * What a `coaching.*` or `checkin.*` answer may depend on, for a client's own Active
+ * relationship and their own days and workouts.
  * Their coach's notes are not here, and neither is their own ended relationship.
  */
 const CLIENT_MAY_READ: Record<string, readonly string[]> = {
@@ -128,6 +157,9 @@ const CLIENT_MAY_READ: Record<string, readonly string[]> = {
   ],
   client_profiles: INTAKE,
   daily_targets: TARGETS,
+  daily_checkins: DAYS,
+  weekly_checkins: WEEKLY,
+  workout_sessions: WORKOUTS,
 };
 
 /**
@@ -149,7 +181,12 @@ const MAY_READ = {
 /** `athlete`: a client who reads their own templates. */
 export type Side = keyof typeof MAY_READ;
 /** Each row of these belongs to one relationship. */
-const OF_RELATIONSHIP = ["client_profiles", "coach_notes", "daily_targets"];
+const OF_RELATIONSHIP = [
+  "client_profiles",
+  "coach_notes",
+  "daily_targets",
+  "weekly_checkins",
+];
 
 // Far enough to pass today: an answer may say no more than whether a date is over.
 const FAR = sql.raw("interval '20 years'");
@@ -199,6 +236,14 @@ export function createDisturbance(
 
   /** Whether they may read the row, if they may read its table at all. */
   const mayRead = ({ table, row }: StoredRow, clients: Person[], everyInvite: boolean) => {
+    const text = JSON.stringify(row);
+    const held = markers.filter(({ values }) =>
+      values.some((value) => text.includes(value))
+    );
+    // First, because such a row can also belong to the right relationship, or name
+    // something of the client that the coach may read.
+    const isEarly = held.some(({ visibility }) => visibility === "beforeStart");
+    if (side === "coach" && isEarly) return false;
     if (OF_RELATIONSHIP.includes(table)) {
       return active.some(
         ({ id, client }) => id === row.relationship_id && clients.includes(client!)
@@ -212,6 +257,9 @@ export function createDisturbance(
         : [templateId, coachedTemplateId, formerTemplateId].includes(row.template_id as string);
     }
     if (side !== "coach") {
+      if (table === "daily_checkins" || table === "workout_sessions") {
+        return row.user_id === person[reader];
+      }
       return table === "coach_profiles"
         ? active.some(({ coach }) => person[coach] === row.user_id)
         : active.some(({ id }) => id === row.id);
@@ -222,15 +270,11 @@ export function createDisturbance(
       return mine && (everyInvite || clients.some((one) => row.client_id === person[one]));
     }
     if (table === "exercises" && row.user_id === person[reader]) return true;
-    const text = JSON.stringify(row);
-    const held = markers.filter(({ values }) =>
-      values.some((value) => text.includes(value))
-    );
-    // A workout from before the start, or a Discarded one, names a shared template
-    // and exercise too. What they may not read decides. The id of a relationship is no
-    // such thing: a Coached template names the one it was written in.
+    // A Discarded workout names a shared template and exercise too. What they may not
+    // read decides. The id of a relationship is no such thing: a Coached template names
+    // the one it was written in. This is not first: the coach's own notes are private.
     const isHidden = ({ visibility, about }: OwnedMarker) =>
-      !about && ["beforeStart", "private"].includes(visibility);
+      !about && visibility === "private";
     if (held.some(isHidden)) return false;
     return held.some(
       ({ owner, visibility, about }) =>

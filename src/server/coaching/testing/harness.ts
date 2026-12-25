@@ -2,8 +2,10 @@ import type { AnyProcedure, inferProcedureInput } from "@trpc/server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import { z } from "zod";
 
 import type { Database } from "@/lib/db";
+import { addDays } from "@/lib/coaching/weeks";
 import * as schema from "@/lib/db/schema";
 import { appRouter, type AppRouter } from "@/server/api/root";
 import { createTestContext, createUnauthenticatedTestContext } from "@/test/server-context";
@@ -60,18 +62,25 @@ export interface Ids extends AthleteIds {
   relationshipId: string;
   /** What the person who opens the link sees. */
   invite: { token: string; startDate: string; checkinWeekday: number };
-  /** The last date the coach may not read, then the first one they may. */
+  /**
+   * A date in the week before the start, the last one the coach may not read, the
+   * first one they may, then one in the week after, which is compared with the first.
+   */
   date: string;
   /** The first day of the current Coaching week of the client that is named. */
   weekStart: string;
   /** The version of the template that is named, so a change of it is not refused as old. */
   updatedAt: string;
+  /** The date now. Every caller can log it. */
+  today: string;
+  /** The first day of the caller's last whole Coaching week. */
+  lastWeek: string;
 }
 /** One input builder for each procedure. Leaving one out does not compile. */
 export type Matrix = {
   [P in ProcedurePath]: (
     ids: Ids
-  ) => P extends `coach.${string}` ? FullInputOf<P> : InputOf<P>;
+  ) => P extends `coach.${string}` | `checkin.${string}` ? FullInputOf<P> : InputOf<P>;
 };
 
 export type Caller = Person | "signedOut";
@@ -85,6 +94,13 @@ export interface Target {
   invite?: RelationshipName | "unknown";
   date?: string;
   template?: TemplateKind;
+  /** What the input leaves empty, of the fields that may be. */
+  empty?: EmptyField[];
+}
+/** A field that a schema lets be null or absent, by its path in the input. */
+export interface EmptyField {
+  field: string;
+  as: "null" | "absent";
 }
 /** Who wrote the template that a call names. */
 const TEMPLATES = {
@@ -145,6 +161,8 @@ export const WRITES: Partial<Record<ProcedurePath, string>> = {
   "coaching.profile.updateIntake": "client_profiles",
   "coach.clients.updateNotes": "coach_notes",
   "coach.clients.setTargets": "daily_targets",
+  "checkin.saveDay": "daily_checkins",
+  "checkin.saveWeek": "weekly_checkins",
 };
 
 /**
@@ -179,6 +197,19 @@ export function inviteProblem(invite: RelationshipName, caller: Person): string 
   return null;
 }
 
+/** Someone without a coach logs their own day, and reads the weight they logged last. */
+const CHECKIN_WITHOUT_COACH: readonly ProcedurePath[] = [
+  "checkin.saveDay",
+  "checkin.latestWeight",
+];
+/**
+ * What a client asks that needs an Active relationship. A new procedure of `checkin`
+ * does, until someone adds it above.
+ */
+const needsCoach = (path: ProcedurePath) =>
+  path === "coaching.profile.updateIntake" ||
+  (path.startsWith("checkin.") && !CHECKIN_WITHOUT_COACH.includes(path));
+
 /** The one refusal this call must get, or null if the caller has access. */
 export function requiredRefusal({ path, caller, target }: Call): string | null {
   if (caller === "signedOut" && !PUBLIC.includes(path)) return "UNAUTHORIZED";
@@ -195,13 +226,13 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
       : row?.client === caller && row.status === "Active";
     if (!mine) return "RELATIONSHIP_NOT_FOUND";
   }
-  if (path === "coaching.profile.updateIntake" && !activeOf(caller)) {
-    return "RELATIONSHIP_NOT_FOUND";
-  }
+  if (needsCoach(path) && !activeOf(caller)) return "RELATIONSHIP_NOT_FOUND";
   if (path.startsWith("coach.programme.") && target.athlete) {
     // The client is the caller's own by now, and the template or exercise may not be.
     const { athlete, client } = target;
     if (!target.template) {
+      // Without its exercises, the input names nothing of anyone.
+      if (target.empty?.some(({ field }) => field === "data.exercises")) return null;
       return athlete === client || athlete === caller ? null : "EXERCISE_NOT_AVAILABLE";
     }
     if (athlete !== client) return "TEMPLATE_NOT_FOUND";
@@ -279,6 +310,53 @@ function mayReceive(marker: OwnedMarker, one: Call) {
   return false;
 }
 
+/** A kind this does not know is an error, so that no field goes unseen. */
+const LEAVES = [z.ZodString, z.ZodNumber, z.ZodBoolean, z.ZodEnum, z.ZodLiteral];
+const emptyFields = (schema: z.ZodTypeAny, field = ""): EmptyField[] => {
+  const within = (name: string) => (field ? `${field}.${name}` : name);
+  if (schema instanceof z.ZodObject) {
+    return Object.entries(schema.shape as z.ZodRawShape).flatMap(([name, value]) =>
+      emptyFields(value, within(name))
+    );
+  }
+  if (schema instanceof z.ZodArray) return emptyFields(schema.element, within("0"));
+  if (schema instanceof z.ZodEffects) return emptyFields(schema.innerType(), field);
+  if (schema instanceof z.ZodNullable) {
+    return [{ field, as: "null" }, ...emptyFields(schema.unwrap(), field)];
+  }
+  if (schema instanceof z.ZodOptional) {
+    return [{ field, as: "absent" }, ...emptyFields(schema.unwrap(), field)];
+  }
+  if (schema instanceof z.ZodDefault) {
+    return [{ field, as: "absent" }, ...emptyFields(schema.removeDefault(), field)];
+  }
+  if (LEAVES.some((kind) => schema instanceof kind)) return [];
+  throw new Error(`Say which fields of a ${schema._def.typeName} may be empty, for ${field}`);
+};
+/** Where a field is, or null if something around it was left out. */
+const locate = (input: unknown, field: string) => {
+  const names = field.split(".");
+  const last = names.pop()!;
+  const parent = names.reduce<unknown>(
+    (value, name) => (value as Record<string, unknown> | null | undefined)?.[name],
+    input
+  );
+  return parent ? { parent: parent as Record<string, unknown>, last } : null;
+};
+const leaveEmpty = (input: unknown, fields: EmptyField[] = []): unknown => {
+  const copy = structuredClone(input);
+  for (const { field, as } of fields) {
+    const at = locate(copy, field);
+    if (at) at.parent[at.last] = as === "null" ? null : undefined;
+  }
+  return copy;
+};
+/** Empty in every line, because the other fields of the line leave no choice. */
+const EMPTY_BY_RULE = [
+  // A set of repetitions has no seconds.
+  "data.exercises.0.targetSeconds",
+];
+
 export const tables = Object.values(schema).filter((value) => is(value, PgTable));
 
 /** Every table that leads to `users` or `coaching_relationships`. */
@@ -300,9 +378,14 @@ export const personalTables = () => {
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 const DATE = /\d{4}-\d{2}-\d{2}(?!\d|-)/g;
 const PROBE_DATE = "1999-12-31";
-const DAY_BEFORE_START = new Date(Date.parse(START_DATE) - 86_400_000)
-  .toISOString()
-  .slice(0, 10);
+const DATE_IDS = ["date", "weekStart", "today", "lastWeek"];
+// One value for the whole run, also if it passes midnight. Yesterday is still open.
+const TODAY = new Date().toISOString().slice(0, 10);
+const DATES = [-7, -1, 0, 7].map((days) => addDays(START_DATE, days));
+const lastWeekOf = (caller: Caller) => {
+  const name = activeOf(caller);
+  return name ? addDays(currentWeek(name), -7) : START_DATE;
+};
 
 export interface StoredRow {
   table: string;
@@ -313,7 +396,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
   const { person, relationship, unknown, markers } = world;
   const definitions = appRouter._def.procedures as unknown as Record<
     string,
-    { _def: { type: "query" | "mutation" } }
+    { _def: { type: "query" | "mutation"; inputs: z.ZodTypeAny[] } }
   >;
   const isMutation = (path: ProcedurePath) => definitions[path]._def.type === "mutation";
 
@@ -322,7 +405,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     startDate: START_DATE,
     checkinWeekday: invite && invite !== "unknown" ? checkinWeekday(invite) : 1,
   });
-  const idsFor = (target: Target): Ids => {
+  const idsFor = (target: Target, caller: Caller): Ids => {
     const { client, relationship: row, athlete, invite } = target;
     const names: Partial<Ids> =
       athlete && athlete !== "unknown" ? world.athleteIds[athlete] : {};
@@ -331,6 +414,8 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
         if (key === "invite") return inviteFor(invite);
         if (key === "date") return target.date ?? START_DATE;
         if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
+        if (key === "today") return TODAY;
+        if (key === "lastWeek") return lastWeekOf(caller);
         if (key === "weekStart") {
           const name = activeOf(client);
           return name ? currentWeek(name) : START_DATE;
@@ -358,22 +443,53 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
           used.add(key);
           if (key === "invite") return inviteFor("unknown");
           if (key === "updatedAt") return TEMPLATE_UPDATED_AT.toISOString();
-          return key === "date" || key === "weekStart" ? PROBE_DATE : unknown;
+          return DATE_IDS.includes(key) ? PROBE_DATE : unknown;
         },
       })
     );
     return { used, input: JSON.stringify(input) ?? "" };
   };
 
+  const emptyFieldsOf = (path: ProcedurePath) =>
+    definitions[path]._def.inputs.flatMap((schema) => emptyFields(schema));
+
   /**
-   * What a line of the matrix wrote itself where the harness must choose: any
-   * id, and any date of a query that names a client.
+   * The ways to leave fields of an input empty. A procedure can do something else
+   * then, so a coaching one is also called with every field null that may be, and with
+   * every field absent. Where a rule between fields refuses that, one field at a time.
+   */
+  const emptiesOf = (path: ProcedurePath): EmptyField[][] => {
+    const input = matrix[path](idsFor({}, "client"));
+    const takes = (fields: EmptyField[]) =>
+      definitions[path]._def.inputs.every(
+        (schema) => schema.safeParse(leaveEmpty(input, fields)).success
+      );
+    if (!takes([])) throw new Error(`${path} refuses the input that its line builds`);
+    const fields = emptyFieldsOf(path);
+    return (["null", "absent"] as const).flatMap((as) => {
+      const all = fields.filter((one) => one.as === as);
+      if (all.length === 0) return [];
+      return takes(all) ? [all] : all.map((one) => [one]).filter(takes);
+    });
+  };
+
+  /**
+   * What a line of the matrix wrote itself where the harness must choose: any id, any
+   * date of a coaching query, and any field left empty.
    */
   const hardCoded = (path: ProcedurePath) => {
-    const { used, input } = probe(path);
+    const { input } = probe(path);
     const found = (input.match(UUID) ?? []).filter((id) => id !== unknown);
-    if (used.has("clientId") && !isMutation(path)) {
-      found.push(...(input.match(DATE) ?? []).filter((date) => date !== PROBE_DATE));
+    if (isCoaching(path)) {
+      if (!isMutation(path)) {
+        found.push(...(input.match(DATE) ?? []).filter((date) => date !== PROBE_DATE));
+      }
+      const built = matrix[path](idsFor({}, "client"));
+      const empty = emptyFieldsOf(path).filter(({ field }) => {
+        const at = locate(built, field);
+        return !EMPTY_BY_RULE.includes(field) && (!at || at.parent[at.last] == null);
+      });
+      found.push(...new Set(empty.map(({ field }) => `no ${field}`)));
     }
     return found;
   };
@@ -386,7 +502,7 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const vary = (more: Target[]) => {
       targets = targets.flatMap((target) => more.map((one) => ({ ...target, ...one })));
     };
-    used.delete("weekStart");
+    for (const key of ["weekStart", "today", "lastWeek"]) used.delete(key);
     if (used.delete("clientId")) vary(people.map((client) => ({ client })));
     if (used.delete("relationshipId")) {
       vary(
@@ -399,16 +515,19 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
       const open = relationships.filter(([, { status }]) => status === "Invited");
       vary([...open.map(([name]) => name), "unknown" as const].map((invite) => ({ invite })));
     }
-    if (used.delete("date")) vary([DAY_BEFORE_START, START_DATE].map((date) => ({ date })));
+    if (used.delete("date")) vary(DATES.map((date) => ({ date })));
     if (used.has("templateId")) {
       vary((Object.keys(TEMPLATES) as TemplateKind[]).map((template) => ({ template })));
     }
     if (used.size > 0) vary(people.map((athlete) => ({ athlete })));
+    if (isCoaching(path)) vary([{}, ...emptiesOf(path).map((empty) => ({ empty }))]);
     return targets;
   };
 
   const call = async ({ path, caller, target }: Call): Promise<Answer> => {
-    const input = JSON.stringify(matrix[path](idsFor(target)));
+    const input = JSON.stringify(
+      leaveEmpty(matrix[path](idsFor(target, caller)), target.empty)
+    );
     const url = `http://localhost/api/trpc/${path}`;
     const response = await fetchRequestHandler({
       endpoint: "/api/trpc",
@@ -470,8 +589,14 @@ export function createHarness(db: Database, world: World, matrix: Matrix) {
     const { caller, target } = one;
     if (caller === "signedOut") return false;
     if (one.path in WRITES || Object.values(WRITES).includes(table)) {
+      if (WRITES[one.path] !== table) return false;
+      // Only the day and the week that the matrix sends.
+      if (table === "daily_checkins") {
+        return row.user_id === person[caller] && row.local_date === TODAY;
+      }
+      if (table === "weekly_checkins" && row.week_start !== lastWeekOf(caller)) return false;
       const of = relationships.find(([name]) => relationship[name] === row.relationship_id);
-      return WRITES[one.path] === table && !!of && isBetween(of[0], one);
+      return !!of && isBetween(of[0], one);
     }
     const isConsent = table === "coaching_consents";
     // Accepting adds a consent and ending closes it. An invite changes none.

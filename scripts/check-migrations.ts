@@ -11,19 +11,24 @@ import { readTarget, Refusal, reportError } from "./read-target";
 // Drizzle skips a migration that is older than the last one applied, and still
 // prints success. Run this before and after `npm run db:migrate`. It only reads.
 
-const USAGE = `Usage: CHECK_MIGRATIONS_DATABASE_URL=... tsx scripts/check-migrations.ts --before | --after
+const USAGE = `Usage: CHECK_MIGRATIONS_DATABASE_URL=... tsx scripts/check-migrations.ts --before [--only <tag>] | --after
   --before  the database holds the first migrations of this code, and Drizzle
             will apply all the others
+  --only    with --before: that is this one migration, and nothing else
   --after   the database holds exactly the migrations of this code`;
 
-const readMoment = (argv: string[]) => {
+const readArguments = (argv: string[]) => {
   try {
-    const { before, after } = parseArgs({
+    const { before, after, only } = parseArgs({
       args: argv,
-      options: { before: { type: "boolean" }, after: { type: "boolean" } },
+      options: {
+        before: { type: "boolean" },
+        after: { type: "boolean" },
+        only: { type: "string" },
+      },
     }).values;
-    if (before === after) return null;
-    return before ? "before" : "after";
+    if (before === after || (after && only !== undefined)) return null;
+    return { moment: before ? "before" : "after", only };
   } catch {
     return null;
   }
@@ -73,11 +78,12 @@ export async function checkMigrations(
   print: (line: string) => void,
   folder = path.join(import.meta.dirname, "../drizzle")
 ): Promise<number> {
-  const moment = readMoment(argv);
-  if (!moment) {
+  const asked = readArguments(argv);
+  if (!asked) {
     print(USAGE);
     return 1;
   }
+  const { moment, only } = asked;
   try {
     const client = readTarget("CHECK_MIGRATIONS_DATABASE_URL", address, print);
     const journal = readJournal(folder);
@@ -93,6 +99,7 @@ export async function checkMigrations(
       return [expected ? `${place} ${expected.tag}` : `${place} in this code`];
     });
     const pending = journal.slice(applied.length);
+    const names = pending.map(({ tag }) => tag).join(", ") || "none";
     if (moment === "after") {
       problems.push(...pending.map(({ tag }) => `Not applied: ${tag}`));
     } else {
@@ -103,14 +110,14 @@ export async function checkMigrations(
         }
         last = Math.max(last, when);
       }
+      if (only !== undefined && !(pending.length === 1 && pending[0].tag === only)) {
+        problems.push(`Expected only ${only} to apply. To apply: ${names}`);
+      }
     }
     problems.forEach(print);
     if (problems.length > 0) return 1;
     if (moment === "after") print(`OK: all ${journal.length} are applied.`);
-    else {
-      const names = pending.map(({ tag }) => tag).join(", ") || "none";
-      print(`OK: ${applied.length} applied, ${pending.length} to apply: ${names}`);
-    }
+    else print(`OK: ${applied.length} applied, ${pending.length} to apply: ${names}`);
     return 0;
   } catch (error) {
     return reportError(error, print);

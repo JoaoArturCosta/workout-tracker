@@ -14,9 +14,10 @@ import { createWorld, type Person } from "./testing/world";
 
 /**
  * One test makes many calls and seeds again after each write. A test that runs
- * out of time goes on writing, and the next one then fails for no reason.
+ * out of time goes on writing, and the next one then fails for no reason. The
+ * slowest one takes a minute on a busy machine.
  */
-const SLOW = 60_000;
+const SLOW = 180_000;
 
 /**
  * Who may reach whose data, for every procedure the server has. A new procedure
@@ -61,7 +62,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
     expect(Object.keys(matrix).sort()).toEqual([...harness.paths].sort());
   });
 
-  it("lets the harness choose every id and date of a coach's request", () => {
+  it("lets the harness choose every id, date and empty field of a coach's request", () => {
     const paths = harness.paths.filter(harness.isCoaching);
     expect(paths.flatMap((path) => harness.hardCoded(path))).toEqual([]);
   });
@@ -80,6 +81,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("access matrix", { timeout: SLOW
     expect(hardCoded(({ clientId }) => get(clientId, { from: "2026-01-01" }))).toEqual([
       "2026-01-01",
     ]);
+  });
+
+  // A procedure may do something else without a value. So a line always sends one, and
+  // the harness calls it again without.
+  it("calls a coaching procedure with and without every field that may be empty", () => {
+    const empties = (path: Call["path"], lines: Partial<Matrix> = {}) => {
+      const targets = createHarness(db, world, { ...matrix, ...lines }).targetsOf(path);
+      return [...new Set(targets.map(({ empty = [] }) => JSON.stringify(empty)))];
+    };
+    const date = [{ field: "date", as: "null" }];
+    expect(empties("coach.checkins.week")).toEqual(["[]", JSON.stringify(date)]);
+    expect(empties("coach.clients.get")).toEqual(["[]"]);
+    // At least one value of a day is needed, so one is left out at a time.
+    expect(empties("checkin.saveDay")).toHaveLength(1 + 1 + 8);
+
+    const line: Matrix["coach.checkins.week"] = ({ clientId }) => ({ clientId, date: null });
+    const wrong = createHarness(db, world, { ...matrix, "coach.checkins.week": line });
+    expect(wrong.hardCoded("coach.checkins.week")).toEqual(["no date"]);
   });
 
   it("has a marker in every table that leads to a person", async () => {

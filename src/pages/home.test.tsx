@@ -1,7 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithApi } from "@/test/api";
+import { checkinServer } from "@/test/checkins";
 import { Marked, Portuguese, untranslatedText } from "@/test/locale";
 import HomePage from "./home";
 
@@ -47,10 +48,13 @@ const full = {
       durationMinutes: 42,
       status,
     })),
-  "progress.getBodyWeightHistory": () => [{ id: "w", weight: "81.50", unit: "kg" }],
+  "checkin.latestWeight": (): object | null => ({ date: "2026-12-01", weightKg: 81.5 }),
   "progress.getSessionHistory": () => [{ durationMinutes: 42, stats: { totalVolume: 600 } }],
 };
-const empty = Object.fromEntries(Object.keys(full).map((path) => [path, () => []]));
+const empty = {
+  ...Object.fromEntries(Object.keys(full).map((path) => [path, () => []])),
+  "checkin.latestWeight": () => null,
+};
 const failing = Object.fromEntries(
   Object.keys(full).map((path) => [
     path,
@@ -61,8 +65,8 @@ const failing = Object.fromEntries(
 );
 
 describe("Home has no text outside the messages", () => {
-  // The user's name, the template's name, the unit and the date.
-  const data = ["Vera", "Xpto", "kg", "Dec 1, 2026"];
+  // The user's name, the template's name and the date.
+  const data = ["Vera", "Xpto", "Dec 1, 2026"];
 
   it.each([
     ["with workouts", full, "⟦Recent Activity⟧"],
@@ -84,10 +88,45 @@ describe("Home has no text outside the messages", () => {
 
 it("writes numbers and dates the Portuguese way", async () => {
   renderWithApi(<HomePage />, full, { wrapper: Portuguese });
-  expect(await screen.findByText("81,50 kg")).toBeVisible();
+  expect(await screen.findByText("81,5 kg")).toBeVisible();
+  expect(screen.getByText("Peso corporal a 01/12/2026")).toBeVisible();
   expect(await screen.findAllByText("01/12/2026")).toHaveLength(2);
   expect(screen.getByText("Concluído")).toBeVisible();
   expect(screen.getByText("ombros")).toBeVisible();
+});
+
+describe("the latest weight", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-02-03T23:58:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+  const open = (latest: () => object | null) =>
+    renderWithApi(<HomePage />, { ...full, "checkin.latestWeight": latest });
+
+  it("has its date when that is not today, also once today is over", async () => {
+    open(() => ({ date: "2027-02-03", weightKg: 80.25 }));
+    expect(await screen.findByText("80.25 kg")).toBeVisible();
+    expect(screen.getByText("Body weight")).toBeVisible();
+    vi.setSystemTime(new Date("2027-02-04T07:00:00"));
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(screen.getByText("Body weight on Feb 3, 2027")).toBeVisible();
+  });
+
+  it("is not there for someone who never logged one", async () => {
+    open(() => null);
+    expect(await screen.findByText("No data")).toBeVisible();
+    expect(screen.getByText("Body weight")).toBeVisible();
+  });
+
+  it("does not look like none when it could not be read", async () => {
+    open(() => {
+      throw new Error("down");
+    });
+    expect(await screen.findByText("Current Weight")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("—")).toBeVisible());
+    expect(screen.queryByText("No data")).toBeNull();
+  });
 });
 
 it("shows a person's coach, and nothing of coaching to one without", async () => {
@@ -99,9 +138,11 @@ it("shows a person's coach, and nothing of coaching to one without", async () =>
   };
   const { unmount } = renderWithApi(<HomePage />, {
     ...full,
+    ...checkinServer().handlers(),
     "coaching.status": () => ({ coach: null, relationship }),
   });
   expect(await screen.findByText("Rui Fictício")).toBeVisible();
+  expect(await screen.findByText("You have not logged today yet.")).toBeVisible();
   unmount();
   renderWithApi(<HomePage />, {
     ...full,
@@ -109,4 +150,5 @@ it("shows a person's coach, and nothing of coaching to one without", async () =>
   });
   expect(await screen.findByText("Recent Activity")).toBeVisible();
   expect(screen.queryByText("Your coach")).toBeNull();
+  expect(screen.queryByText("Your check-in")).toBeNull();
 });
