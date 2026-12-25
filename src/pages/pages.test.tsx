@@ -38,6 +38,7 @@ const failing = Object.fromEntries(
     "session.getHistory",
     "progress.getSessionHistory",
     "checkin.latestWeight",
+    "checkin.reviews",
     "coaching.status",
     "progress.getPersonalRecords",
     "progress.getDurationSummary",
@@ -47,6 +48,7 @@ const empty = {
   ...Object.fromEntries(Object.keys(failing).map((path) => [path, () => []])),
   "session.getCurrent": () => null,
   "checkin.latestWeight": () => null,
+  "checkin.reviews": () => ({ reviews: [], earlier: null, latest: null, newCount: 0 }),
   "coaching.status": () => ({ coach: null, relationship: null }),
   "progress.getDurationSummary": () => ({ completedDurationSets: 0, totalActualSeconds: 0 }),
 };

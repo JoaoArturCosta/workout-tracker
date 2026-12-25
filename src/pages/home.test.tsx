@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithApi } from "@/test/api";
 import { checkinServer } from "@/test/checkins";
+import { ownReview } from "@/test/feedback";
 import { Marked, Portuguese, untranslatedText } from "@/test/locale";
 import HomePage from "./home";
 
@@ -49,11 +50,13 @@ const full = {
       status,
     })),
   "checkin.latestWeight": (): object | null => ({ date: "2026-12-01", weightKg: 81.5 }),
+  "checkin.reviews": () => ({ reviews: [], earlier: null, latest: null, newCount: 0 }),
   "progress.getSessionHistory": () => [{ durationMinutes: 42, stats: { totalVolume: 600 } }],
 };
 const empty = {
   ...Object.fromEntries(Object.keys(full).map((path) => [path, () => []])),
   "checkin.latestWeight": () => null,
+  "checkin.reviews": () => ({ reviews: [], earlier: null, latest: null, newCount: 0 }),
 };
 const failing = Object.fromEntries(
   Object.keys(full).map((path) => [
@@ -151,4 +154,35 @@ it("shows a person's coach, and nothing of coaching to one without", async () =>
   expect(await screen.findByText("Recent Activity")).toBeVisible();
   expect(screen.queryByText("Your coach")).toBeNull();
   expect(screen.queryByText("Your check-in")).toBeNull();
+});
+
+it("shows new feedback above the other cards, also to one whose coaching ended", async () => {
+  const relationship = {
+    relationshipId: "r",
+    coachName: "Rui Fictício",
+    startDate: "2027-02-01",
+    checkinWeekday: 1,
+  };
+  const latest = ownReview({ isNew: true, coachName: "Olga Fictícia" });
+  const published = () => ({ reviews: [latest], earlier: null, latest, newCount: 1 });
+  const { unmount } = renderWithApi(<HomePage />, {
+    ...full,
+    ...checkinServer().handlers(),
+    "checkin.reviews": published,
+    "coaching.status": () => ({ coach: null, relationship }),
+  });
+  await screen.findByText("Feedback from Olga Fictícia");
+  await screen.findByText("Your check-in");
+  await screen.findByText("Your coach");
+  const cards = ["Feedback from Olga Fictícia", "Your check-in", "Your coach"];
+  const titles = screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent!);
+  expect(titles.filter((title) => cards.includes(title))).toEqual(cards);
+  unmount();
+  renderWithApi(<HomePage />, {
+    ...full,
+    "checkin.reviews": published,
+    "coaching.status": () => ({ coach: null, relationship: null }),
+  });
+  expect(await screen.findByText("Feedback from Olga Fictícia")).toBeVisible();
+  expect(screen.queryByText("Your coach")).toBeNull();
 });

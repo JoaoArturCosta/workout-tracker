@@ -83,7 +83,8 @@ export function CoachCard({ userId }: { userId: string }) {
 
 const coachedKey = (userId: string) => `coached:${userId}`;
 
-function wasCoached(userId: string): boolean {
+/** Whether this device has seen the person with a coach. */
+export function wasCoached(userId: string): boolean {
   try {
     return window.localStorage.getItem(coachedKey(userId)) !== null;
   } catch {

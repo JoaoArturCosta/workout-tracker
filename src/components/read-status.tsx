@@ -21,6 +21,7 @@ interface ReadStatusProps {
     | "programme"
     | "training"
     | "checkin"
+    | "feedback"
     | "clientCheckins"
     | "review";
   query: {

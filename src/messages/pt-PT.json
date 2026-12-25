@@ -121,6 +121,11 @@
       "loading": "A carregar o teu check-in…",
       "failed": "Não foi possível carregar o teu check-in."
     },
+    "feedback": {
+      "offline": "Estás offline. O teu feedback só abre com ligação.",
+      "loading": "A carregar o teu feedback…",
+      "failed": "Não foi possível carregar o teu feedback."
+    },
     "clientCheckins": {
       "offline": "Estás offline. Os check-ins de um cliente só abrem com ligação.",
       "loading": "A carregar os check-ins…",
@@ -789,6 +794,20 @@
     "todayLogged": "O dia de hoje está registado.",
     "todayNotLogged": "Ainda não registaste o dia de hoje.",
     "open": "Abrir check-in"
+  },
+  "ownFeedback": {
+    "signIn": "Inicia sessão para leres o teu feedback.",
+    "title": "Feedback",
+    "help": "O que os teus treinadores te disseram sobre as tuas semanas.",
+    "from": "Feedback de {coach}",
+    "week": "Semana de {range}",
+    "new": "Novo",
+    "noComment": "O teu treinador reviu esta semana e não deixou comentários.",
+    "reopened": "O teu treinador reabriu esta semana. Podes corrigi-la no teu check-in.",
+    "read": "Ler feedback",
+    "readNew": "{count, plural, one {Ler feedback (# novo)} other {Ler feedback (# novos)}}",
+    "fromYourCoach": "Feedback do teu treinador",
+    "empty": "Ainda não tens feedback de nenhum treinador."
   },
   "week": {
     "title": "Semana de {range}",

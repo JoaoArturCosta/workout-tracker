@@ -121,6 +121,11 @@
       "loading": "Loading your check-in…",
       "failed": "Could not load your check-in."
     },
+    "feedback": {
+      "offline": "You are offline. Your feedback opens only with a connection.",
+      "loading": "Loading your feedback…",
+      "failed": "Could not load your feedback."
+    },
     "clientCheckins": {
       "offline": "You are offline. A client's check-ins open only with a connection.",
       "loading": "Loading the check-ins…",
@@ -789,6 +794,20 @@
     "todayLogged": "Today is logged.",
     "todayNotLogged": "You have not logged today yet.",
     "open": "Open check-in"
+  },
+  "ownFeedback": {
+    "signIn": "Sign in to read your feedback.",
+    "title": "Feedback",
+    "help": "What your coaches told you about your weeks.",
+    "from": "Feedback from {coach}",
+    "week": "Week of {range}",
+    "new": "New",
+    "noComment": "Your coach reviewed this week and left no comment.",
+    "reopened": "Your coach opened this week again. You can correct it in your check-in.",
+    "read": "Read feedback",
+    "readNew": "Read feedback ({count} new)",
+    "fromYourCoach": "Feedback from your coach",
+    "empty": "You have no feedback from a coach yet."
   },
   "week": {
     "title": "Week of {range}",

@@ -5,7 +5,7 @@ description: Launch a disposable Workout Tracker (TanStack Start web app with it
 
 # Verify Workout Tracker
 
-The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`, `/coach`, `/coach/clients`, `/coach/clients/<id>`, `/coach/clients/<id>/weeks/<date>`, `/profile`, `/check-in`, `/invite/<token>`, `/sign-in`). One script gives you a disposable instance: its own Postgres cluster, seeded users, a local QStash stand-in and `vite dev`. It never reads or writes the database in `.env.local`.
+The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`, `/coach`, `/coach/clients`, `/coach/clients/<id>`, `/coach/clients/<id>/weeks/<date>`, `/profile`, `/check-in`, `/feedback`, `/invite/<token>`, `/sign-in`). One script gives you a disposable instance: its own Postgres cluster, seeded users, a local QStash stand-in and `vite dev`. It never reads or writes the database in `.env.local`.
 
 Load the `agent-browser` skill first, then read [features/README.md](features/README.md) and the file for the feature you are proving. Domain words (Current set, Partial, Controlling device) are defined in `CONTEXT.md`.
 

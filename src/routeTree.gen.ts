@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as CheckInRouteImport } from './routes/check-in'
+import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as SignInRouteImport } from './routes/sign-in'
@@ -42,6 +43,11 @@ const SplatRoute = SplatRouteImport.update({
 const CheckInRoute = CheckInRouteImport.update({
   id: '/check-in',
   path: '/check-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedbackRoute = FeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -131,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/sign-in': typeof SignInRoute
@@ -152,6 +159,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/sign-in': typeof SignInRoute
@@ -174,6 +182,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/check-in': typeof CheckInRoute
+  '/feedback': typeof FeedbackRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/sign-in': typeof SignInRoute
@@ -197,6 +206,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/feedback'
     | '/profile'
     | '/progress'
     | '/sign-in'
@@ -218,6 +228,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/feedback'
     | '/profile'
     | '/progress'
     | '/sign-in'
@@ -239,6 +250,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/check-in'
+    | '/feedback'
     | '/profile'
     | '/progress'
     | '/sign-in'
@@ -261,6 +273,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   CheckInRoute: typeof CheckInRoute
+  FeedbackRoute: typeof FeedbackRoute
   ProfileRoute: typeof ProfileRoute
   ProgressRoute: typeof ProgressRoute
   SignInRoute: typeof SignInRoute
@@ -300,6 +313,13 @@ declare module '@tanstack/react-router' {
       path: '/check-in'
       fullPath: '/check-in'
       preLoaderRoute: typeof CheckInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feedback': {
+      id: '/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof FeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -421,6 +441,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   CheckInRoute: CheckInRoute,
+  FeedbackRoute: FeedbackRoute,
   ProfileRoute: ProfileRoute,
   ProgressRoute: ProgressRoute,
   SignInRoute: SignInRoute,
