@@ -9,7 +9,7 @@ A person deletes their account on one device. Their other devices find out on th
 - `del-here` deletes the account, cleans this device and opens the signed-out Home with one sentence.
 - `del-elsewhere` cleans a second device that was offline, in both of its tabs, with a change still waiting.
 - `del-others` keeps another person's workout in that same browser, with its unsent change, which syncs later.
-- `del-coach-list` removes the client from the coach's list.
+- `del-coach-list` removes the client from the coach's list and from the weeks to review.
 
 ## How to get to it (user POV)
 
@@ -51,10 +51,10 @@ Preconditions:
   coach find label "Type DELETE to confirm" fill "delete"; coach is enabled '[role=dialog] button[type=submit]' | grep -q true
   coach click '[role=dialog] button[type=submit]'; coach wait '[role=dialog] [role=alert]'; shoot coach del-refused
   $V expect "select count(*) || ' ' || (select count(*) from deleted_accounts) from users" "4 0"
-  coach open $BASE/coach; coach wait --text "Ines from the gym"
+  coach open $BASE/coach/clients; coach wait --text "Ines from the gym"
   ```
 
-- **Fill the shared browser.** Vera completes a set there while no change can be sent. Ines signs in next and does the same, with Home open in a second tab. Each has one workout and one unsent change.
+- **Fill the shared browser.** Vera completes a set there while no change can be sent. Ines signs in next and does the same, with a second tab. Each has one workout and one unsent change. The question before a deletion counts only the one of Ines. The second tab stays on the feedback page.
 
   ```bash
   $V login "$AB_SESSION-b" vera; b network route "**/api/trpc/session.command*" --abort
@@ -64,7 +64,9 @@ Preconditions:
   start "Ines Arm Day"; b find label "Weight" fill 9; b find label "Reps" fill 12
   b find role checkbox click --name "Complete Hammer Curls set 1"; b wait --text "1/3 sets"; b wait 500
   held b | tee "$EVIDENCE/del-before.txt"; grep -q "vera 1/1, ines 1/1" "$EVIDENCE/del-before.txt"
-  WORKOUT=$(b get url); b tab new $BASE/; b wait --text "Ines"; b tab t1
+  WORKOUT=$(b get url); b tab new $BASE/delete-account; b wait --text "Delete my account"; b find role button click --name "Delete my account"
+  b wait --text "1 workout on this device has changes that were never sent."
+  b open $BASE/feedback; b wait --text "You have no feedback from a coach yet."; b tab t1
   ```
 
 - **Take it offline.** The workout opens without a connection.
@@ -81,7 +83,7 @@ Preconditions:
   client wait '[role=menuitem]'; client find role menuitem click --name "Delete account"
   client wait --text "What stays"; shoot client del-page
   client find role button click --name "Delete my account"; client wait '[role=dialog]'
-  client find label "Type DELETE to confirm" fill "DELETE"; shoot client del-confirm
+  client find label "Type DELETE to confirm" fill "DELETE"; client eval "document.querySelector('[role=dialog]').innerText.includes('never sent')" | grep -q false; shoot client del-confirm
   client click '[role=dialog] button[type=submit]'; client wait --text "Your account was deleted"; client wait --text "Get Started"
   shoot client del-here; held client | grep -q "ines 0/0"
   client reload; client wait --text "Get Started"; client eval "fetch('/api/auth/session').then(r=>r.text())" | grep -q null
@@ -111,11 +113,12 @@ Preconditions:
   held b | grep -q "/0, ines 0/0"
   ```
 
-- **The coach.** Ines is not in the list any more.
+- **The coach.** Ines is not in the list any more, and in no group of the weeks to review.
 
   ```bash
-  coach open $BASE/coach; coach wait --text "Invite your first client"; shoot coach del-coach-list
+  coach open $BASE/coach/clients; coach wait --text "Invite your first client"; shoot coach del-coach-list
   coach eval "document.body.innerText.includes('Ines')" | grep -q false
+  coach open $BASE/coach; coach wait --text "Invite your first client"; coach eval "document.body.innerText.includes('Ines')" | grep -q false
   for s in coach client b; do "$s" errors --json | grep -q '"errors":\[\]'; done
   ```
 
