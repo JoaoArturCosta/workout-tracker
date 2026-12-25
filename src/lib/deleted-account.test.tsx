@@ -227,8 +227,14 @@ describe("two tabs", () => {
     await waitFor(() => expect(replace).toHaveBeenCalled());
     expect(JSON.parse(local.getItem("accounts-to-forget")!)).toEqual([ANA]);
     view.unmount();
+
+    // It opens again while the browser still refuses. The note has to survive that too.
+    const second = open();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    second.unmount();
     broken.mockRestore();
     expect(await stored(ANA)).toBe(true);
+    expect(JSON.parse(local.getItem("accounts-to-forget")!)).toEqual([ANA]);
 
     // The next time the app opens it finishes, with or without a connection.
     answers = {};

@@ -1,4 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -89,6 +90,28 @@ describe("deleting", () => {
     expect(await screen.findByText(sentence)).toHaveAttribute("role", "alert");
     expect(leaveDeletedAccount).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Delete account" })).toBeEnabled();
+  });
+
+  it("fails at once without a connection, and never runs later", async () => {
+    let online = false;
+    onlineManager.setOnline(false);
+    try {
+      const answer = () => {
+        if (!online) throw new Error("down");
+        return { ok: true };
+      };
+      const { user, confirm, field, request } = await ask({ "account.delete": answer });
+      await user.type(field, "DELETE");
+      await user.click(confirm);
+      expect(await screen.findByText(/Can't reach the server/)).toBeVisible();
+      online = true;
+      await act(async () => onlineManager.setOnline(true));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(request).toHaveBeenCalledOnce();
+      expect(leaveDeletedAccount).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("asks for the Portuguese word in Portuguese", async () => {
