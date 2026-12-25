@@ -1,7 +1,9 @@
--- Apply this while nobody trains. It gives up after 3 seconds of waiting for a lock, for
--- each lock, and then changes nothing. Until it gives up or ends, nobody can write to the
--- tables that are locked first, and nobody can even read those of the last two lists. The
--- app reads "users" on every request of a signed-in person, so it stands still meanwhile.
+-- Apply this while nobody trains and with no long query open on the database. It waits up
+-- to 3 seconds for a lock, but for each of the ten tables, so the waits can add up: 12
+-- seconds were seen in a test. If it gives up it changed nothing, and it can run again.
+-- Until it gives up or ends, nobody can write to the tables it has locked, and nobody can
+-- even read those of the last two lists. The new code reads "users" for everyone who is
+-- signed in. See docs/runbooks/account-deletion.md.
 SET LOCAL lock_timeout = '3s';--> statement-breakpoint
 -- Added by hand: every lock at once, in the order in which a sync and a push take theirs.
 -- So this waits for one that is running, and does not deadlock with it. "users" comes last,

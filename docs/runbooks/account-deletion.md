@@ -12,6 +12,14 @@ Each deletion writes a row to `deleted_accounts` (the id and the time) and one l
 1. Apply migration `0013` first. The new code reads `users.removed_at` on every request of a
    signed-in person, so without it they all get a 503. This also holds for a preview that
    uses the same database. The code that runs now works with the new columns.
+
+   Do it while nobody trains, and close every open query first (a dump, a report, a console
+   with a transaction): `select pid, state, xact_start, query from pg_stat_activity where
+   xact_start is not null order by xact_start;` shows them. The migration waits up to 3
+   seconds for each lock, not in all, so the waits can add up. In a test with several open
+   transactions it took 12 seconds, and a sign-in waited 9. If it stops with
+   `canceling statement due to lock timeout`, it changed nothing: end what holds the lock and
+   run it again.
 2. After the deploy, clear the Google tokens that earlier sign-ins stored. Start with a dry
    run, which prints the target and two counts:
 
