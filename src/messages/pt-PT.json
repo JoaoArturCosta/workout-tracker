@@ -307,6 +307,7 @@
     "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar.",
     "targetsWeekPassed": "Esta semana já passou, por isso as suas metas não podem mudar. Escolhe uma semana e guarda novamente.",
     "checkinDayNotOpen": "Agora não é possível alterar este dia. Escolhe um dos dias abertos.",
+    "deviceDateWrong": "O teu peso não foi guardado, porque a data deste dispositivo parece estar errada. Corrige-a e tenta novamente.",
     "checkinWeekNotOpen": "Agora não é possível enviar o check-in desta semana.",
     "checkinWeekIncomplete": "Esta semana ainda não foi enviada. Preenche todas as pontuações para a enviares.",
     "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."

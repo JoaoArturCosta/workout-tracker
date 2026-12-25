@@ -80,7 +80,7 @@ describe("without a coach", () => {
 
   it.each([
     ["when the server can't be reached", down, "Can't reach the server. Try again when connected."],
-    ["when the clock is days off", () => refuse(409, "CHECKIN_DAY_NOT_OPEN"), /^This day can't be changed now/],
+    ["when the clock is days off", () => refuse(409, "CHECKIN_DAY_NOT_OPEN"), "Your weight was not saved, because the date on this device seems to be wrong. Correct it and try again."],
   ])("keeps what was typed %s", async (_, answer, message) => {
     const view = open({ "checkin.saveDay": answer });
     await user.type(await field(), "80.5");
@@ -89,6 +89,20 @@ describe("without a coach", () => {
     expect(await field()).toHaveValue("80.5");
     await user.click(save());
     await waitFor(() => expect(sent(view)).toHaveLength(2));
+  });
+
+  it("explains a clock that is days off in Portuguese too", async () => {
+    open(
+      { "checkin.saveDay": () => refuse(409, "CHECKIN_DAY_NOT_OPEN") },
+      { wrapper: Portuguese }
+    );
+    await user.type(await screen.findByLabelText("Peso (kg)"), "80,5");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(
+      await screen.findByText(
+        "O teu peso não foi guardado, porque a data deste dispositivo parece estar errada. Corrige-a e tenta novamente."
+      )
+    ).toBeVisible();
   });
 
   // Sent later, it would be the weight of a day that is over.

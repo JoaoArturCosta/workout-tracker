@@ -63,7 +63,10 @@ function TodayForm() {
     // What was sent is health data.
     gcTime: 0,
     onSuccess: () => toast.success(message("draftForm.saved"), { id: "saved" }),
-    onError: (error) => report(error),
+    // Without a coach every real date is open, so the clock is wrong. There is no
+    // other day to choose here.
+    onError: (error) =>
+      report(error, { overrides: { CHECKIN_DAY_NOT_OPEN: "deviceDateWrong" } }),
     // Home shows the latest one. Also after a failure: only the answer may be lost.
     onSettled: () => void checkin.latestWeight.invalidate(),
   });

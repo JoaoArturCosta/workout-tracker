@@ -307,6 +307,7 @@
     "checkinDayFixed": "The Check-in day of a former client can't change.",
     "targetsWeekPassed": "This week has passed, so its targets can't change. Choose a week and save again.",
     "checkinDayNotOpen": "This day can't be changed now. Choose one of the open days.",
+    "deviceDateWrong": "Your weight was not saved, because the date on this device seems to be wrong. Correct it and try again.",
     "checkinWeekNotOpen": "The check-in for this week can't be sent now.",
     "checkinWeekIncomplete": "This week was not sent yet. Fill in every score to send it.",
     "signInFailed": "Could not start the sign-in. Check your connection and try again."
