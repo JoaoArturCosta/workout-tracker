@@ -10,7 +10,8 @@ A client logs weight, food, sleep, steps and cardio for a day, and answers six s
 - `checkin-missed` fills a day of last week. No older day is offered, and the server refuses a closed day and one two days ahead.
 - `checkin-unsaved` keeps what was typed when the server is down, in the memory of the page only.
 - `checkin-weekly` sends the weekly answers, filed under the week that ended the day before the Check-in day.
-- `checkin-correction` sends only what was changed, so an older page does not undo a newer one.
+- `checkin-correction` sends only what was changed, and is refused once from an older page, which then shows what is stored under what was typed.
+- `checkin-next-coach` sends nothing to a new coach that was typed for the one before, and keeps it to be copied.
 - `checkin-coach` shows the coach the same numbers. Another person gets nothing.
 - `checkin-before-start` keeps a day from before the start date between the client and the app.
 - `checkin-sheet` compares a week with a spreadsheet.
@@ -47,6 +48,7 @@ Preconditions:
   pick() { local y m d k; IFS=- read -r y m d <<< "$2"; for k in "$m$d$y" "$d$m$y"; do "$1" eval "document.activeElement.blur()" > /dev/null; keys "$1" "$k"; if [ "$("$1" get value 'input[type=date]')" = "$2" ]; then return; fi; done; return 1; } # person yyyy-mm-dd
   choose() { client click "button[aria-pressed][aria-label^='$(on "$1" "${2:-en}")']"; } # days from today
   row() { echo "select concat_ws(' ', coalesce(weight_kg::text, '-'), coalesce(calories_kcal::text, '-'), coalesce(protein_g::text, '-'), coalesce(carbs_g::text, '-'), coalesce(fat_g::text, '-'), coalesce(sleep_hours::text, '-'), coalesce(steps::text, '-'), coalesce(cardio_minutes::text, '-')) from daily_checkins where local_date = '$(on "$1")'"; } # days from today
+  hush() { "$1" eval "document.querySelectorAll('.toast button').forEach((button) => button.click())"; "$1" wait --fn "!document.querySelector('.toast')"; } # closes the toasts
   call() { "$1" eval "fetch('/api/trpc/$2', $3).then((answer) => answer.text())"; } # person procedure options
   $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines
   coach open $BASE/coach/clients; coach wait --text "Invite your first client"; coach find role button click --name "Invite client"; coach wait '[role=dialog]'; coach wait 300
@@ -133,12 +135,16 @@ Preconditions:
   $V expect "select week_start || ' ' || concat_ws(' ', adherence, hunger, sleep_quality, energy, stress, drive, summary) from weekly_checkins" "$(on -7) 8 4 6 7 3 9 Dormi pior na quarta"
   ```
 
-- **Correct it from an older page.** Another device changes a score and the note after this page was read. The page sends the one score that is corrected on it, and the other two changes stay.
+- **Correct it from an older page.** Another device changes a score and the note after this page was read. Its request has no version, as from a page of an older release, and is taken. The save of this page is refused and stores nothing. The form then follows the two changes, keeps the score that was typed and shows the stored one under it. The second press saves it.
 
   ```bash
+  weekly() { echo "select week_start || ' ' || concat_ws(' ', adherence, hunger, sleep_quality, energy, stress, drive, summary) from weekly_checkins"; }
   call client checkin.saveWeek "{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ weekStart: '$(on -7)', stress: 5, summary: 'Dormi pior na quarta, melhor no domingo' }) }" | grep -q 'ok.*true'
   [ "$(client get value 'textarea')" = "Dormi pior na quarta" ]; client find label "Energy" fill "5"; button client "Save weekly check-in"
-  $V expect "select week_start || ' ' || concat_ws(' ', adherence, hunger, sleep_quality, energy, stress, drive, summary) from weekly_checkins" "$(on -7) 8 4 6 5 5 9 Dormi pior na quarta, melhor no domingo"
+  client wait --text "This check-in changed since you opened it, so yours was not sent."; client wait --text "Saved now: 7"; $V expect "$(weekly)" "$(on -7) 8 4 6 7 5 9 Dormi pior na quarta, melhor no domingo"
+  [ "$(client get value 'textarea')" = "Dormi pior na quarta, melhor no domingo" ]; client eval "[...document.querySelectorAll('input')].map((input) => input.value).join(' ')" | grep -q "8 4 6 5 5 9"; hush client; shoot client checkin-changed-en
+  language client Account "Português"; client wait --text "Guardado agora: 7"; shoot client checkin-changed-pt; language client Conta "English"
+  button client "Save weekly check-in"; $V expect "$(weekly)" "$(on -7) 8 4 6 5 5 9 Dormi pior na quarta, melhor no domingo"; client wait --fn "!document.body.innerText.includes('Saved now')"
   ```
 
 - **Read it as the coach.** Carla gets a list of weeks and opens each one. She sees the averages and totals that Ines sees, and no field to change a day. The day before the start is not there. What she typed in the Profile tab waits for her while she looks at the list.
@@ -230,20 +236,42 @@ Preconditions:
   client set offline off
   ```
 
+- **Change the coach while a page is open.** Ines types a note for Carla. On another device she ends that coaching and accepts Vera, for the same weeks. The first page then sends nothing to Vera: the note moves to a form that says whose it was, and Vera's form is empty. A request that names the ended coaching, or one that does not exist, gets the same answer.
+
+  ```bash
+  second() { agent-browser --session "$AB_SESSION-b" "$@"; }
+  ENDED=$($V sql "select id from coaching_relationships where status = 'Active'" | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}')
+  client open $BASE/check-in; client wait --text "You sent this one."; client wait 1000; client find label "Notes for your coach" fill "Só para a Carla"
+  visitor open $BASE/coach/clients; visitor wait --text "Invite your first client"; visitor find role button click --name "Invite client"; visitor wait '[role=dialog]'; visitor wait 300
+  visitor find label "Name" fill "Ines from the club"; pick visitor "$(on -7)"; visitor find role combobox click --name "Check-in day"; visitor wait 500; visitor find role option click --name "$(on 0 en | cut -d, -f1)" --exact; visitor wait 300
+  visitor find role button click --name "Create link"; visitor wait --text "Invite link for Ines from the club"; NEXT=$(visitor get value 'input[readonly]')
+  $V login "$AB_SESSION-b" ines; second open $BASE/; second wait --text "Your coach"; second find role button click --name "End coaching"; second wait '[role=alertdialog]'; second wait 300; second click 'xpath=//*[@role="alertdialog"]//button[text()="End coaching"]'; $V expect "select count(*) from coaching_relationships where status = 'Active'" 0
+  second open "$NEXT"; second wait '[role=checkbox]'; second find role checkbox click --name "I agree to share this"; second wait 300; second find role button click --name "Accept invite"; second wait --url "**/profile"
+  client get value textarea | grep -q "Só para a Carla"; button client "Save weekly check-in"; client wait --text "This coaching no longer exists or has already ended."; client wait --text "You typed this for an earlier coaching, and it was not sent."
+  client eval "[...document.querySelectorAll('textarea')].map((note) => note.value).join('|')" | grep -q '|.*Só para a Carla'; [ "$(client get count 'button[type=submit]:not([disabled])')" = 0 ]; hush client; shoot client checkin-next-coach-en
+  language client Account "Português"; client wait --text "Escreveste isto para um acompanhamento anterior"; shoot client checkin-next-coach-pt; language client Conta "English"
+  for id in "$ENDED" 99999999-9999-4999-8999-999999999999; do
+    call client checkin.saveWeek "{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ weekStart: '$(on -7)', relationshipId: '$id', updatedAt: null, adherence: 1, hunger: 1, sleepQuality: 1, energy: 1, stress: 1, drive: 1 }) }"
+  done | sort -u > "$EVIDENCE/checkin-other-ids.txt"; [ "$(wc -l < "$EVIDENCE/checkin-other-ids.txt")" -eq 1 ]; grep -q RELATIONSHIP_NOT_FOUND "$EVIDENCE/checkin-other-ids.txt"
+  $V expect "$(weekly)" "$(on -7) 8 4 6 5 5 9 Dormi pior na quarta, melhor no domingo"; second close
+  ```
+
 - **End the coaching while the client types.** Today is still saved, as the client's own day, and has no unsaved mark. The page then says that the check-in is closed and that Progress takes today's weight. The notes that were not sent stay to be copied. Once they are cleared, the page has nothing to fill in. No session had an error.
 
   ```bash
   client open $BASE/check-in; client wait --text "Save $(on 0 en)"; client find label "Steps" fill "9999"; client find label "Notes for your coach" fill "Boa semana"
-  coach open $BASE/coach/clients; coach wait --text "ines@verify.invalid"; coach find role button click --name "End coaching"; coach wait '[role=alertdialog]'; coach wait 300; coach click 'xpath=//*[@role="alertdialog"]//button[text()="End coaching"]'; $V expect "select count(*) from coaching_relationships where ended_at is null" 0
+  visitor open $BASE/coach/clients; visitor wait --text "ines@verify.invalid"; visitor find role button click --name "End coaching"; visitor wait '[role=alertdialog]'; visitor wait 300; visitor click 'xpath=//*[@role="alertdialog"]//button[text()="End coaching"]'; $V expect "select count(*) from coaching_relationships where ended_at is null" 0
   button client "Save $(on 0 en)"; client wait --text "You have no coach right now, so your check-in is closed."; values | grep -q 9999; [ "$(client get count "button[aria-pressed][aria-label$='not saved']")" = 0 ]; [ "$(client get value textarea)" = "Boa semana" ]
   [ "$(client get count 'button[type=submit]:not([disabled])')" = 0 ]; shoot client checkin-ended-en; $V expect "$(row 0)" "72.40 2080 138 231 68 7.5 9999 35"; $V expect "select count(*) from weekly_checkins where summary = 'Boa semana'" 0
-  client wait --fn "!document.querySelector('.toast')"; language client Account "Português"; client wait --text "o teu check-in está fechado"; shoot client checkin-ended-pt; language client Conta "English"
-  client find label "Notes for your coach" fill "Dormi pior na quarta, melhor no domingo"; client wait --text "so there is no check-in to fill in"
+  hush client; language client Account "Português"; client wait --text "o teu check-in está fechado"; shoot client checkin-ended-pt; language client Conta "English"
+  client find label "Notes for your coach" fill "x"; client focus textarea; client press Backspace; client wait --text "so there is no check-in to fill in"
   clean client coach visitor
   ```
 
 ## Gotchas
 
+- `fill ""` empties the box without the page noticing. Fill one letter and press Backspace.
+- A toast stays while its browser is behind another one. Close it with `hush`.
 - The button is disabled until something is typed.
 - A click that takes 5 s means headless Chrome stopped painting, and the timed run then fails. Close the session and start again.
 - On the Check-in day the server still takes the week that the strip has just dropped, for a device that is a day behind. So a day is refused for certain from 15 days back.
