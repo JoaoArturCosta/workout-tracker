@@ -270,6 +270,14 @@ describe("a device that learns of a deleted account", () => {
     await expectForgotten();
   });
 
+  it.each(["/feedback", "/coach", "/coach/clients"])("leaves %s for the page that says it", async (at) => {
+    pathname = at;
+    answers["/session"] = () => Response.json(deletedAnswer);
+    open();
+    await expectForgotten();
+    expect(wasAccountDeleted()).toBe(true);
+  });
+
   it("does it when it opened offline and the connection returns", async () => {
     open();
     await screen.findByText("unauthenticated");

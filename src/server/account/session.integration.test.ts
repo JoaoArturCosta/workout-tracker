@@ -116,6 +116,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
       ["a read", "template.getAll", {}],
       ["a read that needs nobody signed in", "exercise.getAll?input=%7B%7D", {}],
       ["several reads at once", "template.getAll,exercise.getAll?batch=1&input=%7B%7D", {}],
+      ["the feedback of a client", "checkin.reviews?input=%7B%22date%22%3Anull%7D", {}],
+      ["the inbox of a coach", "coach.reviews.inbox", {}],
       ["a write", "account.delete", { method: "POST", body: "{}" }],
     ])("answers %s with the code and the id", async (_, path, init) => {
       const answer = await call(path, { cookie: await cookieOf(deleted) }, init);
@@ -193,6 +195,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
     it.each([
       ["a read", "template.getAll", undefined],
       ["the client list", "coach.clients.list", undefined],
+      ["the inbox", "coach.reviews.inbox", undefined],
+      ["the feedback they got", "checkin.reviews?input=%7B%22date%22%3Anull%7D", undefined],
       ["a new invite", "coach.invites.create", { label: "Ana", startDate: "2027-01-04", checkinWeekday: 1 }],
       ["a deletion", "account.delete", {}],
     ])("refuses %s, and says nothing about a deletion", async (_, path, body) => {

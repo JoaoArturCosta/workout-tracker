@@ -200,6 +200,22 @@ describe("signed out after the account was deleted", () => {
     expect(screen.getByText(sentence)).toBeVisible();
   });
 
+  it("keeps nothing of the feedback once the account is gone", async () => {
+    const latest = ownReview({ isNew: true, coachName: "Olga Fictícia" });
+    const view = renderWithApi(<HomePage />, {
+      ...full,
+      "checkin.reviews": () => ({ reviews: [latest], earlier: null, latest, newCount: 1 }),
+    });
+    const cached = () =>
+      view.queryClient.getQueryCache().findAll({ queryKey: [["checkin", "reviews"]] });
+    await screen.findByText("Feedback from Olga Fictícia");
+    expect(cached()).toHaveLength(1);
+    auth.session = { status: "unauthenticated", reason: "signed-out", data: null };
+    view.show(<HomePage key="again" />);
+    expect(screen.queryByText("Feedback from Olga Fictícia")).toBeNull();
+    await waitFor(() => expect(cached()).toEqual([]));
+  });
+
   it("says nothing about it to someone who is signed in", async () => {
     window.sessionStorage.setItem("account-deleted", "someone");
     renderWithApi(<HomePage />, empty);

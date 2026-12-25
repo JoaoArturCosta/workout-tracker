@@ -1,8 +1,8 @@
 # Account deletion
 
 A person deletes their account in the app (`account.delete`, see
-[ADR 0018](../adr/0018-delete-an-account-in-one-transaction.md)). Two cases need a hand:
-a coach who has or had clients, and a restored backup.
+[ADR 0019](../adr/0019-delete-an-account-in-one-transaction.md)). Two cases need a hand:
+a coach with clients or with former clients who still have an account, and a restored backup.
 
 Each deletion writes a row to `deleted_accounts` (the id and the time) and one log line,
 `Account deleted`, with the id. Look for these when someone asks whether it happened.
@@ -67,8 +67,8 @@ The log lines that matter:
 
 ## Remove a coach
 
-The app refuses a coach who ever had a client, because the check-ins and the feedback of
-those clients hang on the coach's account. `scripts/remove-coach.ts` removes the coach's
+The app refuses a coach who has clients, or former clients who still have an account,
+because the check-ins and the feedback of those people hang on the coach's account. `scripts/remove-coach.ts` removes the coach's
 own training, check-ins, name and address, and keeps the rows of the clients.
 
 1. Check that the request comes from the coach: it must arrive from the address of the

@@ -7,7 +7,7 @@ import * as schema from "@/lib/db/schema";
 // The access tests and the deletion of an account both find someone's rows by the foreign
 // keys. A new table fails here until its keys take its rows along, or someone wrote down
 // why they need not. Neither test sees a name or an email address in a column with another
-// name: ADR 0018 says where those may stand.
+// name: ADR 0019 says where those may stand.
 
 const tables = Object.values(schema)
   .filter((value) => is(value, PgTable))
