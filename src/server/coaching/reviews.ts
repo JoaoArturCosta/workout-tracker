@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, lte } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import { DAY_LIMITS, SCORE_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
@@ -9,7 +9,7 @@ import type { Database } from "@/lib/db";
 import { weeklyReviews } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { inTurn, type ReadOrder } from "@/server/effect/reads";
-import type { LockedSubject, Subject } from "./access";
+import type { LockedSubject, Membership, Subject } from "./access";
 import { readWeeks, type WeekRead } from "./checkins";
 import { relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
@@ -23,6 +23,8 @@ type Review = typeof weeklyReviews.$inferSelect;
 type Workouts = Awaited<ReturnType<typeof getTrainingLog>>["workouts"];
 
 const TREND_WEEKS = 8;
+/** How many weeks of feedback one answer to the client holds. */
+const FEEDBACK_WEEKS = 12;
 
 /** Names what goes into the digest. Change it with `versionOf`. */
 const VERSION_PREFIX = "1-";
@@ -284,3 +286,31 @@ export const reopenWeek = (subject: LockedSubject, weekStart: string) =>
     );
     return ok;
   });
+
+/**
+ * What the client reads of the week that holds `date`, or of now, and of those before
+ * it. No condition here may depend on a draft: not even that there is one may show.
+ */
+export const listOwnReviews = async (
+  db: ReadDatabase,
+  own: Membership,
+  date: string | null
+) => {
+  const rows = await db
+    .select({
+      weekStart: weeklyReviews.weekStart,
+      feedback: weeklyReviews.feedback,
+      reviewedAt: weeklyReviews.reviewedAt,
+    })
+    .from(weeklyReviews)
+    .where(
+      and(
+        ofRelationship(own),
+        isNotNull(weeklyReviews.reviewedAt),
+        date === null ? undefined : lte(weeklyReviews.weekStart, date)
+      )
+    )
+    .orderBy(desc(weeklyReviews.weekStart))
+    .limit(FEEDBACK_WEEKS);
+  return rows.flatMap(({ reviewedAt, ...row }) => (reviewedAt ? [{ ...row, reviewedAt }] : []));
+};

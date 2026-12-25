@@ -798,4 +798,116 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       expect([await day("2026-08-02"), await week()]).toEqual(["accepted", "accepted"]);
     });
   });
+
+  describe("what the client reads", () => {
+    const read = (date: string | null = null) => mine.reviews({ date });
+    const marks = (weeks: string[], more: object = {}, name: RelationshipName = "active") =>
+      db.insert(weeklyReviews).values(
+        weeks.map((weekStart) => ({
+          relationshipId: relationship[name],
+          weekStart,
+          feedback: `${name} ${weekStart}`,
+          reviewedAt: past,
+          reviewedVersion: "1-invented",
+          updatedAt: past,
+          ...more,
+        }))
+      );
+
+    it("is the feedback of a week that was marked, also while it is open again", async () => {
+      await mark("Final");
+      const published = [{ weekStart: WEEK, feedback: "Final", reviewedAt: new Date(TUESDAY) }];
+      expect(await read()).toEqual(published);
+      vi.setSystemTime(new Date("2026-08-05T10:00:00Z"));
+      await reopen();
+      await draft("Melhor", "Final");
+      expect(await read()).toEqual(published);
+      await mark("Melhor", "Melhor");
+      expect(await read()).toEqual([
+        { weekStart: WEEK, feedback: "Melhor", reviewedAt: new Date("2026-08-05T10:00:00Z") },
+      ]);
+      // A week can be reviewed without a word.
+      await mark("", "Melhor");
+      expect(await read()).toMatchObject([{ weekStart: WEEK, feedback: null }]);
+    });
+
+    // Nothing may tell that a coach has begun to write: no value, no refusal, and no
+    // query that is sent or answered in another way.
+    it("is the same whether there is a draft or not", async () => {
+      const everything = async () => {
+        const query = pool.query.bind(pool) as (...args: unknown[]) => Promise<{ rowCount: number }>;
+        const rows: number[] = [];
+        vi.spyOn(pool, "query").mockImplementation((async (...args: unknown[]) => {
+          const result = await query(...args);
+          rows.push(result.rowCount);
+          return result;
+        }) as never);
+        // Those of a transaction too.
+        const spy = vi.spyOn(Client.prototype, "query");
+        const client = as("client");
+        const answers = [];
+        for (const ask of [
+          () => read(),
+          () => read(WEEK),
+          () => read(BEFORE),
+          () => mine.week({ date: WEEK, today: "2026-08-04" }),
+          () => mine.week({ date: CURRENT, today: "2026-08-04" }),
+          () => mine.saveDay({ date: "2026-08-02", values: { steps: 9000 } }),
+          () => mine.saveWeek({ weekStart: WEEK, stress: 3 }),
+          () => client.coaching.status(),
+          () => client.coaching.profile.get(),
+        ]) {
+          answers.push(await ask().catch((error: Error) => error.message));
+        }
+        const sent = spy.mock.calls.map(([first]) => {
+          const statement = first as unknown as string | { text: string };
+          return typeof statement === "string" ? statement : statement.text;
+        });
+        vi.restoreAllMocks();
+        return { answers, sent, rows };
+      };
+      await marks([BEFORE]);
+      // Both saves happen once before, so that they change nothing more.
+      await everything();
+      const without = await everything();
+      expect(without.sent.length).toBeGreaterThan(without.rows.length);
+      expect(without.rows.length).toBeGreaterThan(10);
+      await draft("Rascunho");
+      await draft("Outro", `active ${BEFORE}`, BEFORE);
+      await draft("Agora", "", CURRENT);
+      expect(await everything()).toEqual(without);
+    });
+
+    it("is up to twelve weeks that hold the date or come before it, the newest first", async () => {
+      vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+      const weeks = Array.from({ length: 14 }, (_, n) => addDays(START, 7 * n));
+      await marks(weeks);
+      const starts = async (date: string | null) =>
+        (await read(date)).map(({ weekStart }) => weekStart);
+      const newest = [...weeks].reverse();
+      expect(await starts(null)).toEqual(newest.slice(0, 12));
+      expect(await starts(addDays(weeks[2], 6))).toEqual(newest.slice(-3));
+      expect(await starts(addDays(weeks[2], -1))).toEqual(newest.slice(-2));
+      expect(await starts(addDays(START, -1))).toEqual([]);
+    });
+
+    it("comes from their coach of now, from the start date on", async () => {
+      await marks([START, WEEK]);
+      await marks([BEFORE], {}, "ended");
+      await marks([BEFORE], {}, "sibling");
+      expect((await read()).map(({ weekStart }) => weekStart)).toEqual([WEEK, START]);
+      await at(TUESDAY, { startDate: "2026-08-02" });
+      expect((await read()).map(({ weekStart }) => weekStart)).toEqual([WEEK]);
+      await at(TUESDAY, { startDate: CURRENT });
+      expect(await read()).toEqual([]);
+
+      // The relationship was accepted now, so it cannot end in the test's August.
+      vi.useRealTimers();
+      await coach.clients.end({ clientId });
+      expect(await refusal(read())).toBe("RELATIONSHIP_NOT_FOUND");
+      expect(await refusal(seen())).toBe("CLIENT_NOT_FOUND");
+      const writes = [mark("x", "x", CURRENT), draft("x"), reopen()];
+      expect(await Promise.all(writes.map(refusal))).toEqual(Array(3).fill("CLIENT_NOT_FOUND"));
+    });
+  });
 });

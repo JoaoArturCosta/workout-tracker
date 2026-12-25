@@ -135,6 +135,7 @@ export const matrix: Matrix = {
   "coaching.end": ({ relationshipId }) => ({ relationshipId }),
 
   "checkin.week": ({ date, today }) => ({ date, today }),
+  "checkin.reviews": ({ date }) => ({ date }),
   "checkin.latestWeight": () => undefined,
   "checkin.saveDay": ({ today }) => ({
     date: today,

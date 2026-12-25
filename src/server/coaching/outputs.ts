@@ -313,3 +313,13 @@ export const ReviewWeekOutput = z.object({
   /** Names what this answer shows. Marking the week sends it back. */
   version: z.string(),
 });
+
+/** The client reads this. Nothing in it may come from a draft. */
+export const OwnReviewsOutput = z.array(
+  z.object({
+    weekStart: z.string(),
+    /** Null: the coach marked the week without a word. */
+    feedback: z.string().nullable(),
+    reviewedAt: z.date(),
+  })
+);

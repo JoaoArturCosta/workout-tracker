@@ -11,7 +11,7 @@ exports[`is the text of this version in English 1`] = `
   "your weekly check-ins from the week of Feb 1, 2027: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
   "They can write your programme, your daily targets and a weekly review. They also keep private notes about you, a plan name and a payment date, which you do not see.",
   "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
-  "You worked with Rui Fictício before. Your earlier profile and reviews become visible to them again, and your check-ins from Feb 1, 2027. The templates they wrote for you become theirs to edit again.",
+  "You worked with Rui Fictício before. Your earlier profile becomes visible to them again, and your check-ins and their reviews from Feb 1, 2027. The templates they wrote for you become theirs to edit again.",
 ]
 `;
 
@@ -26,6 +26,6 @@ exports[`is the text of this version in Portuguese 1`] = `
   "os teus check-ins semanais a partir da semana de 01/02/2027: cumprimento do plano, fome, qualidade do sono, energia, stress, motivação e as tuas notas.",
   "Pode criar os teus planos, definir as tuas metas diárias e escrever uma avaliação semanal. Guarda também notas privadas sobre ti, o nome do teu plano e uma data de pagamento, que não vês.",
   "Podes terminar quando quiseres, e perde logo o acesso. O que partilhaste fica guardado até apagares a tua conta.",
-  "Já trabalhaste com Rui Fictício. O teu perfil e as avaliações anteriores voltam a ficar visíveis, tal como os teus check-ins a partir de 01/02/2027. Os planos que criou para ti voltam a ser editáveis por Rui Fictício.",
+  "Já trabalhaste com Rui Fictício. O teu perfil anterior volta a ficar visível, tal como os teus check-ins e as avaliações a partir de 01/02/2027. Os planos que criou para ti voltam a ser editáveis por Rui Fictício.",
 ]
 `;
