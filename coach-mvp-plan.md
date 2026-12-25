@@ -28,7 +28,7 @@ Out of the MVP: billing, client payments, per-coach branding, spreadsheet import
 
 ## Data model
 
-All new tables enable RLS with no policies, like the existing ones. Each phase's migration is additive and safe to deploy before its code. The two exceptions are named where they occur: the foreign-key change in Phase 2 and the table drop in Phase 6.
+All new tables enable RLS with no policies, like the existing ones. Each phase's migration is additive and safe to deploy before its code. The two exceptions are named where they occur: the foreign-key change in Phase 2 and the table drop in Phase 4b.
 
 ### `users` (changed)
 
@@ -246,7 +246,7 @@ Sizes: S is under a day, M is one to three days, L is about a week. Each phase i
 Three facts about the deployment constrain every phase:
 
 - A comment in `src/env.mjs` says Vercel previews share the live database. Never run a verification recipe against a preview: it would write test data into production. Recipes run against the disposable instance that `.claude/skills/verify-workout-tracker/scripts/verify.sh` starts, with `VERIFY_APP=build` when the service worker matters.
-- Migrations are applied by hand with `npm run db:migrate`. Applying one to the live database is the owner's step, after the PR is reviewed and before it merges. A preview of that PR fails until then.
+- Migrations are applied by hand with `npm run db:migrate`. Applying one to the live database is the owner's step, after the PR is reviewed and before it merges. A preview of that PR fails until then. The table drop of Phase 4b is the exception: it is applied after the deploy, in the order given there.
 - Other threads change `main` while this plan runs. On 2026-12-24 one was still working on rest alerts (branch `fix/alert-resilience`). Rebase before each PR, and regenerate the migration after a rebase.
 
 ### Phase 0a: Translation foundation (M)
@@ -376,7 +376,10 @@ This phase works online only. A failed save keeps the typed values on screen.
 - `checkin.saveDay` also takes a day from someone without a coach, but only today. `checkin.latestWeight` answers the caller's own latest weight and its date.
 - A client with a coach types their weight in the check-in, and Progress links to it. Someone without a coach types it on Progress. Kilograms only, one weight per day.
 - `progress.logBodyWeight` and `getBodyWeightHistory` are deleted, and `body_weight_logs` is dropped by a migration that fails if the table holds a row. `scripts/fallback.sql` moves the rows by hand in that case.
-- Deploy first, then migrate.
+- Phases 4a and 4b are released together, in this order:
+  1. From the Phase 4a commit, migrate. That applies everything up to `0010`, which the new code needs.
+  2. Deploy 4a and 4b.
+  3. From the Phase 4b commit, run `scripts/check-migrations.ts --before --only 0011_drop_body_weight_logs`. It fails unless the drop is the only migration left. Then migrate.
 
 Acceptance: a weight typed in either place is the one that Home shows, with its date when it is not today's; the coach sees it from the start date on; someone without a coach can save today and nothing else of a check-in; the migration drops nothing while the table holds a row.
 

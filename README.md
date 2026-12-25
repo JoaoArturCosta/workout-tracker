@@ -181,6 +181,9 @@ CHECK_MIGRATIONS_DATABASE_URL=... npx tsx scripts/check-migrations.ts --before
 CHECK_MIGRATIONS_DATABASE_URL=... npx tsx scripts/check-migrations.ts --after
 ```
 
+Some migrations come after the deploy, and the file says so at its top. Check that
+such a one is all there is to apply with `--before --only <tag>`.
+
 The SQL below is a legacy reference only and is not an install path. Do not run
 it against a new database.
 
