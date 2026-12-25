@@ -28,7 +28,7 @@ const HALF_HOUR = 1_800_000;
 /**
  * Who may receive a value. `shared`: also the coach, while the relationship is
  * Active. `beforeStart` and `private`: only its owner. `secret`: nobody.
- * `library`: everyone reads custom exercises today, also signed out.
+ * `library`: every signed-in person reads custom exercises today.
  */
 export type Visibility = "shared" | "beforeStart" | "private" | "secret" | "library";
 
