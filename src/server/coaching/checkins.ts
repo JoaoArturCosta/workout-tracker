@@ -79,11 +79,15 @@ const selectDays = (db: ReadDatabase, spans: DaySpan[]) =>
 const listDays = (db: ReadDatabase, { athleteId }: Reader, from: string, to: string) =>
   selectDays(db, [{ athleteId, from, to }]);
 
+/** The dates to read of one client. Both are included. */
+interface SubjectSpan {
+  subject: Subject;
+  from: string;
+  to: string;
+}
+
 /** Of several clients, each from their own start date on, whatever `from` says. */
-export const listAllDays = (
-  db: ReadDatabase,
-  spans: { subject: Subject; from: string; to: string }[]
-) =>
+export const listAllDays = (db: ReadDatabase, spans: SubjectSpan[]) =>
   selectDays(
     db,
     spans.map(({ subject: { athleteId, since }, from, to }) => ({
@@ -100,9 +104,49 @@ const weekliesOf = (reader: Reader) =>
     gte(weeklyCheckins.weekStart, firstWeekWith(reader.since))
   );
 
-/** Everything that several clients sent, of any week that their coach sees. */
-export const listAllWeeklies = (db: ReadDatabase, subjects: Subject[]) =>
-  db.select().from(weeklyCheckins).where(anyOf(subjects.map(weekliesOf)));
+/** What several clients sent for the weeks that begin in these dates. */
+export const listAllWeeklies = (db: ReadDatabase, spans: SubjectSpan[]) =>
+  db
+    .select({
+      relationshipId: weeklyCheckins.relationshipId,
+      weekStart: weeklyCheckins.weekStart,
+      adherence: weeklyCheckins.adherence,
+      hunger: weeklyCheckins.hunger,
+      sleepQuality: weeklyCheckins.sleepQuality,
+      energy: weeklyCheckins.energy,
+      stress: weeklyCheckins.stress,
+      drive: weeklyCheckins.drive,
+      summary: weeklyCheckins.summary,
+      updatedAt: weeklyCheckins.updatedAt,
+    })
+    .from(weeklyCheckins)
+    .where(
+      anyOf(
+        spans.map(({ subject, from, to }) =>
+          and(
+            weekliesOf(subject),
+            gte(weeklyCheckins.weekStart, from),
+            lte(weeklyCheckins.weekStart, to)
+          )
+        )
+      )
+    );
+
+/** For which weeks before `from` they sent something, and not what. */
+export const listOlderWeeklies = (db: ReadDatabase, spans: SubjectSpan[]) =>
+  db
+    .select({
+      relationshipId: weeklyCheckins.relationshipId,
+      weekStart: weeklyCheckins.weekStart,
+    })
+    .from(weeklyCheckins)
+    .where(
+      anyOf(
+        spans.map(({ subject, from }) =>
+          and(weekliesOf(subject), lt(weeklyCheckins.weekStart, from))
+        )
+      )
+    );
 
 /** What was sent for these weeks. */
 const listWeeklies = (db: ReadDatabase, reader: Reader, weeks: string[]) =>

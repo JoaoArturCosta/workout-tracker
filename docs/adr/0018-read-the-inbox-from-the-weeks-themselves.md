@@ -25,6 +25,7 @@ A coach needs one list that tells, for every Active client, which Coaching week 
 
 - The inbox computes the digest of the last eight ended weeks, as many as the review screen shows. **A change older than that shows only on the review screen of that week.** Reading every week of every client on each visit would cost more with every month of coaching.
 - It calls the same `versionOf` as the review screen, so the two agree. A digest with another prefix cannot be compared, and the week counts as reviewed.
+- The scores and the note of a weekly check-in are read for those eight weeks and the one before them, which the oldest is compared with. Of an older week the inbox reads only that something was sent. It never reads a feedback text or a draft, only whether there is a draft.
 - `daysLogged` is null for a week that was not read. Newer text and unmarked weeks need no digest, so they show at any age.
 
 ## Many clients in one read

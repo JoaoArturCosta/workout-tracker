@@ -278,6 +278,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the review inbox", () => {
     expect((await row()).older.at(-1)).toMatchObject({ weekStart: START, daysLogged: null });
   });
 
+  it("still tells of an old week whether it was sent, and has a draft", async () => {
+    await terms({ startDate: "2026-05-04", acceptedAt: new Date("2026-05-04T10:00:00Z") });
+    await answered("2026-05-11");
+    await coach.reviews.saveDraft({ clientId, weekStart: "2026-05-18", was: "", text: "Hal" });
+    const old = { status: "ready", daysLogged: null, reopened: false };
+    expect((await row()).older.slice(-4)).toEqual([
+      // The eighth ended week is 8 June, so none of these is compared.
+      { ...old, weekStart: "2026-05-25", checkin: false, draft: false },
+      { ...old, weekStart: "2026-05-18", checkin: false, draft: true },
+      { ...old, weekStart: "2026-05-11", checkin: true, draft: false },
+      { ...old, weekStart: "2026-05-04", checkin: false, draft: false },
+    ]);
+    // Accepted again since: only what was left of the earlier period is listed.
+    await terms({ acceptedAt: new Date("2026-08-03T07:00:00Z") });
+    expect(await weeks()).toEqual(["2026-05-18 ready", "2026-05-11 ready"]);
+  });
+
   it("lists nobody after the end, and answers a coach with no Active client", async () => {
     vi.useRealTimers(); // The rows of the test world were made after August.
     await coach.clients.end({ clientId });
@@ -369,6 +386,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the review inbox", () => {
   it("does not call the oldest week changed for what came before it", async () => {
     await terms({ startDate: "2026-05-04", acceptedAt: past });
     await logged("2026-06-02");
+    await answered("2026-06-01");
+    await answered("2026-06-08");
     await train("2026-06-03T18:00:00Z");
     // The eighth of the weeks that ended.
     await mark("2026-06-08");

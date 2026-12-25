@@ -4,7 +4,7 @@ import { addDays, firstWeekWith, localDateIn } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import type { ReadOrder } from "@/server/effect/reads";
 import { listSubjects, type Coach, type Subject } from "./access";
-import { listAllDays, listAllWeeklies } from "./checkins";
+import { listAllDays, listAllWeeklies, listOlderWeeklies } from "./checkins";
 import type { InboxWeek } from "./outputs";
 import { listAllTargets, relationshipOf } from "./profiles";
 import {
@@ -50,6 +50,7 @@ const endedWeeks = (subject: Subject, now: Date) => {
 interface Stored {
   days: Awaited<ReturnType<typeof listAllDays>>;
   weeklies: Awaited<ReturnType<typeof listAllWeeklies>>;
+  olderWeeklies: Awaited<ReturnType<typeof listOlderWeeklies>>;
   targets: Awaited<ReturnType<typeof listAllTargets>>;
   reviews: Awaited<ReturnType<typeof listAllReviews>>;
   workouts: Awaited<ReturnType<typeof listWorkouts>>;
@@ -62,6 +63,7 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
     rows.filter((row) => row.relationshipId === relationshipId);
   const days = stored.days.filter(({ userId }) => userId === subject.athleteId);
   const weeklies = own(stored.weeklies);
+  const olderSent = own(stored.olderWeeklies);
   const targets = own(stored.targets);
   const reviews = own(stored.reviews);
   const workouts = stored.workouts.get(subject.athleteId) ?? [];
@@ -100,10 +102,11 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
     const week = storedWeek(weekStart);
     const state = stateOf(review);
     const isRead = index < COMPARED_WEEKS;
+    const isSent = week.checkin !== null || olderSent.some((row) => row.weekStart === weekStart);
     // A start date can lie before the day they accepted. Nobody waits for a week that
     // ended before it, unless something is left of it from an earlier period.
     const isEarlier = weekStart < firstWeekWith(accepted);
-    if (isEarlier && !week.checkin && state === "none") return [];
+    if (isEarlier && !isSent && state === "none") return [];
 
     const statusOf = (): InboxWeek["status"] => {
       if (review && state === "reviewed") {
@@ -116,14 +119,14 @@ const rowOf = ({ subject, name, acceptedAt }: ListedSubject, stored: Stored, now
       const saves = [...week.days, ...(week.checkin ? [week.checkin] : [])];
       const answered = reopenedAt
         ? saves.some(({ updatedAt }) => updatedAt > reopenedAt)
-        : week.checkin !== null;
+        : isSent;
       return !answered && clientCanChange(weekStart, current) ? "waiting" : "ready";
     };
     return [
       {
         weekStart,
         status: statusOf(),
-        checkin: week.checkin !== null,
+        checkin: isSent,
         daysLogged: isRead ? daysOf(week).length : null,
         draft: Boolean(review?.draft),
         reopened: state === "reopened",
@@ -163,13 +166,14 @@ export const readInbox = async (
       to: addDays(current, -1),
     };
   });
-  const [days, weeklies, targets, reviews, workouts] = await inOrder(
+  const [days, weeklies, olderWeeklies, targets, reviews, workouts] = await inOrder(
     () => listAllDays(db, spans),
-    () => listAllWeeklies(db, subjects),
+    () => listAllWeeklies(db, spans),
+    () => listOlderWeeklies(db, spans),
     () => listAllTargets(db, subjects),
     () => listAllReviews(db, subjects),
     () => listWorkouts(db, spans)
   );
-  const stored = { days, weeklies, targets, reviews, workouts };
+  const stored = { days, weeklies, olderWeeklies, targets, reviews, workouts };
   return clients.map((client) => rowOf(client, stored, now));
 };

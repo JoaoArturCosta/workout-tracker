@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { createTestDatabase } from "@/test/db";
 import { clientIdInput, findCoach, findSubject } from "./access";
-import { listAllDays, listAllWeeklies } from "./checkins";
+import { listAllDays, listAllWeeklies, listOlderWeeklies } from "./checkins";
 import { listAllTargets } from "./profiles";
 import { listAllReviews } from "./reviews";
 import { createWorld } from "./testing/world";
@@ -103,8 +103,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a read for several clients at o
       [person.sibling, "2026-07-07"],
       [person.sibling, "2026-07-15"],
     ]);
-    for (const list of [listAllWeeklies, listAllReviews]) {
-      const rows = await list(db, both);
+    const older = both.map((subject) => ({ subject, from: "2026-07-20", to: span.to }));
+    for (const rows of [
+      await listAllWeeklies(db, spans),
+      await listOlderWeeklies(db, older),
+      await listAllReviews(db, both),
+    ]) {
       expect(rows.map((row) => [row.relationshipId, row.weekStart]).sort()).toEqual([
         [relationship.active, "2026-07-13"],
         [relationship.sibling, "2026-07-06"],
@@ -121,6 +125,53 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a read for several clients at o
     expect(times(person.client)).toEqual(["2026-07-13T23:30:00Z"]);
     expect(times(person.sibling)).toEqual(["2026-07-13T23:30:00Z", "2026-07-13T22:30:00Z"]);
     expect([...workouts.keys()].sort()).toEqual([person.client, person.sibling]);
+  });
+
+  it("reads the answers of the weeks it is asked for, and only the dates of the older ones", async () => {
+    const { sibling } = await subjects();
+    const spanOf = (from: string, to: string) => [{ subject: sibling, from, to }];
+    const last = await listAllWeeklies(db, spanOf("2026-07-13", "2026-07-19"));
+    expect(last).toEqual([
+      {
+        relationshipId: relationship.sibling,
+        weekStart: "2026-07-13",
+        ...SCORES,
+        summary: null,
+        updatedAt: past,
+      },
+    ]);
+    expect(await listAllWeeklies(db, spanOf("2026-07-06", "2026-07-12"))).toMatchObject([
+      { weekStart: "2026-07-06" },
+    ]);
+    // Each week is in one of the two reads.
+    expect(await listOlderWeeklies(db, spanOf("2026-07-13", "2026-07-19"))).toEqual([
+      { relationshipId: relationship.sibling, weekStart: "2026-07-06" },
+    ]);
+  });
+
+  it("reads no text of a review, only whether there is a draft", async () => {
+    const { client } = await subjects();
+    const marked = { feedback: "Published", reviewedAt: past, reviewedVersion: "1-x" };
+    for (const [draft, is] of [
+      ["Not published", true],
+      ["", false],
+      [null, null],
+    ]) {
+      await db
+        .update(weeklyReviews)
+        .set({ ...marked, draft: draft as string | null })
+        .where(eq(weeklyReviews.relationshipId, relationship.active));
+      expect(await listAllReviews(db, [client])).toEqual([
+        {
+          relationshipId: relationship.active,
+          weekStart: "2026-07-13",
+          draft: is,
+          reviewedAt: past,
+          reopenedAt: null,
+          reviewedVersion: "1-x",
+        },
+      ]);
+    }
   });
 
   it("ends each span on the calendar of its own client", async () => {
@@ -144,6 +195,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a read for several clients at o
   it("reads nobody's rows for no client", async () => {
     expect(await listAllDays(db, [])).toEqual([]);
     expect(await listAllWeeklies(db, [])).toEqual([]);
+    expect(await listOlderWeeklies(db, [])).toEqual([]);
     expect(await listAllTargets(db, [])).toEqual([]);
     expect(await listAllReviews(db, [])).toEqual([]);
     expect(await listWorkouts(db, [])).toEqual(new Map());

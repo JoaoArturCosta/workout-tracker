@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import { DAY_LIMITS, SCORE_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
@@ -40,7 +40,13 @@ const filled = (values: object | null, fields: object) => {
 };
 
 /** What is stored for a week. None of it is computed. */
-export type StoredWeek = Pick<WeekRead, "weekStart" | "days" | "checkin" | "targets">;
+export interface StoredWeek extends Pick<WeekRead, "weekStart" | "days" | "targets"> {
+  /** The digest takes a value that was not read for an empty one, so each is required. */
+  checkin: Pick<
+    NonNullable<WeekRead["checkin"]>,
+    keyof typeof SCORE_LIMITS | "summary" | "updatedAt"
+  > | null;
+}
 
 /** The days that hold something. One that was cleared does not. */
 export const daysOf = (week: StoredWeek | undefined) =>
@@ -113,12 +119,27 @@ const listReviews = (
       )
     );
 
-/** Every review of several clients that their coach sees, of any week, with its texts. */
+/** Every review of several clients that their coach sees, of any week, without a text. */
 export const listAllReviews = (db: ReadDatabase, subjects: Subject[]) =>
-  db.select().from(weeklyReviews).where(anyOf(subjects.map(ofRelationship)));
+  db
+    .select({
+      relationshipId: weeklyReviews.relationshipId,
+      weekStart: weeklyReviews.weekStart,
+      /** Null as in the table. False: the coach cleared the text. */
+      draft: sql<boolean | null>`${weeklyReviews.draft} <> ''`,
+      reviewedAt: weeklyReviews.reviewedAt,
+      reopenedAt: weeklyReviews.reopenedAt,
+      reviewedVersion: weeklyReviews.reviewedVersion,
+    })
+    .from(weeklyReviews)
+    .where(anyOf(subjects.map(ofRelationship)));
 
 type ReviewState = "none" | "draft" | "reviewed" | "reopened";
-export const stateOf = (review: Review | undefined): ReviewState => {
+export const stateOf = (
+  review:
+    | (Pick<Review, "reviewedAt" | "reopenedAt"> & { draft: Review["draft"] | boolean })
+    | undefined
+): ReviewState => {
   // A draft that was typed and cleared leaves a row that says nothing.
   if (!review?.reviewedAt) return review?.draft ? "draft" : "none";
   return review.reopenedAt ? "reopened" : "reviewed";
