@@ -1,4 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -64,6 +65,10 @@ class SignedInUserId {
  * the import elsewhere.
  */
 export const signedInUserId = (session: Session) => new SignedInUserId(session.user.id);
+
+/** The rows of the person who is signed in. For what they read with or without a coach. */
+export const isOwn = (userId: PgColumn, self: SignedInUserId) =>
+  eq(userId, openSignedIn(self));
 
 class Coach {
   private declare readonly checked: true;

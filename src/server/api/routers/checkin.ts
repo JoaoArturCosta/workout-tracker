@@ -35,7 +35,7 @@ export const checkinRouter = createTRPCRouter({
     .query(({ ctx }) =>
       runProcedure(
         ctx.runtime,
-        Db.use((db) => db.run((q) => readLatestWeight(q, ctx.session.user.id)))
+        Db.use((db) => db.run((q) => readLatestWeight(q, ctx.self)))
       )
     ),
 

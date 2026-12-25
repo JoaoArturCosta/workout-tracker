@@ -21,7 +21,7 @@ import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { dailyCheckins, weeklyCheckins, workoutSessions } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
-import type { LockedAthlete, Membership, Subject } from "./access";
+import { isOwn, type LockedAthlete, type Membership, type SignedInUserId, type Subject } from "./access";
 import { listTargets, relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
 import { sinceInstant } from "./since";
@@ -164,7 +164,7 @@ export const readOwnWeek = async (
 };
 
 /** Of their own days, the latest that has a weight. It needs no coach. */
-export const readLatestWeight = async (db: ReadDatabase, userId: string) => {
+export const readLatestWeight = async (db: ReadDatabase, self: SignedInUserId) => {
   const [latest = null] = await db
     .select({
       date: dailyCheckins.localDate,
@@ -172,7 +172,7 @@ export const readLatestWeight = async (db: ReadDatabase, userId: string) => {
       weightKg: sql<number>`${dailyCheckins.weightKg}`.mapWith(dailyCheckins.weightKg),
     })
     .from(dailyCheckins)
-    .where(and(eq(dailyCheckins.userId, userId), isNotNull(dailyCheckins.weightKg)))
+    .where(and(isOwn(dailyCheckins.userId, self), isNotNull(dailyCheckins.weightKg)))
     .orderBy(desc(dailyCheckins.localDate))
     .limit(1);
   return latest;
