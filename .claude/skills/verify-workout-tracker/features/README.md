@@ -7,7 +7,7 @@ The maintained source for verifying user-facing behavior. Read this, then use th
 - `verify.sh up` ended in `READY`, and `$V doctor` passes.
 - `eval "$(.../verify.sh env)"` ran in this shell and `$V login "$AB_SESSION"` ran once.
 - User `Vera Verify` has one template, `Verify Push Day` (Day 1): Bench Press, 2 Reps sets of 8-12, 60 s rest; then Planks, 1 Duration set of 30 s, 30 s rest.
-- Three more people have an account and nothing else: Carla, a coach whose clients see `Carla Fictícia`, and Ines and Sam. `$V login <session> carla` signs one in. Nobody has a coach. `$V seed coaching` changes that for the one recipe that asks for it.
+- Three more people have an account and nothing else: Carla, a coach whose clients see `Carla Fictícia`, and Ines and Sam. `$V login <session> carla` signs one in. Nobody has a coach. `$V seed coaching` changes that for the recipes that ask for it.
 - The seeded exercise library is present. There are no workouts, body weights or custom exercises.
 
 ## Driving conventions
@@ -39,6 +39,7 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Coached programme](./coaching-programme.md): a coach's templates for a client, the badge, the training log by week, refused saves. Needs `$V seed coaching`.
 - [Client profile and Daily targets](./client-profile.md): intake, targets for two weeks, private notes, a week that passed, ending.
 - [Daily and weekly check-in](./check-in.md): today on a phone, a missed day, a stopped server, the weekly form, the coach's view, a spreadsheet.
+- [Weekly review](./weekly-review.md): the coach's list of weeks, one week beside the last, drafts, marking, conflicts, reopening, a timed run. Needs `$V seed coaching` and `$V seed review`.
 - [App updates](./updates.md): a new page in an old tab, unknown addresses.
 - [Body weight](./body-weight.md): on Progress without a coach, in the check-in with one, the latest one on Home, no connection, an old tab.
 - [Progress and history](./progress.md): totals, history, exercise analytics, a weight, a save that fails.

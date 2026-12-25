@@ -19,6 +19,7 @@ import {
   dailyTargets,
   users,
   weeklyCheckins,
+  weeklyReviews,
 } from "@/lib/db/schema";
 import { readPostgresError } from "@/server/effect/postgres-error";
 import { createTestDatabase } from "@/test/db";
@@ -31,6 +32,7 @@ const TABLES = [
   { table: dailyTargets, limits: { ...TARGET_LIMITS, effectiveFrom: EFFECTIVE_FROM_LIMIT } },
   { table: dailyCheckins, limits: { ...DAY_LIMITS, localDate: CHECKIN_DATE_LIMIT } },
   { table: weeklyCheckins, limits: { ...SCORE_LIMITS, weekStart: CHECKIN_DATE_LIMIT } },
+  { table: weeklyReviews, limits: { weekStart: CHECKIN_DATE_LIMIT } },
 ];
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("the tables about a client", () => {
@@ -68,7 +70,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the tables about a client", () 
         ? eq(dailyTargets.id, world.targetId("active", 0))
         : table === weeklyCheckins
           ? eq(weeklyCheckins.id, world.weeklyId("active", 0))
-          : mine(table);
+          : table === weeklyReviews
+            ? eq(weeklyReviews.id, world.reviewId("active", 2))
+            : mine(table);
     const statement = db.update(table).set(values).where(row).returning();
     return statement.then(
       ([changed]) => changed,
@@ -77,12 +81,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the tables about a client", () 
   };
 
   const ranges = TABLES.flatMap(({ table, limits }) =>
-    Object.entries<Limit>(limits)
+    Object.entries(limits as Record<string, Limit>)
       .filter(([, limit]) => !("maxLength" in limit))
       .map(([field, limit]) => ({ name: getTableName(table), field, table, limit }))
   );
-  it("has a range for every number and date of the five tables", () => {
-    expect(ranges).toHaveLength(31);
+  it("has a range for every number and date of the six tables", () => {
+    expect(ranges).toHaveLength(32);
   });
   it.each(ranges)("keeps $field of $name within its limit", async ({ name, field, table, limit }) => {
     const { inside, outside } = edgesOf(limit);
@@ -146,14 +150,46 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("the tables about a client", () 
     );
   });
 
+  it("holds one review for a week", async () => {
+    const [row] = await db
+      .select()
+      .from(weeklyReviews)
+      .where(eq(weeklyReviews.id, world.reviewId("active", 0)));
+    const again = { ...row, id: undefined };
+    expect(await refusedBy(db.insert(weeklyReviews).values(again))).toBe(
+      "uq_weekly_reviews_week"
+    );
+  });
+
+  const time = new Date("2026-11-10T09:00:00Z");
+  const NEW = { feedback: null, reviewedAt: null, reopenedAt: null, reviewedVersion: null };
+  const MARKED = { ...NEW, reviewedAt: time, reviewedVersion: "1-invented" };
+  it.each([
+    ["nothing yet", NEW],
+    ["a draft", { ...NEW, draft: "Invented" }],
+    ["a mark without a text", MARKED],
+    ["a mark with a text", { ...MARKED, feedback: "Invented" }],
+    ["a week that was opened again", { ...MARKED, feedback: "Invented", reopenedAt: time }],
+  ])("takes a review with %s", async (_, values) => {
+    expect(await change(weeklyReviews, values)).toMatchObject(values);
+  });
+  it.each([
+    ["a mark that does not say what was seen", { ...MARKED, reviewedVersion: null }],
+    ["what was seen without a mark", { ...MARKED, reviewedAt: null }],
+    ["feedback before the first mark", { ...NEW, feedback: "Invented" }],
+    ["a week opened again before the first mark", { ...NEW, reopenedAt: time }],
+  ])("refuses a review with %s", async (_, values) => {
+    expect(await change(weeklyReviews, values)).toBe("weekly_reviews_state_check");
+  });
+
   it("goes with the client's account", async () => {
     const left = () =>
       Promise.all(
         TABLES.map(({ table }) => db.$count(table, mine(table)))
       );
-    expect(await left()).toEqual([1, 1, 2, 1, 2]);
+    expect(await left()).toEqual([1, 1, 2, 1, 2, 3]);
     await db.delete(users).where(eq(users.id, person.client));
-    expect(await left()).toEqual([0, 0, 0, 0, 0]);
+    expect(await left()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it("is closed to the public data API", async () => {

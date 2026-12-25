@@ -1,3 +1,4 @@
+import { DAY_LIMITS } from "@/lib/coaching/limits";
 import type { Locale } from "./locale";
 
 /**
@@ -26,6 +27,10 @@ export function formatDecimal(locale: Locale, value: number | string): string {
     maximumFractionDigits: MAX_DECIMALS,
   }).format(Number(value));
 }
+
+/** The average weight of a week. With both decimals, so that they line up. */
+export const formatWeightAverage = (locale: Locale, average: number) =>
+  formatDecimal(locale, average.toFixed(DAY_LIMITS.weightKg.decimals));
 
 /** With its sign, unless it is zero. `decimals` is how many the two values have. */
 export function formatDifference(locale: Locale, value: number, decimals: number): string {
@@ -59,6 +64,18 @@ export function formatTime(
 ): string {
   return new Intl.DateTimeFormat(locale, {
     timeStyle: "medium",
+    timeZone,
+  }).format(value);
+}
+
+/** The same without the seconds. */
+export function formatHourAndMinute(
+  locale: Locale,
+  value: Date,
+  timeZone?: string
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeStyle: "short",
     timeZone,
   }).format(value);
 }

@@ -1,11 +1,11 @@
 ---
 name: verify-workout-tracker
-description: Launch a disposable Workout Tracker (TanStack Start web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress, coaching invites, the client list, a coach's programme and training log, client profiles, Daily targets, check-ins, body weight, sign-in.
+description: Launch a disposable Workout Tracker (TanStack Start web app with its own Postgres, signed-in user and fixture template), drive it with agent-browser, and capture proof. Use when verifying, screenshotting or reproducing any behavior in this repo's UI - templates, live workout sessions, rest timer, offline sync, device control, progress, coaching invites, the client list, a coach's programme and training log, client profiles, Daily targets, check-ins, weekly reviews, body weight, sign-in.
 ---
 
 # Verify Workout Tracker
 
-The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`, `/coach`, `/coach/clients/<id>`, `/profile`, `/check-in`, `/invite/<token>`, `/sign-in`). One script gives you a disposable instance: its own Postgres cluster, seeded users, a local QStash stand-in and `vite dev`. It never reads or writes the database in `.env.local`.
+The user-facing surface is the web UI (`/`, `/templates`, `/sessions`, `/sessions/<id>`, `/progress`, `/coach`, `/coach/clients/<id>`, `/coach/clients/<id>/weeks/<date>`, `/profile`, `/check-in`, `/invite/<token>`, `/sign-in`). One script gives you a disposable instance: its own Postgres cluster, seeded users, a local QStash stand-in and `vite dev`. It never reads or writes the database in `.env.local`.
 
 Load the `agent-browser` skill first, then read [features/README.md](features/README.md) and the file for the feature you are proving. Domain words (Current set, Partial, Controlling device) are defined in `CONTEXT.md`.
 
@@ -69,7 +69,7 @@ ab get text '[data-testid=workout-header]'
 - **Toasts cover the top-right nav links for about 4 s.** Navigate with `ab open $BASE/...` right after a mutation.
 - **Second device:** `$V login "$AB_SESSION-b"`, then `agent-browser --session "$AB_SESSION-b" ...`. Each session is a separate device id.
 - **Another person:** `$V login "$AB_SESSION-coach" carla` signs in the coach. `ines` and `sam` are the others, and `vera` is the default. Give each person a session of their own.
-- **A client with a history:** `$V seed coaching`, once on a baseline instance, makes Carla the coach of Ines, with templates and five weeks of workouts. Only `features/coaching-programme.md` expects it.
+- **A client with a history:** `$V seed coaching`, once on a baseline instance, makes Carla the coach of Ines, with templates and five weeks of workouts. `features/coaching-programme.md` expects it. `$V seed review` on top of it adds eight weeks of check-ins and reviews for `features/weekly-review.md`.
 - **Start from a fresh session after changing code.** A production build registers `/sw.js`, which caches scripts. `down` closes this session and those named after it with `-b`, `-coach`, `-client`, `-spare`, `-visitor` and `-in-app`.
 
 - **Wait for the save, not only the screen.** `$V expect "<one-value query>" "<value>"` polls the database for up to 10 s and fails if the value never arrives. Use it after each mutation.

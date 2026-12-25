@@ -41,10 +41,7 @@ const DraftContext = createContext<ReturnType<typeof useDraftState> | null>(null
 export function CheckinDrafts({ children }: { children: ReactNode }) {
   const state = useDraftState();
   const holds = holdsDraft(state.drafts);
-  useEffect(() => {
-    holdReload(holds);
-    return () => holdReload(false);
-  }, [holds]);
+  useEffect(() => (holds ? holdReload() : undefined), [holds]);
   return <DraftContext value={state}>{children}</DraftContext>;
 }
 

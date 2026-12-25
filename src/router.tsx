@@ -5,6 +5,8 @@ import { NotFound } from "@/components/not-found";
 import { mustReload } from "@/lib/app-update";
 import { routeTree } from "./routeTree.gen";
 
+const REVIEW_PATH = /^\/coach\/clients\/[^/]+\/weeks\/[^/]+$/;
+
 export function getRouter() {
   const router = createRouter({
     routeTree,
@@ -28,10 +30,11 @@ export function getRouter() {
         window.location.assign(toLocation.href);
       }
     });
-    // A new version removes the scripts of this one. While a check-in is not saved
-    // the app does not reload, so it needs those of every page by then.
-    router.subscribe("onResolved", ({ toLocation }) => {
-      if (toLocation.pathname !== "/check-in") return;
+    // A new version removes the scripts of this one. While a check-in or the feedback
+    // on a week is not saved the app does not reload, so it needs those of every page
+    // by then.
+    router.subscribe("onResolved", ({ toLocation: { pathname } }) => {
+      if (pathname !== "/check-in" && !REVIEW_PATH.test(pathname)) return;
       for (const route of Object.values(router.routesById)) void router.loadRouteChunk(route);
     });
   }

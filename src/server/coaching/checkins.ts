@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import {
@@ -17,11 +17,17 @@ import {
   weeksToReport,
 } from "@/lib/checkins/window";
 import { targetsInForce } from "@/lib/coaching/targets";
-import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
+import { addDays, firstWeekWith, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
-import { dailyCheckins, weeklyCheckins, workoutSessions } from "@/lib/db/schema";
+import {
+  dailyCheckins,
+  weeklyCheckins,
+  weeklyReviews,
+  workoutSessions,
+} from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
-import { isOwn, type LockedAthlete, type Membership, type SignedInUserId, type Subject } from "./access";
+import { inTurn, type ReadOrder } from "@/server/effect/reads";
+import { isOwn, type LockedAthlete, type Membership, type SignedInUserId } from "./access";
 import { listTargets, relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
 import { sinceInstant } from "./since";
@@ -36,7 +42,7 @@ const laterOf = (a: string, b: string) => (a > b ? a : b);
 
 /** Whether the coach sees a day of this week, so that it has a weekly check-in. */
 const reachesStart = (weekStart: string, { since }: Pick<Reader, "since">) =>
-  addDays(weekStart, 6) >= since;
+  weekStart >= firstWeekWith(since);
 
 /** Both dates are included. It does not look at the start: that is up to the caller. */
 const listDays = (db: ReadDatabase, { athleteId }: Reader, from: string, to: string) =>
@@ -61,18 +67,44 @@ const listWeeklies = (db: ReadDatabase, reader: Reader, weeks: string[]) =>
       and(
         eq(weeklyCheckins.relationshipId, relationshipOf(reader)),
         inArray(weeklyCheckins.weekStart, weeks),
-        gte(weeklyCheckins.weekStart, addDays(reader.since, -6))
+        gte(weeklyCheckins.weekStart, firstWeekWith(reader.since))
       )
     );
 
+/**
+ * Which of these weeks the client cannot change, because their coach marked them as
+ * reviewed. A former coach's review, or one from before a later start, closes nothing:
+ * nobody could open it again.
+ */
+const listReviewed = async (
+  db: ReadDatabase,
+  { relationshipId, since }: Membership,
+  weeks: string[]
+) => {
+  const rows = await db
+    .select({ weekStart: weeklyReviews.weekStart })
+    .from(weeklyReviews)
+    .where(
+      and(
+        eq(weeklyReviews.relationshipId, relationshipId),
+        inArray(weeklyReviews.weekStart, weeks),
+        gte(weeklyReviews.weekStart, firstWeekWith(since)),
+        isNotNull(weeklyReviews.reviewedAt),
+        isNull(weeklyReviews.reopenedAt)
+      )
+    );
+  return rows.map(({ weekStart }) => weekStart);
+};
+
+/** How many workouts each Coaching week has, by its first day. Both dates are included. */
 const countWorkouts = async (
   db: ReadDatabase,
-  { athleteId, timeZone }: Reader,
+  { athleteId, timeZone, checkinWeekday }: Reader,
   from: string,
   to: string
 ) => {
-  const [{ workouts }] = await db
-    .select({ workouts: count() })
+  const rows = await db
+    .select({ startTime: workoutSessions.startTime })
     .from(workoutSessions)
     .where(
       and(
@@ -82,54 +114,75 @@ const countWorkouts = async (
         lt(workoutSessions.startTime, sinceInstant({ since: addDays(to, 1), timeZone }))
       )
     );
-  return workouts;
+  const counts = new Map<string, number>();
+  for (const { startTime } of rows) {
+    const weekStart = weekStartOf(localDateIn(timeZone, startTime), checkinWeekday);
+    counts.set(weekStart, (counts.get(weekStart) ?? 0) + 1);
+  }
+  return counts;
 };
 
-/** One Coaching week as the coach sees it. The client gets the same numbers. */
-const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string, now: Date) => {
-  const { since } = reader;
-  const end = addDays(weekStart, 6);
-  // By the calendar of the coaching, so that both sides get the same verdicts.
-  const ended = localDateIn(reader.timeZone, now) > end;
-  // With the week before, for the weight change.
-  const rows = await listDays(db, reader, laterOf(addDays(weekStart, -7), since), end);
-  const days = rows.filter((row) => row.localDate >= weekStart);
-  const before = rows.filter((row) => row.localDate < weekStart);
-  const [checkin = null] = await listWeeklies(db, reader, [weekStart]);
-  const targets = targetsInForce(await listTargets(db, reader), weekStart);
-  const workouts = await countWorkouts(db, reader, laterOf(weekStart, since), end);
-  const saves = [...rows, ...(checkin ? [checkin] : [])].map((row) => row.updatedAt.getTime());
-  return {
-    weekStart,
-    days,
-    checkin,
-    targets,
-    summary: summarizeWeek({
-      week: days,
-      before,
-      workouts,
-      targets,
-      isWhole: since <= weekStart,
-      ended,
-    }),
-    ended,
-    changedAt: saves.length > 0 ? new Date(Math.max(...saves)) : null,
-  };
-};
-
-/** Without a date it is the current week where the client is, not where the coach is. */
-export const readClientWeek = (
+/**
+ * Coaching weeks as the coach sees them, the oldest first. The client gets the same
+ * numbers. `first` and `last` are first days of weeks. It takes as many queries for
+ * eight weeks as for one.
+ */
+export const readWeeks = async (
   db: ReadDatabase,
-  subject: Subject,
-  date: string | null,
-  now: Date
-) =>
-  readWeek(
-    db,
-    subject,
-    weekStartOf(date ?? localDateIn(subject.timeZone, now), subject.checkinWeekday),
-    now
+  reader: Reader,
+  { first, last }: { first: string; last: string },
+  now: Date,
+  inOrder: ReadOrder = inTurn
+) => {
+  const { since } = reader;
+  const today = localDateIn(reader.timeZone, now);
+  const end = addDays(last, 6);
+  const starts: string[] = [];
+  for (let start = first; start <= last; start = addDays(start, 7)) starts.push(start);
+  const [rows, checkins, allTargets, workouts] = await inOrder(
+    // With the week before, for the weight change.
+    () => listDays(db, reader, laterOf(addDays(first, -7), since), end),
+    () => listWeeklies(db, reader, starts),
+    () => listTargets(db, reader),
+    () => countWorkouts(db, reader, laterOf(first, since), end)
   );
+
+  const daysOf = (start: string) =>
+    rows.filter(({ localDate }) => start <= localDate && localDate < addDays(start, 7));
+  return starts.map((weekStart) => {
+    const days = daysOf(weekStart);
+    const before = daysOf(addDays(weekStart, -7));
+    const checkin = checkins.find((row) => row.weekStart === weekStart) ?? null;
+    const targets = targetsInForce(allTargets, weekStart);
+    // By the calendar of the coaching, so that both sides get the same verdicts.
+    const ended = today > addDays(weekStart, 6);
+    const saves = [...before, ...days, ...(checkin ? [checkin] : [])].map((row) =>
+      row.updatedAt.getTime()
+    );
+    return {
+      weekStart,
+      days,
+      checkin,
+      targets,
+      summary: summarizeWeek({
+        week: days,
+        before,
+        workouts: workouts.get(weekStart) ?? 0,
+        targets,
+        isWhole: since <= weekStart,
+        ended,
+      }),
+      ended,
+      changedAt: saves.length > 0 ? new Date(Math.max(...saves)) : null,
+    };
+  });
+};
+export type WeekRead = Awaited<ReturnType<typeof readWeeks>>[number];
+
+const readWeek = async (db: ReadDatabase, reader: Reader, weekStart: string, now: Date) => {
+  const [week] = await readWeeks(db, reader, { first: weekStart, last: weekStart }, now);
+  return week;
+};
 
 /**
  * The client's own week, with what their screen needs to log more. They also see their
@@ -144,9 +197,11 @@ export const readOwnWeek = async (
   const { checkinWeekday, since, timeZone } = own;
   const today = readToday(device, now, timeZone);
   const week = await readWeek(db, own, weekStartOf(date, checkinWeekday), now);
-  const reportable = weeksToReport(today, checkinWeekday).filter((weekStart) =>
+  const due = weeksToReport(today, checkinWeekday).filter((weekStart) =>
     reachesStart(weekStart, own)
   );
+  const reviewed = await listReviewed(db, own, [week.weekStart, ...due]);
+  const reportable = due.filter((weekStart) => !reviewed.includes(weekStart));
   const sent = await listWeeklies(db, own, reportable);
   const reports = reportable.map((weekStart) => ({
     weekStart,
@@ -155,6 +210,7 @@ export const readOwnWeek = async (
   return {
     ...week,
     days: await listDays(db, own, week.weekStart, addDays(week.weekStart, 6)),
+    reviewed: reviewed.includes(week.weekStart),
     sharedFrom: since,
     today,
     openDays: offeredDays(today, checkinWeekday),
@@ -180,9 +236,17 @@ export const readLatestWeight = async (db: ReadDatabase, self: SignedInUserId) =
 
 const ok = { ok: true as const };
 
+/** Call it after the lock: the coach can mark the week while a save waits. */
+const refuseReviewed = (membership: Membership, weekStart: string) =>
+  Effect.gen(function* () {
+    const tx = yield* Tx;
+    const reviewed = yield* tx.run((q) => listReviewed(q, membership, [weekStart]));
+    if (reviewed.length > 0) return yield* refuse("WEEK_REVIEWED");
+  });
+
 /**
  * Changes only the values that were sent, in one statement. Someone without a coach
- * has no Coaching weeks, so only today is open to them.
+ * has no Coaching weeks, so only today is open to them, and no review closes it.
  */
 export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values }: DayToSave) =>
   Effect.gen(function* () {
@@ -193,6 +257,9 @@ export const saveDay = ({ athleteId, membership }: LockedAthlete, { date, values
       ? isDayOpen(date, updatedAt, membership.checkinWeekday)
       : isTodaySomewhere(date, updatedAt);
     if (!isOpen) return yield* refuse("CHECKIN_DAY_NOT_OPEN");
+    if (membership) {
+      yield* refuseReviewed(membership, weekStartOf(date, membership.checkinWeekday));
+    }
     const changes = { ...values, updatedAt };
     yield* tx.run((q) =>
       q
@@ -222,6 +289,7 @@ export const saveWeek = (
     ) {
       return yield* refuse("CHECKIN_WEEK_NOT_OPEN");
     }
+    yield* refuseReviewed(membership, weekStart);
     const changes = { ...answers, updatedAt };
     if (hasEveryScore(answers)) {
       yield* tx.run((q) =>

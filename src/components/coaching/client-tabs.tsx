@@ -11,12 +11,18 @@ import type en from "@/messages/en.json";
 export interface ClientTab {
   id: string;
   label: keyof typeof en.client;
-  Panel: ComponentType<{ clientId: string }>;
+  Panel: ComponentType<PanelProps>;
+}
+
+interface PanelProps {
+  clientId: string;
+  /** The week whose targets the coach came to set. */
+  targetsWeek?: string;
 }
 
 /**
  * What a coach sees of a client, below the header. To add a tab, add its
- * component here. The first one is open at the start.
+ * component here. The first one is open at the start, unless the address names another.
  */
 const CLIENT_TABS: readonly ClientTab[] = [
   { id: "programme", label: "programme", Panel: ProgrammeTab },
@@ -26,10 +32,12 @@ const CLIENT_TABS: readonly ClientTab[] = [
 ];
 
 export function ClientTabs({
-  clientId,
+  tab,
   tabs = CLIENT_TABS,
-}: {
-  clientId: string;
+  ...panel
+}: PanelProps & {
+  /** The one to open at the start. */
+  tab?: string;
   tabs?: readonly ClientTab[];
 }) {
   const t = useTranslations("client");
@@ -37,9 +45,10 @@ export function ClientTabs({
   // every query. Then it stays, hidden, with what the coach typed in it.
   const [opened, setOpened] = useState<readonly string[]>([]);
   if (tabs.length === 0) return null;
+  const initial = tabs.find(({ id }) => id === tab) ?? tabs[0];
   return (
     <Tabs
-      defaultValue={tabs[0].id}
+      defaultValue={initial.id}
       onValueChange={(id) => {
         if (id && !opened.includes(id)) setOpened([...opened, id]);
       }}
@@ -55,9 +64,9 @@ export function ClientTabs({
         <TabsContent
           key={id}
           value={id}
-          keepMounted={id === tabs[0].id || opened.includes(id)}
+          keepMounted={id === initial.id || opened.includes(id)}
         >
-          <Panel clientId={clientId} />
+          <Panel {...panel} />
         </TabsContent>
       ))}
     </Tabs>

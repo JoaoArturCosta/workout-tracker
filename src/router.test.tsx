@@ -59,6 +59,7 @@ describe("the router", () => {
     tree.routeTree = root.addChildren([
       page("/", "Home"),
       page("/check-in", "Check-in"),
+      page("/coach/clients/$clientId/weeks/$weekStart", "Review"),
       createRoute({
         getParentRoute: () => root,
         path: "/progress",
@@ -89,10 +90,13 @@ describe("the router", () => {
     expect(reloads).toHaveBeenCalledExactlyOnceWith("/");
   });
 
-  it("loads the other pages with the check-in, because a new version removes them", async () => {
+  it.each([
+    ["the check-in", "/check-in"],
+    ["the review of a week", "/coach/clients/c-ines/weeks/2027-01-25"],
+  ])("loads the other pages with %s, because a new version removes them", async (_, path) => {
     const go = await start();
     expect(loadProgress).not.toHaveBeenCalled();
-    await go("/check-in");
+    await go(path);
     await waitFor(() => expect(loadProgress).toHaveBeenCalledOnce());
   });
 });

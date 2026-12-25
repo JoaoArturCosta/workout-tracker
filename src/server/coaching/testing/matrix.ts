@@ -80,7 +80,22 @@ export const matrix: Matrix = {
 
   "coach.training.log": ({ clientId, date }) => ({ clientId, until: date }),
 
-  "coach.checkins.week": ({ clientId, date }) => ({ clientId, date }),
+
+  "coach.reviews.week": ({ clientId, date }) => ({ clientId, date }),
+  "coach.reviews.saveDraft": ({ clientId, reviewWeek }) => ({
+    clientId,
+    weekStart: reviewWeek,
+    was: "",
+    text: "Changed",
+  }),
+  "coach.reviews.mark": ({ clientId, reviewWeek, version }) => ({
+    clientId,
+    weekStart: reviewWeek,
+    was: "",
+    text: "Changed",
+    version,
+  }),
+  "coach.reviews.reopen": ({ clientId, startWeek }) => ({ clientId, weekStart: startWeek }),
 
   "coach.invites.create": () => ({ label: "Changed", ...terms }),
   "coach.invites.update": ({ relationshipId }) => ({
@@ -119,6 +134,7 @@ export const matrix: Matrix = {
   "coaching.end": ({ relationshipId }) => ({ relationshipId }),
 
   "checkin.week": ({ date, today }) => ({ date, today }),
+  "checkin.reviews": ({ date }) => ({ date }),
   "checkin.latestWeight": () => undefined,
   "checkin.saveDay": ({ today }) => ({
     date: today,

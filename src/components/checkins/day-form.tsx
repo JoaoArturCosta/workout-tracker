@@ -26,6 +26,7 @@ export function DayForm({
   setTyped,
   stillSaving,
   disabled,
+  isReviewed,
   save,
 }: {
   date: string;
@@ -36,6 +37,8 @@ export function DayForm({
   setTyped: (change: (now: DayDraft) => DayDraft) => void;
   stillSaving: boolean;
   disabled: boolean;
+  /** Then only what was typed and not saved can still change, to copy it or put it back. */
+  isReviewed: boolean;
   save: (values: Partial<DayValues>) => Promise<boolean>;
 }) {
   const t = useTranslations("checkin");
@@ -68,7 +71,8 @@ export function DayForm({
       names={DAY_FIELDS}
       labels={{ steps: t("steps") }}
       hint={hint}
-      disabled={disabled}
+      disabled={disabled || isReviewed}
+      readOnly={isReviewed && Object.keys(typed).length === 0}
       compact
       save={t("saveDay", { day: formatDayName(locale, date) })}
     />

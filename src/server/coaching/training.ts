@@ -11,7 +11,7 @@ import { sinceInstant } from "./since";
 type ReadDatabase = Pick<Database, "select">;
 type TrainingLog = z.infer<typeof TrainingLogOutput>;
 
-/** How many Coaching weeks one answer holds at most. */
+/** How many Coaching weeks one answer holds, if the caller does not say. */
 const LOG_WEEKS = 8;
 const NOTHING: TrainingLog = { weeks: [], hasEarlier: false, workouts: [] };
 
@@ -23,7 +23,7 @@ const NOTHING: TrainingLog = { weeks: [], hasEarlier: false, workouts: [] };
 export const getTrainingLog = async (
   db: ReadDatabase,
   { athleteId, since, timeZone, checkinWeekday }: Subject,
-  { until, now }: { until: string | null; now: Date }
+  { until, now, weekCount = LOG_WEEKS }: { until: string | null; now: Date; weekCount?: number }
 ): Promise<TrainingLog> => {
   const firstWeek = weekStartOf(since, checkinWeekday);
   const today = localDateIn(timeZone, now);
@@ -31,7 +31,7 @@ export const getTrainingLog = async (
   if (latest < firstWeek) return NOTHING;
 
   const lastWeek = weekStartOf(latest, checkinWeekday);
-  const oldest = addDays(lastWeek, -7 * (LOG_WEEKS - 1));
+  const oldest = addDays(lastWeek, -7 * (weekCount - 1));
   const from = oldest > firstWeek ? oldest : firstWeek;
   const weeks: TrainingLog["weeks"] = [];
   for (let weekStart = lastWeek; weekStart >= from; weekStart = addDays(weekStart, -7)) {

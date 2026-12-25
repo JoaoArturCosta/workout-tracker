@@ -16,6 +16,7 @@ import {
   users,
   workoutTemplates,
   weeklyCheckins,
+  weeklyReviews,
 } from "@/lib/db/schema";
 import { hashInviteToken } from "@/server/coaching/invite-token";
 import { removeUsers } from "@/test/remove-users";
@@ -175,6 +176,17 @@ export function createWorld(db: Database, block: string) {
     if (n === 2) return currentWeek(active);
     return addDays(weekStartOf(START_DATE, checkinWeekday(active)), -7 * n);
   };
+  /**
+   * Reviews of the same weeks. 0 and 1 are published and have a newer draft. Of the
+   * current week, the Active relationship has only a draft. The client's other coaches
+   * published theirs, so a lock that forgets the relationship closes that week.
+   */
+  const NTHS: Nth[] = [0, 1, 2];
+  const isPublished = (name: RelationshipName, n: Nth) =>
+    n < 2 || name !== activeBeside(name);
+  const reviewId = (name: RelationshipName, n: Nth) => id(names.indexOf(name) + 801 + 20 * n);
+  const feedback = (name: RelationshipName, n: Nth) => text(name, `feedback${n}`);
+  const draft = (name: RelationshipName, n: Nth) => text(name, `draft${n}`);
   const paymentDate = (name: RelationshipName) => `2031-01-${10 + names.indexOf(name)}`;
   const intakeTexts = (name: RelationshipName) => ({
     goal: text(name, "goal"),
@@ -229,6 +241,19 @@ export function createWorld(db: Database, block: string) {
         })),
         // The client never reads these.
         { owner: coach, of, visibility: "private", values: notes },
+        ...NTHS.flatMap((n): OwnedMarker[] => {
+          const published = isPublished(of, n) ? [feedback(of, n)] : [];
+          // After a later start, neither of them reads the review of an earlier week.
+          if (n === 1) {
+            return [{ owner: client!, of, visibility: "secret", values: [...published, draft(of, n)] }];
+          }
+          return [
+            { owner: client!, of, visibility: "shared", values: published },
+            { owner: coach, of, visibility: "private", values: [draft(of, n)] },
+          ];
+        }),
+        // No answer names a review.
+        { owner: coach, of, visibility: "secret", values: NTHS.map((n) => reviewId(of, n)) },
       ];
     }),
     // The coach has no use for this record, so no `coach.*` answer shows it.
@@ -380,6 +405,22 @@ export function createWorld(db: Database, block: string) {
         }))
       )
     );
+    await db.insert(weeklyReviews).values(
+      withClient.flatMap((name) =>
+        NTHS.map((n) => ({
+          id: reviewId(name, n),
+          relationshipId: relationship[name],
+          weekStart: weeklyStart(name, n),
+          draft: draft(name, n),
+          ...(isPublished(name, n) && {
+            feedback: feedback(name, n),
+            reviewedAt: past,
+            reviewedVersion: "1-invented",
+          }),
+          updatedAt: past,
+        }))
+      )
+    );
   };
   /** Every athlete's templates, workouts and the rest. */
   const seedAthletes = () =>
@@ -391,6 +432,7 @@ export function createWorld(db: Database, block: string) {
     relationship,
     targetId,
     weeklyId,
+    reviewId,
     paymentDate,
     token,
     unknown: randomUUID(),

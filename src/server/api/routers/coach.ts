@@ -1,12 +1,13 @@
 import { DateTime, Effect } from "effect";
 import { z } from "zod";
 
-import { ClientWeekSchema } from "@/lib/checkins/input";
+import { CheckinDateSchema, ClientWeekSchema } from "@/lib/checkins/input";
 import {
   CheckinWeekdaySchema,
   ClientLabelSchema,
   StartDateSchema,
 } from "@/lib/coaching";
+import { FEEDBACK_LIMIT } from "@/lib/coaching/limits";
 import {
   CoachNotesSchema,
   EffectiveFromSchema,
@@ -19,16 +20,15 @@ import {
   createTRPCRouter,
 } from "@/server/api/trpc";
 import { clientIdInput, writeAsCoach } from "@/server/coaching/access";
-import { readClientWeek } from "@/server/coaching/checkins";
 import {
   ClientOutput,
   ClientProfileOutput,
-  ClientWeekOutput,
   InviteLinkOutput,
   ListedClientOutput,
   OkOutput,
   ProgrammeExerciseOutput,
   ProgrammeTemplateOutput,
+  ReviewWeekOutput,
   TemplateIdOutput,
   TrainingLogOutput,
 } from "@/server/coaching/outputs";
@@ -47,12 +47,20 @@ import {
   cancelInvite,
   createInvite,
   endAsCoach,
+  refuse,
   reinvite,
   renewInvite,
   updateInvite,
 } from "@/server/coaching/relationships";
+import {
+  markReviewed,
+  readReviewWeek,
+  reopenWeek,
+  saveDraft,
+} from "@/server/coaching/reviews";
 import { getTrainingLog } from "@/server/coaching/training";
 import { Db } from "@/server/effect/db";
+import { atOnce } from "@/server/effect/reads";
 import { runProcedure } from "@/server/effect/trpc";
 import {
   archiveTemplate,
@@ -283,19 +291,79 @@ const trainingRouter = createTRPCRouter({
     ),
 });
 
-const checkinsRouter = createTRPCRouter({
-  /** One Coaching week, from the start date on: what the client logged, and its numbers. */
+const FeedbackSchema = z
+  .string()
+  .trim()
+  .max(FEEDBACK_LIMIT.maxLength)
+  .refine((value) => !value.includes("\0"), "Remove the character that cannot be stored");
+const OneWeekSchema = OneClientSchema.extend({ weekStart: CheckinDateSchema });
+/** `was` is what the text box held before the coach typed. */
+const WrittenSchema = OneWeekSchema.extend({ was: FeedbackSchema, text: FeedbackSchema });
+
+const reviewsRouter = createTRPCRouter({
+  /** One Coaching week beside the seven before it. Without a date it is the current one. */
   week: coachClientProcedure
     .input(ClientWeekSchema)
-    .output(ClientWeekOutput)
-    .query(({ ctx, input }) =>
+    .output(ReviewWeekOutput)
+    .query(({ ctx, input: { date } }) =>
       runProcedure(
         ctx.runtime,
         Effect.gen(function* () {
           const db = yield* Db;
           const now = yield* DateTime.nowAsDate;
-          return yield* db.run((q) => readClientWeek(q, ctx.subject, input.date, now));
+          const read = yield* db.run((q) =>
+            readReviewWeek(q, ctx.subject, { date, now, inOrder: atOnce })
+          );
+          return read ?? (yield* refuse("WEEK_NOT_THEIRS"));
         })
+      )
+    ),
+
+  /** Only the coach reads it. */
+  saveDraft: coachProcedure
+    .input(WrittenSchema)
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) => saveDraft(subject, input))
+          )
+        )
+      )
+    ),
+
+  /** `version` is the one that `week` answered with the numbers the coach looked at. */
+  mark: coachProcedure
+    .input(WrittenSchema.extend({ version: z.string().max(100) }))
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              markReviewed(subject, input)
+            )
+          )
+        )
+      )
+    ),
+
+  reopen: coachProcedure
+    .input(OneWeekSchema)
+    .output(OkOutput)
+    .mutation(({ ctx, input }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) =>
+          db.transaction(
+            writeAsCoach(ctx.coach, input.clientId, (subject) =>
+              reopenWeek(subject, input.weekStart)
+            )
+          )
+        )
       )
     ),
 });
@@ -366,6 +434,6 @@ export const coachRouter = createTRPCRouter({
   clients: clientsRouter,
   programme: programmeRouter,
   training: trainingRouter,
-  checkins: checkinsRouter,
+  reviews: reviewsRouter,
   invites: invitesRouter,
 });

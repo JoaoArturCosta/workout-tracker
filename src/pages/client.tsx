@@ -14,7 +14,15 @@ import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 
 /** What a coach sees of one client. */
-export default function ClientPage({ clientId }: { clientId: string }) {
+export default function ClientPage({
+  clientId,
+  ...start
+}: {
+  clientId: string;
+  /** What to open first, from the address. */
+  tab?: string;
+  targetsWeek?: string;
+}) {
   const t = useTranslations("client");
   const failure = useTranslations("failure");
   const navigate = useNavigate();
@@ -55,7 +63,7 @@ export default function ClientPage({ clientId }: { clientId: string }) {
           />
         </header>
         <Terms startDate={client.startDate} checkinWeekday={client.checkinWeekday} />
-        <ClientTabs clientId={clientId} />
+        <ClientTabs clientId={clientId} {...start} />
       </>
     );
   }

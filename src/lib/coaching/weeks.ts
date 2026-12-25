@@ -28,6 +28,12 @@ export const weekdayOf = (date: string) => new Date(parse(date)).getUTCDay() || 
 export const weekStartOf = (date: string, checkinWeekday: number) =>
   addDays(date, -((weekdayOf(date) - checkinWeekday + 7) % 7));
 
+/**
+ * The earliest day on which a week can start and still hold `date`. A week that starts
+ * on it or later is one that the coaching covers, if `date` is its start.
+ */
+export const firstWeekWith = (date: string) => addDays(date, -6);
+
 /** The number of the week that holds `date`. The week of the start date is the first. */
 export const weekIndexOf = (date: string, startDate: string, checkinWeekday: number) =>
   (parse(weekStartOf(date, checkinWeekday)) - parse(weekStartOf(startDate, checkinWeekday))) /

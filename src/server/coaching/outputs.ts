@@ -260,12 +260,68 @@ export const LatestWeightOutput = z
 
 /** The client reads this. Nothing in it may come from `coach_notes`. */
 export const OwnWeekOutput = ClientWeekOutput.extend({
+  /** Their coach marked this week, so its days and its answers are closed. */
+  reviewed: z.boolean(),
   /** The first day that the coach sees. An earlier one counts in no number. */
   sharedFrom: z.string(),
   /** The date where the client is. */
   today: z.string(),
   /** The first and the last day that a screen lets them log. */
   openDays: z.object({ from: z.string(), to: z.string() }),
-  /** What the weekly form is about, with what they sent. Null: no week has ended yet. */
+  /**
+   * What the weekly form is about, with what they sent. Null: no week has ended yet, or
+   * the coach marked those that did.
+   */
   report: z.object({ weekStart: z.string(), checkin: WeeklyOutput.nullable() }).nullable(),
 });
+
+const ReviewStateOutput = z.enum(["none", "draft", "reviewed", "reopened"]);
+/** Only the coach reads this. */
+export const ReviewWeekOutput = z.object({
+  /** The first days of the current week, and of the first one that the coach sees. */
+  current: z.string(),
+  first: z.string(),
+  week: ClientWeekOutput,
+  /** Up to eight weeks, the oldest first. The last is `week`. */
+  trend: z.array(
+    ClientWeekOutput.pick({
+      weekStart: true,
+      checkin: true,
+      targets: true,
+      summary: true,
+    }).extend({
+      /** The week of the start date has index 1. */
+      index: z.number(),
+      review: ReviewStateOutput,
+    })
+  ),
+  /** This week and the one before it. */
+  training: TrainingLogOutput,
+  review: z.object({
+    state: ReviewStateOutput,
+    /** What the text box holds: the draft, or else what the client reads. */
+    text: z.string(),
+    published: z.string().nullable(),
+    /** When it was last marked, also after it was opened again. */
+    reviewedAt: z.date().nullable(),
+    /**
+     * Whether something of the two weeks is not what the coach marked, such as a workout
+     * that was offline. Null: never marked, or marked with an older release.
+     */
+    changedSince: z.boolean().nullable(),
+  }),
+  /** What the client reads about the week before. Null: never marked, or without a word. */
+  lastFeedback: z.string().nullable(),
+  /** Names what this answer shows. Marking the week sends it back. */
+  version: z.string(),
+});
+
+/** The client reads this. Nothing in it may come from a draft. */
+export const OwnReviewsOutput = z.array(
+  z.object({
+    weekStart: z.string(),
+    /** Null: the coach marked the week without a word. */
+    feedback: z.string().nullable(),
+    reviewedAt: z.date(),
+  })
+);

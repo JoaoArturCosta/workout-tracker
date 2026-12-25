@@ -86,3 +86,5 @@ export const WEEKLY_LIMITS = {
   ...SCORE_LIMITS,
   summary: WEEKLY_NOTE_LIMIT,
 } as const satisfies Record<string, Limit>;
+/** What a coach writes about a week. */
+export const FEEDBACK_LIMIT: TextLimit = { maxLength: 5000 };

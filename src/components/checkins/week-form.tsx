@@ -24,6 +24,7 @@ export function WeekForm({
   setTyped,
   stillSaving,
   disabled,
+  isReviewed,
   save,
 }: {
   weekStart: string;
@@ -34,9 +35,12 @@ export function WeekForm({
   setTyped: (change: (now: WeekDraft) => WeekDraft) => void;
   stillSaving: boolean;
   disabled: boolean;
+  /** Then only what was typed and not saved can still change, to copy it or put it back. */
+  isReviewed: boolean;
   save: (week: WeekToSave) => Promise<boolean>;
 }) {
   const t = useTranslations("checkin");
+  const failure = useTranslations("failure");
   const { locale } = useLocaleChoice();
   const form = useDraftForm<Weekly>({
     limits: WEEKLY_LIMITS,
@@ -53,16 +57,21 @@ export function WeekForm({
         <CardTitle role="heading" aria-level={2} className="leading-snug">
           {t("weekly", { range: formatPlainRange(locale, weekStart, addDays(weekStart, 6)) })}
         </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          {isOver ? t("weeklyOver") : saved ? t("weeklySent") : t("weeklyHelp")}
-        </p>
+        {isReviewed ? (
+          <p role="status" className="text-sm">{failure("weekReviewed")}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {isOver ? t("weeklyOver") : saved ? t("weeklySent") : t("weeklyHelp")}
+          </p>
+        )}
       </CardHeader>
       <CardContent>
         <DraftFields
           form={form}
           names={WEEK_NAMES}
           labels={{ summary: t("weeklyNote") }}
-          disabled={disabled}
+          disabled={disabled || isReviewed}
+          readOnly={isReviewed && Object.keys(typed).length === 0}
           compact
           save={saved ? t("saveWeekly") : t("sendWeekly")}
         />

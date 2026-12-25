@@ -145,10 +145,14 @@ describe("NotFound", () => {
   it("does not reload while something that was typed is not saved", () => {
     stubWorker();
     markAppReplaced();
-    holdReload(true);
+    const letGo = [holdReload(), holdReload()];
+    for (const stop of letGo) {
+      open().unmount();
+      expect(reload).not.toHaveBeenCalled();
+      stop();
+    }
     open();
-    expect(unknown()).toBeInTheDocument();
-    expect(reload).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it("reloads this version once in a tab, however often another takes over", () => {

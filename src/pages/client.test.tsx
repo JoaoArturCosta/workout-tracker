@@ -6,7 +6,7 @@ import { ClientTabs } from "@/components/coaching/client-tabs";
 import { ProfileTab } from "@/components/coaching/profile-tab";
 import { toast } from "@/components/ui/toast";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
-import { checkinServer } from "@/test/checkins";
+import { reviewedClient } from "@/test/reviews";
 import { English, Marked, Portuguese, render, untranslatedText } from "@/test/locale";
 import ClientPage from "./client";
 
@@ -61,7 +61,7 @@ describe("the page of a client", () => {
     expect(tabs).toEqual(["Programme", "Training", "Profile", "Check-ins"]);
     expect(await screen.findByText(/^This client has no templates yet/)).toBeVisible();
     // The other tabs ask when they are opened.
-    for (const path of ["coach.training.log", "coach.clients.profile", "coach.checkins.week"]) {
+    for (const path of ["coach.training.log", "coach.clients.profile", "coach.reviews.week"]) {
       expect(request).not.toHaveBeenCalledWith(path, expect.anything());
     }
     await userEvent.click(screen.getByRole("tab", { name: "Profile" }));
@@ -124,7 +124,7 @@ it("shows nothing of the client once the check-ins say that the coaching has end
   const answer = (value: unknown) => () => (ended ? refuse(404, "CLIENT_NOT_FOUND") : value);
   open({
     "coach.clients.get": answer(ines),
-    "coach.checkins.week": answer(checkinServer().clientWeek("2027-02-03")),
+    "coach.reviews.week": answer(reviewedClient().reviewWeek(null)),
   });
   const tab = await screen.findByRole("tab", { name: "Check-ins" });
   ended = true;
@@ -139,7 +139,7 @@ it("keeps what the coach typed about a client while they look at another tab", a
   open({
     "coach.clients.get": () => ines,
     "coach.training.log": () => ({ weeks: [], hasEarlier: false, workouts: [] }),
-    "coach.checkins.week": () => checkinServer().clientWeek("2027-02-03"),
+    "coach.reviews.week": () => reviewedClient().reviewWeek(null),
   });
   await user.click(await screen.findByRole("tab", { name: "Profile" }));
   await user.type(await screen.findByLabelText("Private notes"), "Prefere manhãs");
@@ -153,6 +153,36 @@ it("keeps what the coach typed about a client while they look at another tab", a
   expect(screen.getByLabelText("Private notes")).toBeVisible();
   expect(screen.getByLabelText("Private notes")).toHaveValue("Prefere manhãs");
   expect(screen.getByLabelText("Steps per day")).toHaveValue("8000");
+});
+
+describe("an address that says what to open", () => {
+  const openAt = (start: { tab?: string; targetsWeek?: string }) =>
+    renderWithApi(<ClientPage clientId="c-ines" {...start} />, {
+      "coach.clients.get": () => ines,
+      "coach.programme.list": () => [],
+      "coach.clients.profile": () => profile,
+    });
+  const isOpen = async (name: string) =>
+    expect(await screen.findByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+  it("opens the targets of the week it names", async () => {
+    openAt({ tab: "profile", targetsWeek: "2027-02-08" });
+    await isOpen("Profile");
+    const next = await screen.findByRole("button", { name: "Next week, from Feb 8, 2027" });
+    expect(next).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("group", { name: "Week" })).toHaveFocus();
+  });
+
+  it("opens those of this week when it names one that has passed", async () => {
+    openAt({ tab: "profile", targetsWeek: "2027-01-04" });
+    const now = await screen.findByRole("button", { name: "This week, from Feb 1, 2027" });
+    expect(now).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens the first tab when it names none that there is", async () => {
+    openAt({ tab: "secrets" });
+    await isOpen("Programme");
+  });
 });
 
 describe("a person who may not see it", () => {
