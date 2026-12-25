@@ -68,6 +68,17 @@ describe("the feedback card on home", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
+  it("shows the text that came last, not the newest week", async () => {
+    const latest = review({ weekStart: "2027-01-11", feedback: "Rest the knee.", isNew: true });
+    const reviews = [review({ feedback: null, isNew: true }), latest];
+    open({ latest, newCount: 2 }, {
+      "checkin.reviews": () => ({ reviews, earlier: null, latest, newCount: 2 }),
+    });
+    expect(await screen.findByText("Rest the knee.")).toBeVisible();
+    expect(document.body).toHaveTextContent("Week of Jan 11 – 17, 2027");
+    expect(screen.queryByText(/left no comment/)).toBeNull();
+  });
+
   it("says that the coach left no comment", async () => {
     open({ latest: review({ feedback: null, isNew: true }), newCount: 1 });
     expect(
