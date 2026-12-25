@@ -176,7 +176,6 @@ export function ExerciseSelectionDialog({
 
       // Invalidate queries to refresh exercise list
       utils.exercise.getAll.invalidate();
-      utils.exercise.getCustom.invalidate();
     },
     onError: (error) => {
       toast.error("Failed to create exercise: " + error.message);
@@ -191,7 +190,6 @@ export function ExerciseSelectionDialog({
 
       // Invalidate queries to refresh exercise list
       utils.exercise.getAll.invalidate();
-      utils.exercise.getCustom.invalidate();
       // Templates show the name of each exercise.
       utils.template.getAll.invalidate();
     },
