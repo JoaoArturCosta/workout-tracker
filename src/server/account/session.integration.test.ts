@@ -230,6 +230,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
       await pool.end();
     });
 
+    it.each([
+      ["the account", "users", here],
+      ["the deletion record", "deleted_accounts", deleted],
+    ])("does the same after 2 seconds when %s takes too long", async (_, table, userId) => {
+      const holder = await own.pool.connect();
+      try {
+        await holder.query(`begin; lock table ${table} in access exclusive mode`);
+        const cookie = await splitCookieOf(userId);
+        const start = performance.now();
+        const [asked, called] = await Promise.all([
+          session(cookie),
+          call("template.getAll", { cookie }),
+        ]);
+        // Whatever else the machine does.
+        expect(performance.now() - start).toBeLessThan(5_000);
+        expect(asked).toMatchObject({ status: 503, body: null, set: [] });
+        expect(called).toMatchObject({
+          status: 503,
+          error: { code: "SERVICE_UNAVAILABLE", domainErrorCode: null },
+        });
+        expect(errors).toHaveBeenCalledWith("Session check failed", expect.anything());
+      } finally {
+        await holder.query("rollback");
+        holder.release();
+      }
+      // It answers again, so the wait took nothing away.
+      expect((await session(await cookieOf(here))).body.user.id).toBe(here);
+    });
+
     it("does the same when the role may not read the tables", async () => {
       const role = `account_session_${process.pid}`;
       await own.pool.query(`create role ${role} login`);

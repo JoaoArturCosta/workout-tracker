@@ -32,7 +32,7 @@ A session is a signed cookie that lasts 30 days, so deleting the rows ends none 
 
 - **An account with a user row is signed in, whatever the records say.** A restored account is an account. The record is read only when the user is missing.
 - **No user and a record:** the session endpoint and every tRPC request answer `ACCOUNT_DELETED` with the id. **No user and no record:** the request counts as signed out, and a log line says so. No device removes anything for it.
-- **No answer from the database:** 503, and the cookie stays. An outage signs nobody out.
+- **No answer from the database within 2 seconds:** 503, and the cookie stays. An outage signs nobody out. The app then does what it does without a connection: it keeps the session it has and shows the stored workouts. The limit is there because the app shows nothing until the session endpoint answers, and a database that is slow, not down, would leave every signed-in person on that empty page.
 - The check asks about the account that the request names, which is the one its tab shows. The cookie can already belong to someone else.
 - The session endpoint clears every part of the cookie, because Auth.js splits a long one.
 - It costs one read by primary key for each signed-in HTTP request, and a second one only without a user. A batch of tRPC calls is one request.

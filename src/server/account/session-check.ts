@@ -13,7 +13,7 @@ import { appRuntime } from "@/server/effect/runtime";
  * - `deleted`: there is a deletion record. Only this lets a device remove data.
  * - `gone`: no such account and nothing that says why, as with a wrong database or a
  *   restored one. It signs out and removes nothing.
- * - `unknown`: the database did not answer, which says nothing about the account.
+ * - `unknown`: the database did not answer in time, which says nothing about the account.
  */
 export type SessionCheck = "valid" | "deleted" | "gone" | "unknown";
 
@@ -24,6 +24,9 @@ export class AccountDeletedError extends Error {
     super("This account was deleted");
   }
 }
+
+/** Every request of a signed-in person waits for this, and the app shows nothing until then. */
+const LOOK_LIMIT = "2 seconds";
 
 /** Postgres refuses to compare anything else with an id. */
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -45,7 +48,9 @@ const look = (userId: string) =>
 
 export async function checkSession(userId: string): Promise<SessionCheck> {
   if (!UUID.test(userId)) return "gone";
-  const exit = await appRuntime.runPromiseExit(look(userId));
+  const exit = await appRuntime.runPromiseExit(
+    look(userId).pipe(Effect.timeout(LOOK_LIMIT))
+  );
   if (Exit.isFailure(exit)) {
     console.error("Session check failed", describeForLog(Cause.squash(exit.cause)));
     return "unknown";

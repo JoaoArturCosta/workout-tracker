@@ -40,7 +40,7 @@ The log lines that matter:
 | --- | --- |
 | `Account deleted` | Someone deleted their account. |
 | `Signed out an account that is gone and has no deletion record` | A session without a user and without a record. Many of these at once mean a wrong database address, a restored backup, or a role that reads no rows. No device removed anything. |
-| `Session check failed` | The database did not answer. The app answered 503 and signed nobody out. |
+| `Session check failed` | The database did not answer within 2 seconds. The app answered 503 and signed nobody out. People see what they see without a connection: their stored workouts. |
 
 ## Remove a coach
 
