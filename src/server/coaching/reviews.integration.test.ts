@@ -365,6 +365,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       expect((await seen(CURRENT)).review).toMatchObject({ state: "none", text: "" });
     });
 
+    it("brings what the client reads about the week before, and not a draft of it", async () => {
+      expect((await seen()).lastFeedback).toBeNull();
+      await draft("Rascunho", "", BEFORE);
+      expect((await seen()).lastFeedback).toBeNull();
+      await mark("Mais passos", "Rascunho", BEFORE);
+      await draft("Outro rascunho", "Mais passos", BEFORE);
+      expect((await seen()).lastFeedback).toBe("Mais passos");
+      // They still read it while that week is open again.
+      await reopen(BEFORE);
+      expect((await seen()).lastFeedback).toBe("Mais passos");
+      expect((await seen(BEFORE)).lastFeedback).toBeNull();
+      // After a later start that week is hidden, and its feedback too.
+      await at(TUESDAY, { startDate: WEEK });
+      expect((await seen()).lastFeedback).toBeNull();
+    });
+
     it("starts at the start date, also inside a week", async () => {
       await at(TUESDAY, { startDate: "2026-07-29" });
       await train("2026-07-28T18:00:00Z");

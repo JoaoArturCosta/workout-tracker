@@ -172,6 +172,8 @@ const readSeen = async (
           ? reviewedVersion !== version
           : null,
     },
+    /** What the client reads about the week before. A draft of it is not here. */
+    lastFeedback: reviewOf(addDays(weekStart, -7))?.feedback ?? null,
     version,
   };
 };

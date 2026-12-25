@@ -310,6 +310,8 @@ export const ReviewWeekOutput = z.object({
      */
     changedSince: z.boolean().nullable(),
   }),
+  /** What the client reads about the week before. Null: never marked, or without a word. */
+  lastFeedback: z.string().nullable(),
   /** Names what this answer shows. Marking the week sends it back. */
   version: z.string(),
 });

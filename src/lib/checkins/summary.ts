@@ -55,16 +55,18 @@ const weightChange = (week: readonly DayValues[], before: readonly DayValues[]) 
 /** The averages that are shown with their distance from a target, and no verdict. */
 export type ComparedField = "caloriesKcal" | "proteinG" | "carbsG" | "fatG" | "sleepHours";
 
-/** From the average as it is shown, so the three numbers on the screen add up. */
-const differenceFrom = (
-  field: ComparedField,
-  average: number | null,
-  targets: TargetValues | null
+/**
+ * How far a value is from another one, a target or the week before. From the values as
+ * they are shown, so the three numbers on the screen add up. Null if one is not there.
+ */
+export const differenceOf = (
+  field: DayField,
+  value: number | null,
+  other: number | null
 ) => {
-  const target = targets?.[field] ?? null;
-  if (average === null || target === null) return null;
+  if (value === null || other === null) return null;
   const scale = scaleOf(field);
-  return (Math.round(average * scale) - Math.round(target * scale)) / scale;
+  return (Math.round(value * scale) - Math.round(other * scale)) / scale;
 };
 
 const reaches = (value: number | null, target: number | null | undefined) =>
@@ -88,7 +90,7 @@ export function summarizeWeek({
     steps: averageOf(week, "steps"),
   };
   const fromTarget = (field: ComparedField) =>
-    differenceFrom(field, averages[field].average, targets);
+    differenceOf(field, averages[field].average, targets?.[field] ?? null);
   const cardio = totalOf(week, "cardioMinutes");
   const cardioMinutes = { total: cardio.days ? cardio.sum : null, days: cardio.days };
   return {
