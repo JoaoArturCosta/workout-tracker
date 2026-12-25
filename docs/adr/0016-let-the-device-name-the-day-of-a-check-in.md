@@ -50,6 +50,6 @@ A daily check-in is about a day where the client is, and only their device knows
 ## What this does not catch
 
 - A request that the network delivers twice, or late, overwrites a newer value while the day is open.
-- A first invite accepted during a save is not held back, because its row names no client until then. It does no harm: a save needs an Active coach.
+- A first invite accepted during a save is not held back, because its row names no client until then. It does no harm: a save that found no coach takes only today, which a client can save too.
 - With statement logging on, a normal save puts health values in the Postgres log. See [ADR 0014](0014-keep-what-a-coach-writes-for-themself-in-its-own-table.md).
 - A closed week still changes in one number: its weight change follows the days of the week before it, while those are open.
