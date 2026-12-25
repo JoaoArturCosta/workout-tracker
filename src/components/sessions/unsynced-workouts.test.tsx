@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { api } from "@/lib/trpc";
 import { renderWithApi } from "@/test/api";
-import { Marked, untranslatedText } from "@/test/locale";
+import { Marked, Portuguese, untranslatedText } from "@/test/locale";
 import { UnsyncedWorkouts } from "./unsynced-workouts";
 
 vi.mock("@/hooks/use-account", () => ({
@@ -58,4 +58,10 @@ it("has no text outside the messages", async () => {
   renderWithApi(<UnsyncedWorkouts />, {}, { wrapper: Marked });
   expect(await screen.findByText("Xpto")).toBeVisible();
   expect(untranslatedText(["Xpto"])).toEqual([]);
+});
+
+it("names a workout that has no name", async () => {
+  vi.mocked(listUnsyncedWorkouts).mockResolvedValue([{ sessionId: "s", name: null }]);
+  renderWithApi(<UnsyncedWorkouts />, {}, { wrapper: Portuguese });
+  expect(await screen.findByText("Treino")).toBeVisible();
 });

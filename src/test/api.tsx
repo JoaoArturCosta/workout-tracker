@@ -7,10 +7,21 @@ import { vi } from "vitest";
 
 import { ConfirmHost } from "@/components/ui/confirm";
 import { Toaster } from "@/components/ui/toast";
+import { NoAnswerError } from "@/lib/no-answer";
 import { api } from "@/lib/trpc";
 import { English, render } from "@/test/locale";
 
-/** What the server answers, by procedure path. Throw to fail the request. */
+/** Answers a request with a refusal, in the shape our API sends it. */
+export function refuse(httpStatus: number, code: string, message = ""): never {
+  throw TRPCClientError.from({
+    error: { message, code: -32000, data: { httpStatus, code, domainErrorCode: code } },
+  } as never);
+}
+
+/**
+ * What the server answers, by procedure path. A plain error is one that gets
+ * no answer; `refuse` answers with one.
+ */
 export type Handlers = Record<string, (input: never) => unknown>;
 
 /** Render with the real API hooks and cache, answered by `handlers`. */
@@ -39,7 +50,12 @@ export function renderWithApi(
                   observer.next({ result: { type: "data", data } });
                   observer.complete();
                 },
-                (error: Error) => observer.error(TRPCClientError.from(error))
+                (error: unknown) =>
+                  observer.error(
+                    error instanceof TRPCClientError
+                      ? error
+                      : TRPCClientError.from(new NoAnswerError(error))
+                  )
               );
           }),
     ],
@@ -57,6 +73,7 @@ export function renderWithApi(
   return {
     request,
     queryClient,
+    unmount: view.unmount,
     show: (next: ReactNode) => view.rerender(wrap(next)),
   };
 }

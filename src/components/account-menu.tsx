@@ -3,6 +3,7 @@ import { CircleUserRound } from "lucide-react";
 import { useTranslations } from "use-intl";
 
 import { useLocaleChoice } from "@/components/locale-provider";
+import { message } from "@/components/message";
 import { WorkoutAlertSetup } from "@/components/push/workout-alert-setup";
 import { buttonVariants } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
@@ -59,7 +60,7 @@ function SignedInMenu({ user: { id, name, email } }: { user: Session["user"] }) 
       return;
     }
     if (!(await signOut())) {
-      toast.error(t("signOutFailed"));
+      toast.error(message("account.signOutFailed"));
     }
   };
 
@@ -107,7 +108,6 @@ function SignedInMenu({ user: { id, name, email } }: { user: Session["user"] }) 
 
 /** Lives outside the menu, which closes before the server has answered. */
 function useLanguagePick() {
-  const t = useTranslations("account");
   const { locale, adopt } = useLocaleChoice();
   const { preferences } = api.useUtils();
   const { mutate, isPending } = api.preferences.setLocale.useMutation({
@@ -123,7 +123,7 @@ function useLanguagePick() {
       adopt(saved.locale);
     },
     onError: () => {
-      toast.error(t("languageFailed"));
+      toast.error(message("account.languageFailed"));
       void preferences.get.invalidate();
     },
   });

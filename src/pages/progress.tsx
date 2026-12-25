@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { SessionHistoryCard } from "@/components/progress/session-history-card";
 import { Wifi, WifiOff } from "lucide-react";
 import { toast } from "@/components/ui/toast";
+import { useReportFailure } from "@/hooks/use-report-failure";
 
 const TIMEFRAMES = [
   { value: "week", label: "Week" },
@@ -54,6 +55,7 @@ function ProgressContent() {
   const volumeQuery = api.progress.getVolumeProgression.useQuery({ exerciseId, timeframe }, { enabled: !!exerciseId });
   const oneRmQuery = api.progress.getOneRM.useQuery({ exerciseId }, { enabled: !!exerciseId });
   const durationQuery = api.progress.getDurationSummary.useQuery({ timeframe });
+  const report = useReportFailure();
   const logWeight = api.progress.logBodyWeight.useMutation({
     onSuccess: () => {
       setBodyWeight("");
@@ -61,7 +63,7 @@ function ProgressContent() {
       // Home shows the latest one.
       void utils.progress.getBodyWeightHistory.invalidate();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => report(error),
   });
   const history = (historyQuery.data ?? []).slice(0, HISTORY_LIMIT);
   const hasMore = (historyQuery.data?.length ?? 0) > HISTORY_LIMIT;

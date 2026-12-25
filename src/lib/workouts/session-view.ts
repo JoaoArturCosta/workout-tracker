@@ -1,3 +1,4 @@
+import type { FailureKey } from "@/lib/i18n/failure-key";
 import type { SessionWithExercises } from "@/lib/types";
 import type { LocalWorkout } from "@/lib/offline-workouts/models";
 import type { SyncView } from "@/lib/offline-workouts/sync";
@@ -7,7 +8,7 @@ import { isEnded } from "./state-machine";
 export type SessionView =
   | { type: "loading" }
   | { type: "signed-out" }
-  | { type: "unavailable"; message: string }
+  | { type: "unavailable"; message: FailureKey }
   | {
       type:
         | "controlling"
@@ -28,7 +29,7 @@ export type SessionView =
 export function deriveSessionView(input: {
   /** Latest server read, if any. */
   server: SessionWithExercises | undefined;
-  serverError: string | null;
+  serverError: FailureKey | null;
   /** Null until this device's storage was read. */
   local: LocalWorkout | null;
   sync: SyncView;

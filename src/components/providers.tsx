@@ -6,7 +6,8 @@ import { PreferencesSync } from "@/components/preferences-sync";
 import { ConfirmHost } from "@/components/ui/confirm";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { useEffect, useState } from "react";
-import { toast, Toaster } from "@/components/ui/toast";
+import { Toaster } from "@/components/ui/toast";
+import { useReportFailure } from "@/hooks/use-report-failure";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -50,6 +51,7 @@ export function AccountScope({ children }: ProvidersProps) {
 }
 
 function QueryProvider({ children }: ProvidersProps) {
+  const report = useReportFailure();
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -78,13 +80,8 @@ function QueryProvider({ children }: ProvidersProps) {
           },
           mutations: {
             retry: false,
-            onError: (error: unknown) => {
-              // Global error handling
-              const message =
-                (error as { message?: string })?.message ||
-                "An unexpected error occurred";
-              toast.error(message);
-            },
+            // For mutations that have no onError of their own.
+            onError: (error: unknown) => report(error),
           },
         },
       })

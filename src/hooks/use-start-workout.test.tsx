@@ -1,10 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
-import { renderWithApi } from "@/test/api";
-import { Marked, untranslatedText } from "@/test/locale";
+import { refuse, renderWithApi } from "@/test/api";
+import { Marked, Portuguese, speak, Switching, untranslatedText } from "@/test/locale";
 import { useStartWorkout } from "./use-start-workout";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
@@ -25,8 +25,8 @@ function Starter() {
   return <button data-testid="start" onClick={() => void startWorkout("template")} />;
 }
 
-async function start(handlers: Parameters<typeof renderWithApi>[1]) {
-  const view = renderWithApi(<Starter />, handlers, { wrapper: Marked });
+async function start(handlers: Parameters<typeof renderWithApi>[1], wrapper = Marked) {
+  const view = renderWithApi(<Starter />, handlers, { wrapper });
   await userEvent.click(screen.getByTestId("start"));
   return view;
 }
@@ -38,6 +38,11 @@ it("asks before it replaces an Active workout", async () => {
   expect(await screen.findByText("⟦Xpto is still active⟧")).toBeVisible();
   expect(untranslatedText()).toEqual([]);
   expect(request).not.toHaveBeenCalledWith("session.start", expect.anything());
+});
+
+it("names an Active workout that has no name", async () => {
+  await start({ "session.getCurrent": () => ({ id: "old", templateName: null }) }, Portuguese);
+  expect(await screen.findByText("Treino ainda está ativo")).toBeVisible();
 });
 
 it("names the workout whose changes did not sync", async () => {
@@ -55,19 +60,44 @@ it("says that it started", async () => {
   expect(await screen.findByText("⟦Workout started⟧")).toBeVisible();
 });
 
-it("logs the message of the server when it fails, and does not show it", async () => {
+it("neither shows nor logs the server's own words when it fails", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   await start({
-    "session.getCurrent": () => {
-      throw new Error("Failed query: select …");
-    },
+    "session.getCurrent": () => refuse(500, "INTERNAL_SERVER_ERROR", "Failed query: select …"),
   });
   await waitFor(() =>
-    expect(screen.getByText("⟦Unable to start the workout⟧")).toBeVisible()
+    expect(screen.getByText("⟦Unable to start the workout.⟧")).toBeVisible()
   );
   expect(untranslatedText()).toEqual([]);
   expect(logged.mock.calls).toEqual([
-    [expect.objectContaining({ message: "Failed query: select …" })],
+    [{ code: "INTERNAL_SERVER_ERROR", httpStatus: 500, domainErrorCode: "INTERNAL_SERVER_ERROR" }],
   ]);
   logged.mockRestore();
+});
+
+it.each([
+  [400, "EMPTY_TEMPLATE", "Add at least one exercise to this template before starting."],
+  [400, "TEMPLATE_ARCHIVED", "This template is archived. Restore it before starting."],
+  // The server gives this code to an archived template too.
+  [404, "TEMPLATE_NOT_FOUND", "This template is not available."],
+])("explains a refusal with %i %s", async (status, code, sentence) => {
+  await start({
+    "session.getCurrent": () => null,
+    "session.start": () => refuse(status, code, "Server English"),
+  });
+  expect(await screen.findByText(`⟦${sentence}⟧`)).toBeVisible();
+  expect(untranslatedText()).toEqual([]);
+});
+
+// Last: its toast stays, and would be untranslated text to the others.
+it("says so in the language of that moment", async () => {
+  let answer: (value: object) => void = () => {};
+  const { request } = await start({
+    "session.getCurrent": () => null,
+    "session.start": () => new Promise<object>((resolve) => { answer = resolve; }),
+  }, Switching);
+  await waitFor(() => expect(request).toHaveBeenCalledWith("session.start", expect.anything()));
+  act(() => speak("pt-PT"));
+  answer({ id: "new", userId: "me" });
+  expect(await screen.findByText("Treino iniciado")).toBeVisible();
 });

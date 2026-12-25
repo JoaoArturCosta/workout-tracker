@@ -29,4 +29,12 @@ describe("offline workout storage", () => {
     await transact(["device"], async (tx) => tx.db.close());
     await expect(getDeviceId()).resolves.toBe(id);
   });
+
+  it("deletes even when a late read opens the database again", async () => {
+    await getDeviceId();
+    const deleting = deleteOfflineDb();
+    const late = getDeviceId();
+    await deleting;
+    await expect(late).resolves.toEqual(expect.any(String));
+  });
 });

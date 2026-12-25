@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
+import { useTranslations } from "use-intl";
+import { useLocaleChoice } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatTime } from "@/lib/i18n/format";
 import { formatSeconds, secondsRemaining } from "@/lib/workouts/time";
 
 export interface RestTimerProps {
@@ -19,6 +22,8 @@ export function RestTimer({
   onFinished,
   readOnly = false,
 }: RestTimerProps) {
+  const t = useTranslations("restTimer");
+  const { locale } = useLocaleChoice();
   const [remaining, setRemaining] = useState(() => secondsRemaining(dueAt));
   const finishedRef = useRef(false);
 
@@ -43,16 +48,16 @@ export function RestTimer({
         <div className="flex items-center gap-3">
           <Timer className="h-5 w-5 text-blue-600" aria-hidden="true" />
           <div>
-            <p className="font-semibold">Rest period</p>
+            <p className="font-semibold">{t("title")}</p>
             <p className="text-sm text-muted-foreground" aria-live="polite">
-              {remaining > 0 ? `${formatSeconds(remaining)} remaining` : "Rest finished"}
+              {remaining > 0 ? t("remaining", { time: formatSeconds(remaining) }) : t("finished")}
             </p>
-            <span className="sr-only">Started {new Date(startedAt).toLocaleTimeString()}</span>
+            <span className="sr-only">{t("started", { time: formatTime(locale, new Date(startedAt)) })}</span>
           </div>
         </div>
         {!readOnly && onSkip && (
           <Button variant="outline" onClick={onSkip}>
-            Skip rest
+            {t("skip")}
           </Button>
         )}
       </CardContent>

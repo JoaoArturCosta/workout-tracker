@@ -163,7 +163,7 @@ Preconditions:
   $V expect "select count(*) from workout_sessions" 5
   ```
 
-- **Rest without alert keys.** Needs its own launch, on the dev server (a production build refuses to start without the keys): `$V down`, `VERIFY_ALERTS=off $V up`, then `env` and `login` again. Run Start and Complete a set. The rest card stays after a reload, one row is `Scheduled`, and nothing is published.
+- **Rest without alert keys.** Needs its own launch, on the dev server (a production build refuses to start without the keys): `$V down`, `VERIFY_ALERTS=off $V up`, then `env` and `$V login "$AB_SESSION"` again. Run Start and Complete a set. The rest card stays after a reload, one row is `Scheduled`, and nothing is published.
 
   ```bash
   ab reload; ab wait '[data-testid=rest-timer]'; ab screenshot "$EVIDENCE/log-rest-local.png"

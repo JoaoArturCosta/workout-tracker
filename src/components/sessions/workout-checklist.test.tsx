@@ -2,7 +2,7 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { render } from "@/test/locale";
+import { Marked, Portuguese, render, untranslatedText } from "@/test/locale";
 
 import { useState } from "react";
 
@@ -314,5 +314,37 @@ describe("WorkoutChecklist", () => {
     await user.keyboard("52,5");
     await user.tab();
     expect(onSaveSet).toHaveBeenCalledExactlyOnceWith("squat-set-1", { externalLoadKg: 52.5, actualReps: 8, rpe: null });
+  });
+});
+
+describe("WorkoutChecklist in another language", () => {
+  const exercises = [
+    exercise("squat", "Squat", ["Completed", "Completed"]),
+    exercise("row", "Row", ["Skipped"]),
+    exercise("press", "Press", ["Pending", "Pending"]),
+  ];
+  const tile = (name: string) => screen.getByRole("button", { name });
+
+  it("has no text outside the messages", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<WorkoutChecklist exercises={exercises} />, { wrapper: Marked });
+    const none = () => expect(untranslatedText(["Squat", "Row", "Press"])).toEqual([]);
+    none();
+    await user.click(tile("⟦Squat (complete)⟧"));
+    none();
+    await user.click(tile("⟦Row (skipped)⟧"));
+    none();
+    rerender(<WorkoutChecklist exercises={[]} />);
+    none();
+  });
+
+  it("counts the sets", async () => {
+    const user = userEvent.setup();
+    render(<WorkoutChecklist exercises={exercises} />, { wrapper: Portuguese });
+    expect(screen.getByText("Série 1 de 2")).toBeVisible();
+    await user.click(tile("Squat (concluído)"));
+    expect(screen.getByText("2 de 2 séries concluídas")).toBeVisible();
+    await user.click(tile("Row (saltado)"));
+    expect(screen.getByText("Todas as séries foram saltadas")).toBeVisible();
   });
 });

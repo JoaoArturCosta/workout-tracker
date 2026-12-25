@@ -10,9 +10,9 @@ import {
 } from "@/test/server-context";
 import { preferencesRouter } from "./preferences";
 
-const me = "70000000-0000-4000-8000-000000000001";
-const them = "70000000-0000-4000-8000-000000000002";
-const nobody = "70000000-0000-4000-8000-000000000003";
+const me = "80000000-0000-4000-8000-000000000001";
+const them = "80000000-0000-4000-8000-000000000002";
+const nobody = "80000000-0000-4000-8000-000000000003";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("preferences router", () => {
   let db: Database;

@@ -1,3 +1,4 @@
+import type { FailureKey } from "@/lib/i18n/failure-key";
 import type { SessionWithExercises } from "@/lib/types";
 import type { CommandEnvelope } from "@/lib/workouts/contracts";
 import type { Block, LocalWorkout } from "./models";
@@ -198,12 +199,12 @@ export type SyncView =
       reason: "offline" | "sending" | "retrying" | "signed-out" | "failing";
     }
   | { type: "blocked"; count: number; block: Block }
-  | { type: "storage-error"; message: string };
+  | { type: "storage-error"; message: FailureKey };
 
 /** Where sync stands. Derived on every read and never stored. */
 export function deriveSyncView(input: {
   local: LocalWorkout | null;
-  storageError: string | null;
+  storageError: FailureKey | null;
   online: boolean;
   lastOutcome: DrainOutcome | null;
 }): SyncView {

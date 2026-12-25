@@ -5,7 +5,7 @@ The maintained source for verifying user-facing behavior. Read this, then use th
 ## Baseline preconditions
 
 - `verify.sh up` ended in `READY`, and `$V doctor` passes.
-- `eval "$(.../verify.sh env)"` ran in this shell and `$V login` ran once.
+- `eval "$(.../verify.sh env)"` ran in this shell and `$V login "$AB_SESSION"` ran once.
 - User `Vera Verify` has one template, `Verify Push Day` (Day 1): Bench Press, 2 Reps sets of 8-12, 60 s rest; then Planks, 1 Duration set of 30 s, 30 s rest.
 - The seeded exercise library is present. There are no workouts, body weights or custom exercises.
 
@@ -33,7 +33,8 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Workout templates](./templates.md): create, edit, reorder, duplicate, archive.
 - [Offline and device control](./offline-and-devices.md): offline changes, read-only second device, takeover, hand-off, sync conflicts.
 - [Account menu](./account.md): rest alert setup, signing out.
-- [Language](./language.md): switch, other devices, offline start, time zone.
+- [Language](./language.md): switch, other devices, offline start, time zone, a whole workout in Portuguese.
+- [App updates](./updates.md): a new page in an old tab, unknown addresses.
 - [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
 
 Not mapped yet: custom exercises, signed-out pages.

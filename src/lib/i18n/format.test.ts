@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, formatDecimal, parseDecimal } from "./format";
+import { formatDate, formatDecimal, formatTime, parseDecimal } from "./format";
 import { LOCALES } from "./locale";
 
 describe("parseDecimal", () => {
@@ -67,5 +67,15 @@ describe("formatDate", () => {
     ["en", "Atlantic/Azores", "Nov 30, 2026"],
   ] as const)("in %s and %s writes %s", (locale, timeZone, text) => {
     expect(formatDate(locale, lateInDecember, timeZone)).toBe(text);
+  });
+});
+
+describe("formatTime", () => {
+  const moment = new Date("2026-12-01T17:05:09.000Z");
+  it.each([
+    ["en", /^5:05:09\sPM$/],
+    ["pt-PT", /^17:05:09$/],
+  ] as const)("in %s writes %s", (locale, text) => {
+    expect(formatTime(locale, moment, "UTC")).toMatch(text);
   });
 });

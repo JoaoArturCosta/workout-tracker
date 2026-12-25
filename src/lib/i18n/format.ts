@@ -37,3 +37,15 @@ export function formatDate(
     timeZone,
   }).format(value);
 }
+
+/** The time of day of a moment, to the second. */
+export function formatTime(
+  locale: Locale,
+  value: Date,
+  timeZone?: string
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeStyle: "medium",
+    timeZone,
+  }).format(value);
+}

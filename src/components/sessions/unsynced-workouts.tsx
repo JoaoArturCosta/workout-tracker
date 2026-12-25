@@ -7,7 +7,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAccount } from "@/hooks/use-account";
 import { useCommandSender } from "@/hooks/use-command-sender";
-import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
+import { useWorkoutName } from "@/hooks/use-workout-name";
+import {
+  listUnsyncedWorkouts,
+  type StoredWorkout,
+} from "@/lib/offline-workouts/store";
 import { drainAll } from "@/lib/offline-workouts/sync";
 import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
@@ -22,12 +26,11 @@ const OTHER_TAB_SEND_MS = 3_000;
  */
 export function UnsyncedWorkouts() {
   const t = useTranslations("storedWorkouts");
+  const workoutName = useWorkoutName();
   const utils = api.useUtils();
   const send = useCommandSender();
   const { userId, known } = useAccount();
-  const [workouts, setWorkouts] = useState<
-    Array<{ sessionId: string; name: string }>
-  >([]);
+  const [workouts, setWorkouts] = useState<StoredWorkout[]>([]);
 
   useEffect(() => {
     if (!known) return;
@@ -77,7 +80,7 @@ export function UnsyncedWorkouts() {
         </p>
         {workouts.map(({ sessionId, name }) => (
           <div key={sessionId} className="flex items-center justify-between gap-3">
-            <span className="text-sm text-muted-foreground">{name}</span>
+            <span className="text-sm text-muted-foreground">{workoutName(name)}</span>
             <Link to="/sessions/$sessionId" params={{ sessionId }} className={buttonVariants({ variant: "outline", size: "sm" })}>{t("open")}</Link>
           </div>
         ))}

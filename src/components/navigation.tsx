@@ -24,6 +24,7 @@ export function NavigationBar({ children }: { children?: ReactNode }) {
           <Link to="/" className="flex items-center gap-2 font-bold text-lg">
             <Dumbbell className="h-6 w-6" />
             {/* Leaves room for the icons on the narrowest phones. */}
+            {/* eslint-disable-next-line no-restricted-syntax -- the brand */}
             <span className="whitespace-nowrap max-[380px]:sr-only">
               Workout Tracker
             </span>
