@@ -165,6 +165,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("what someone reads", { timeout:
     ]);
   });
 
+  it("holds a draft for hidden from the client, and a review from before the start from both", async () => {
+    const rows = (await harness.storedRows()).filter(({ table }) => table === "weekly_reviews");
+    const read = (reader: Person, side: Side) => {
+      const { isReadable } = createDisturbance(db, world, reader, side);
+      return rows.filter((row) => isReadable(row, ["client"])).map(({ row }) => row.id).sort();
+    };
+    const [started, , current] = ([0, 1, 2] as const).map((n) => world.reviewId("active", n));
+    expect(read("coachActive", "coach")).toEqual([started, current]);
+    expect(read("client", "client")).toEqual([started]);
+    expect(read("client", "athlete")).toEqual([]);
+  });
+
   it.each(scopes)("$name comes from nothing hidden", async ({ reader, side, clients, calls }) => {
     const disturbance = createDisturbance(db, world, reader, side);
     // Their own rows about people who are not their client now.

@@ -64,7 +64,8 @@ export interface Ids extends AthleteIds {
   invite: { token: string; startDate: string; checkinWeekday: number };
   /**
    * A date in the week before the start, the last one the coach may not read, the
-   * first one they may, then one in the week after, which is compared with the first.
+   * first one they may, one in the week after, which is compared with the first, and
+   * today, which is in the week that the coach has not published anything about.
    */
   date: string;
   /** The first day of the current Coaching week of the client that is named. */
@@ -382,7 +383,7 @@ const PROBE_DATE = "1999-12-31";
 const DATE_IDS = ["date", "weekStart", "today", "lastWeek"];
 // One value for the whole run, also if it passes midnight. Yesterday is still open.
 const TODAY = new Date().toISOString().slice(0, 10);
-const DATES = [-7, -1, 0, 7].map((days) => addDays(START_DATE, days));
+const DATES = [...[-7, -1, 0, 7].map((days) => addDays(START_DATE, days)), TODAY];
 const lastWeekOf = (caller: Caller) => {
   const name = activeOf(caller);
   return name ? addDays(currentWeek(name), -7) : START_DATE;

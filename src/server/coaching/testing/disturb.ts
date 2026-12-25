@@ -1,10 +1,12 @@
 import { eq, getTableName, inArray, sql, type SQL } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 
+import { addDays } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { tables, type StoredRow } from "./harness";
 import {
   RELATIONSHIPS,
+  START_DATE,
   type OwnedMarker,
   type Person,
   type Relationship,
@@ -66,6 +68,8 @@ const WEEKLY = [
   "summary",
   "updated_at",
 ];
+/** Of a review. The draft, and when the coach last typed, are not here. */
+const PUBLISHED = ["week_start", "feedback", "reviewed_at", "reopened_at"];
 // Only how many there are in a week.
 const WORKOUTS = ["user_id", "status", "start_time"];
 
@@ -137,6 +141,7 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
   daily_targets: TARGETS,
   daily_checkins: DAYS,
   weekly_checkins: WEEKLY,
+  weekly_reviews: [...PUBLISHED, "draft", "reviewed_version"],
 };
 
 /**
@@ -159,6 +164,7 @@ const CLIENT_MAY_READ: Record<string, readonly string[]> = {
   daily_targets: TARGETS,
   daily_checkins: DAYS,
   weekly_checkins: WEEKLY,
+  weekly_reviews: PUBLISHED,
   workout_sessions: WORKOUTS,
 };
 
@@ -186,6 +192,7 @@ const OF_RELATIONSHIP = [
   "coach_notes",
   "daily_targets",
   "weekly_checkins",
+  "weekly_reviews",
 ];
 
 // Far enough to pass today: an answer may say no more than whether a date is over.
@@ -244,6 +251,12 @@ export function createDisturbance(
     // something of the client that the coach may read.
     const isEarly = held.some(({ visibility }) => visibility === "beforeStart");
     if (side === "coach" && isEarly) return false;
+    if (table === "weekly_reviews") {
+      // A week that ended before the start is hidden from both of them.
+      if ((row.week_start as string) < addDays(START_DATE, -6)) return false;
+      // The client must not even learn that the coach began to write.
+      if (side !== "coach" && row.reviewed_at === null) return false;
+    }
     if (OF_RELATIONSHIP.includes(table)) {
       return active.some(
         ({ id, client }) => id === row.relationship_id && clients.includes(client!)
