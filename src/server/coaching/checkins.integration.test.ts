@@ -343,6 +343,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       expect(await stored()).toEqual(before);
     });
 
+    // On a Wednesday, with weeks that start on Thursday or on Tuesday.
+    it.each([
+      [4, "2026-07-23"],
+      [2, "2026-07-28"],
+    ])("is open by the client's own Check-in day: %s", async (checkinWeekday, first) => {
+      await at("2026-08-05T12:00:00Z", { checkinWeekday });
+      const save = (date: string) => refusal(mine.saveDay({ date, values: { steps: 1 } }));
+      expect(await save(first)).toBe("accepted");
+      expect(await save(addDays(first, -1))).toBe("CHECKIN_DAY_NOT_OPEN");
+    });
+
     it("can be from before the start, and then only the client sees it", async () => {
       await at("2026-08-05T12:00:00Z", { startDate: "2026-08-05" });
       await mine.saveDay({ date: "2026-08-04", values: { steps: 1000 } });
