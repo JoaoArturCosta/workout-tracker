@@ -16,6 +16,7 @@ import {
   type WeekOfClient,
 } from "@/components/reviews/feedback-boxes";
 import type { ReviewWeek } from "@/components/reviews/types";
+import { createUnsavedNotices } from "@/components/reviews/unsaved-notices";
 import { toast } from "@/components/ui/toast";
 import { useReportFailure } from "@/hooks/use-report-failure";
 import { holdReload } from "@/lib/app-update";
@@ -23,8 +24,8 @@ import { api, type RouterInputs } from "@/lib/trpc";
 
 const FeedbackContext = createContext<FeedbackBoxes | null>(null);
 
-/** One toast for all failures here. It goes when the next save or mark succeeds. */
-const FAILURE = "feedback";
+/** The toast of a mark, or of a week opened again, that failed. A mark that succeeds ends it. */
+export const REVIEW_FAILURE = "review";
 
 /** The key of `coach.reviews.week` with its input, as tRPC makes it. */
 type WeekKey = readonly [unknown, { input?: RouterInputs["coach"]["reviews"]["week"] }?];
@@ -75,12 +76,12 @@ export function FeedbackDrafts({ children }: { children: ReactNode }) {
   const { client } = api.useUtils();
   const queryClient = useQueryClient();
   const report = useReportFailure();
+  const [notices] = useState(createUnsavedNotices);
   const [boxes] = useState(() => {
     const { week, saveDraft, mark } = client.coach.reviews;
     return createFeedbackBoxes({
       saveDraft: async (written) => {
         await saveDraft.mutate(written);
-        toast.dismiss(FAILURE);
         await noteStored(queryClient, written, (now) => ({
           ...now,
           text: written.text,
@@ -89,7 +90,7 @@ export function FeedbackDrafts({ children }: { children: ReactNode }) {
       },
       mark: async (written) => {
         await mark.mutate(written);
-        toast.dismiss(FAILURE);
+        toast.dismiss(REVIEW_FAILURE);
         await noteStored(queryClient, written, () => ({
           text: written.text,
           published: written.text || null,
@@ -101,26 +102,52 @@ export function FeedbackDrafts({ children }: { children: ReactNode }) {
       },
       readText: async ({ clientId, weekStart }) =>
         (await week.query({ clientId, date: weekStart })).review.text,
-      report: (error, { clientId }) => {
-        report(error, { id: FAILURE });
+      reportUnsaved: (error, box) => {
+        notices.show(error, box);
+        readAgain(queryClient, box.clientId);
+      },
+      reportUnmarked: (error, { clientId }) => {
+        report(error, { id: REVIEW_FAILURE });
         readAgain(queryClient, clientId);
       },
     });
   });
-  useEffect(() => boxes.start(), [boxes]);
+  useEffect(() => {
+    const stop = boxes.start();
+    const unsubscribe = boxes.subscribe(() => notices.settle(boxes.all().values()));
+    return () => {
+      unsubscribe();
+      stop();
+      notices.clear();
+    };
+  }, [boxes, notices]);
   return (
     <FeedbackContext value={boxes}>
-      <HoldsReload boxes={boxes} />
+      <KeepsTab boxes={boxes} />
       {children}
     </FeedbackContext>
   );
 }
 
-/** Its own component, so that typing does not render every page. */
-function HoldsReload({ boxes }: { boxes: FeedbackBoxes }) {
+/** The browser then asks before the tab closes. */
+const askFirst = (event: BeforeUnloadEvent) => event.preventDefault();
+
+/**
+ * Keeps the tab open while something is not saved. Its own component, so that typing does
+ * not render every page.
+ */
+function KeepsTab({ boxes }: { boxes: FeedbackBoxes }) {
   const all = useSyncExternalStore(boxes.subscribe, boxes.all);
   const holds = [...all.values()].some(isUnsaved);
-  useEffect(() => (holds ? holdReload() : undefined), [holds]);
+  useEffect(() => {
+    if (!holds) return;
+    const letGo = holdReload();
+    window.addEventListener("beforeunload", askFirst);
+    return () => {
+      letGo();
+      window.removeEventListener("beforeunload", askFirst);
+    };
+  }, [holds]);
   return null;
 }
 

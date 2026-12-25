@@ -836,6 +836,8 @@
     "programme": "Programme",
     "changed": "(changed)",
     "notSaved": "Not saved.",
+    "feedbackNotSaved": "Your feedback for {name} on the week of {date} is not saved.",
+    "openWeek": "Open the week",
     "saving": "Saving…",
     "draftSaved": "Draft saved. Your client cannot see it.",
     "retry": "Try again",

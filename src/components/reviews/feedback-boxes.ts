@@ -4,10 +4,16 @@ import { FEEDBACK_LIMIT } from "@/lib/coaching/limits";
 
 /** Long enough to think of the next word. */
 const AUTOSAVE_MS = 2_000;
+/** Between two tries of what was not saved, when nothing else happens. */
+const RETRY_MS = 30_000;
 
 export interface WeekOfClient {
   readonly clientId: string;
   readonly weekStart: string;
+}
+/** With the name, for the notice of a failed save. It can show on any page. */
+export interface NamedWeek extends WeekOfClient {
+  readonly clientName: string;
 }
 export interface Written extends WeekOfClient {
   /** What was stored when the coach typed. */
@@ -19,7 +25,7 @@ export interface Written extends WeekOfClient {
  * What a coach typed about one week of one client. It names both, from the moment the
  * typing starts, so nothing that is sent later depends on the page that is open then.
  */
-export interface FeedbackBox extends Written {
+export interface FeedbackBox extends Written, NamedWeek {
   /** These were sent and no answer came, so each can be what is stored now. */
   readonly unanswered: readonly string[];
   readonly isMarking: boolean;
@@ -48,14 +54,20 @@ export interface FeedbackServer {
   saveDraft: (written: Written) => Promise<unknown>;
   mark: (written: Written & { version: string }) => Promise<unknown>;
   readText: (week: WeekOfClient) => Promise<string>;
-  /** Tells the coach, who can be on another page. */
-  report: (error: unknown, week: WeekOfClient) => void;
+  /** Tells the coach that a text is not saved. They can be on another page. */
+  reportUnsaved: (error: unknown, box: FeedbackBox) => void;
+  /** The same for a week that was not marked. */
+  reportUnmarked: (error: unknown, week: WeekOfClient) => void;
 }
 
 const EMPTY = { unanswered: [], isMarking: false, failed: false, other: null };
 
 const refusalOf = (error: unknown): string | null =>
   error instanceof TRPCClientError ? (error.data?.domainErrorCode ?? null) : null;
+
+/** Whether the same text would be refused again, as after the coaching ended. */
+const isFinal = (error: unknown) =>
+  error instanceof TRPCClientError && [400, 403, 404].includes(error.data?.httpStatus);
 
 const keyOf = ({ clientId, weekStart }: WeekOfClient) => `${clientId}/${weekStart}`;
 
@@ -70,6 +82,10 @@ export function createFeedbackBoxes(server: FeedbackServer) {
   const timers = new Map<string, number>();
   /** The last job of each week. The next one starts after it. */
   const jobs = new Map<string, Promise<unknown>>();
+  /** The weeks that are tried again now. */
+  const retrying = new Set<string>();
+  /** The weeks whose text was refused for good. Only the coach tries these again. */
+  const refused = new Set<string>();
 
   const put = (key: string, box: FeedbackBox) => {
     boxes = new Map(boxes).set(key, box);
@@ -130,20 +146,36 @@ export function createFeedbackBoxes(server: FeedbackServer) {
       if (!running || !isUnsaved(box) || box.other !== null || isTooLong(box.text)) return;
       try {
         await send(key, textOf(box), server.saveDraft);
+        refused.delete(key);
         // Typed since, and nobody waits to save it.
         if (isUnsaved(boxOf(key)) && !timers.has(key)) saveLater(key);
       } catch (error) {
         change(key, { failed: true });
-        server.report(error, box);
+        if (isFinal(error)) refused.add(key);
+        else refused.delete(key);
+        // The next account does not hear about it.
+        if (running) server.reportUnsaved(error, boxOf(key));
       }
     });
   };
 
-  const type = ({ clientId, weekStart }: WeekOfClient, stored: string, text: string) => {
+  /** Several events can say at once that the connection is back. One try is enough. */
+  const retry = () => {
+    for (const [key, box] of boxes) {
+      if (!box.failed || !isUnsaved(box) || refused.has(key) || retrying.has(key)) continue;
+      retrying.add(key);
+      void save(key).finally(() => retrying.delete(key));
+    }
+  };
+  const retryInSight = () => {
+    if (document.visibilityState === "visible") retry();
+  };
+
+  const type = ({ clientId, weekStart, clientName }: NamedWeek, stored: string, text: string) => {
     const key = keyOf({ clientId, weekStart });
     const now = boxes.get(key);
     const goesOn = now !== undefined && showsTyped(now, stored);
-    put(key, goesOn ? { ...now, text } : { ...EMPTY, clientId, weekStart, was: stored, text });
+    put(key, goesOn ? { ...now, text } : { ...EMPTY, clientId, weekStart, clientName, was: stored, text });
     if (isUnsaved(boxOf(key))) saveLater(key);
     else stopTimer(key);
   };
@@ -152,8 +184,16 @@ export function createFeedbackBoxes(server: FeedbackServer) {
     /** Returns how to stop: what one account typed is not sent for the next. */
     start: () => {
       running = true;
+      const interval = window.setInterval(retry, RETRY_MS);
+      window.addEventListener("online", retry);
+      window.addEventListener("focus", retry);
+      document.addEventListener("visibilitychange", retryInSight);
       return () => {
         running = false;
+        window.clearInterval(interval);
+        window.removeEventListener("online", retry);
+        window.removeEventListener("focus", retry);
+        document.removeEventListener("visibilitychange", retryInSight);
         for (const key of [...timers.keys()]) stopTimer(key);
       };
     },
@@ -166,11 +206,13 @@ export function createFeedbackBoxes(server: FeedbackServer) {
 
     /** `stored` is the text that the page shows as stored. */
     type,
-    /** Now, not after the typing stops. */
+    /** The coach left the box: what they typed since the last try is sent now. */
+    leave: (week: WeekOfClient) => (timers.has(keyOf(week)) ? save(keyOf(week)) : undefined),
+    /** The coach asks for it. */
     save: (week: WeekOfClient) => (boxes.has(keyOf(week)) ? save(keyOf(week)) : undefined),
 
     /** The text as it is now, for the numbers that `version` names. True once it is done. */
-    mark: (week: WeekOfClient, stored: string, version: string): Promise<boolean> => {
+    mark: (week: NamedWeek, stored: string, version: string): Promise<boolean> => {
       const key = keyOf(week);
       const now = boxes.get(key);
       type(week, stored, now && showsTyped(now, stored) ? now.text : stored);
@@ -183,7 +225,7 @@ export function createFeedbackBoxes(server: FeedbackServer) {
           await send(key, text, (written) => server.mark({ ...written, version }));
           return true;
         } catch (error) {
-          server.report(error, week);
+          if (running) server.reportUnmarked(error, week);
           return false;
         } finally {
           change(key, { isMarking: false });

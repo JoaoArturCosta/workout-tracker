@@ -4,7 +4,11 @@ import { useTranslations } from "use-intl";
 
 import { useLocaleChoice } from "@/components/locale-provider";
 import { isTooLong, isUnsaved, showsTyped, type FeedbackBox } from "@/components/reviews/feedback-boxes";
-import { useFeedbackBox, useNoteReview } from "@/components/reviews/feedback-drafts";
+import {
+  REVIEW_FAILURE,
+  useFeedbackBox,
+  useNoteReview,
+} from "@/components/reviews/feedback-drafts";
 import type { ReviewWeek } from "@/components/reviews/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,6 +37,7 @@ function saveStateOf(box: FeedbackBox | undefined, review: ReviewWeek["review"])
 /** What the coach wrote about the week, and what they do next. */
 export function Feedback({
   clientId,
+  clientName,
   answer,
   isChanged,
   firstChange,
@@ -40,6 +45,7 @@ export function Feedback({
   textId,
 }: {
   clientId: string;
+  clientName: string;
   answer: ReviewWeek;
   /** The week is not what it was when the coach opened it. */
   isChanged: boolean;
@@ -56,7 +62,7 @@ export function Feedback({
   const errorId = useId();
   const { current, week, review, lastFeedback, version } = answer;
   const { weekStart } = week;
-  const place = { clientId, weekStart };
+  const place = { clientId, weekStart, clientName };
   const { box, boxes } = useFeedbackBox(place);
 
   const text = box && showsTyped(box, review.text) ? box.text : review.text;
@@ -127,7 +133,7 @@ export function Feedback({
           aria-invalid={tooLong}
           aria-describedby={tooLong ? errorId : undefined}
           onChange={(event) => boxes.type(place, review.text, event.currentTarget.value)}
-          onBlur={() => void boxes.save(place)}
+          onBlur={() => void boxes.leave(place)}
         />
         {tooLong && (
           <p id={errorId} role="alert" className="text-destructive">
@@ -176,7 +182,7 @@ export function Feedback({
               (!clientCanChange ? (
                 <p>{t("closedToClient")}</p>
               ) : isReviewed ? (
-                <Reopen {...place} />
+                <Reopen clientId={clientId} weekStart={weekStart} />
               ) : (
                 <p>{t("reopened")}</p>
               ))}
@@ -218,7 +224,7 @@ function Reopen({ clientId, weekStart }: { clientId: string; weekStart: string }
       await client.coach.reviews.reopen.mutate({ clientId, weekStart });
       await noteStored({ clientId, weekStart }, (now) => ({ ...now, state: "reopened" }));
     } catch (error) {
-      report(error, { id: "feedback" });
+      report(error, { id: REVIEW_FAILURE });
       readAgain(clientId);
     }
     setIsSending(false);

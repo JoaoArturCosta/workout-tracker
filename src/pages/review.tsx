@@ -87,7 +87,7 @@ function WeekOfClient({ clientId, weekStart }: ReviewPageProps) {
         {isNoWeek ? (
           <p>{failure("weekNotTheirs")}</p>
         ) : week.data ? (
-          <Review clientId={clientId} answer={week.data} startDate={startDate} />
+          <Review clientId={clientId} clientName={name} answer={week.data} startDate={startDate} />
         ) : (
           <ReadStatus what="review" query={week} />
         )}
@@ -99,10 +99,12 @@ function WeekOfClient({ clientId, weekStart }: ReviewPageProps) {
 
 function Review({
   clientId,
+  clientName,
   answer,
   startDate,
 }: {
   clientId: string;
+  clientName: string;
   answer: ReviewWeek;
   startDate: string;
 }) {
@@ -187,6 +189,7 @@ function Review({
           </div>
           <Feedback
             clientId={clientId}
+            clientName={clientName}
             answer={answer}
             isChanged={isChanged}
             firstChange={changes[0]}

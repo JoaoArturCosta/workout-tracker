@@ -836,6 +836,8 @@
     "programme": "Planos",
     "changed": "(alterado)",
     "notSaved": "Não guardado.",
+    "feedbackNotSaved": "O teu feedback para {name} sobre a semana de {date} não está guardado.",
+    "openWeek": "Abrir a semana",
     "saving": "A guardar…",
     "draftSaved": "Rascunho guardado. O teu cliente não o vê.",
     "retry": "Tentar novamente",

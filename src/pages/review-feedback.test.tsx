@@ -17,7 +17,15 @@ vi.mock("@/lib/session-client", () => ({
   useSession: () => auth.session,
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+  Link: ({
+    children,
+    to,
+    params = {},
+  }: {
+    children: React.ReactNode;
+    to: string;
+    params?: Record<string, string>;
+  }) => <a href={to.replace(/\$(\w+)/g, (_, name: string) => params[name])}>{children}</a>,
 }));
 
 const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -369,6 +377,276 @@ describe("the feedback box", () => {
     expect(screen.getByRole("textbox")).toHaveValue("Boa semana");
     expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
     expect(screen.getByText("You wrote this and it was not saved. You can copy it.")).toBeVisible();
+  });
+});
+
+describe("feedback that was not saved", () => {
+  const RUI = { clientId: "c-rui", weekStart: WEEK };
+  const elsewhere = <FeedbackDrafts><p>another page</p></FeedbackDrafts>;
+  /** Types for Ines while nothing that is about her arrives. `arrives` ends that. */
+  const notSaved = async (all = clients(), fail: () => never = down) => {
+    let isDown = true;
+    const store = reviewHandlers(all)["coach.reviews.saveDraft"];
+    const view = open(all, {
+      handlers: {
+        "coach.reviews.saveDraft": (input: typeof INES & { was: string; text: string }) =>
+          isDown && input.clientId === INES.clientId ? fail() : store(input),
+      },
+    });
+    await user.type(await box(), "Boa semana");
+    await pass(2100);
+    await screen.findByText("Not saved.");
+    return { ...view, arrives: () => void (isDown = false) };
+  };
+  const NOTICE = "Your feedback for Ines Fictícia on the week of Jan 25, 2027 is not saved.";
+  const notice = () => screen.queryByText(NOTICE);
+  const asksToClose = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const text = (all: ReturnType<typeof clients>) => all["c-ines"].reviewWeek(WEEK).review.text;
+
+  it.each([
+    ["the connection returns", () => window.dispatchEvent(new Event("online"))],
+    ["the coach comes back to the window", () => window.dispatchEvent(new Event("focus"))],
+    ["the coach comes back to the tab", () => document.dispatchEvent(new Event("visibilitychange"))],
+  ])("is sent again when %s, also from another page", async (_, happens) => {
+    const all = clients();
+    const view = await notSaved(all);
+    view.show(elsewhere);
+    view.arrives();
+    await pass(1000);
+    expect(view.sent("saveDraft")).toHaveLength(1);
+    act(() => void happens());
+    await pass(100);
+    expect(text(all)).toBe("Boa semana");
+    await waitFor(() => expect(notice()).toBeNull());
+    // Nothing is left to send.
+    act(() => void happens());
+    await pass(120_000);
+    expect(view.sent("saveDraft")).toHaveLength(2);
+  });
+
+  it("is sent again by itself, for as long as it fails", async () => {
+    const all = clients();
+    const view = await notSaved(all);
+    view.show(elsewhere);
+    await pass(95_000);
+    const tries = view.sent("saveDraft").length;
+    expect(tries).toBeGreaterThan(2);
+    // Slowly.
+    expect(tries).toBeLessThan(6);
+    view.arrives();
+    await pass(35_000);
+    expect(text(all)).toBe("Boa semana");
+    await waitFor(() => expect(notice()).toBeNull());
+  });
+
+  it("is sent once when the window and the connection come back together", async () => {
+    const all = clients();
+    const { sent } = await notSaved(all);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await pass(100);
+    expect(sent("saveDraft")).toHaveLength(2);
+  });
+
+  it("is asked about before the tab closes, until it is saved", async () => {
+    const view = open();
+    await box();
+    expect(asksToClose()).toBe(false);
+    await user.type(await box(), "Boa");
+    expect(asksToClose()).toBe(true);
+    await pass(2100);
+    await screen.findByText(SAVED);
+    expect(asksToClose()).toBe(false);
+    view.unmount();
+
+    const failed = await notSaved();
+    failed.show(elsewhere);
+    expect(asksToClose()).toBe(true);
+    failed.arrives();
+    act(() => void window.dispatchEvent(new Event("online")));
+    await pass(100);
+    expect(asksToClose()).toBe(false);
+  });
+
+  it("is named on every page, with a link to its week, until it is saved", async () => {
+    const all = clients();
+    const view = await notSaved(all);
+    view.show(page(RUI));
+    await waitFor(async () => expect(await box()).toHaveValue(""));
+    // A save for someone else says nothing about this one.
+    await user.type(await box(), "Para o Rui");
+    await pass(2100);
+    await screen.findByText(SAVED);
+    await pass(600_000);
+    expect(notice()).toBeVisible();
+    expect(screen.getAllByText(NOTICE)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Open the week" })).toHaveAttribute(
+      "href",
+      `/coach/clients/c-ines/weeks/${WEEK}`
+    );
+    view.show(page());
+    expect(await box()).toHaveValue("Boa semana");
+    view.arrives();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(text(all)).toBe("Boa semana");
+    expect(all["c-rui"].reviewWeek(WEEK).review.text).toBe("Para o Rui");
+  });
+
+  it("has a notice for each client", async () => {
+    const all = clients();
+    const view = open(all, { handlers: { "coach.reviews.saveDraft": down } });
+    await user.type(await box(), "Boa");
+    view.show(page(RUI));
+    await waitFor(async () => expect(await box()).toHaveValue(""));
+    await user.type(await box(), "Boa");
+    await pass(2100);
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Open the week" })).toHaveLength(2));
+  });
+
+  it("is named again after the notice was closed, if it fails once more", async () => {
+    await notSaved();
+    await user.click(screen.getByRole("button", { name: "Close toast" }));
+    await waitFor(() => expect(notice()).toBeNull());
+    await pass(35_000);
+    await waitFor(() => expect(notice()).toBeVisible());
+  });
+
+  it("has no notice once the coach took the text back", async () => {
+    await notSaved(clients(), () => refuse(503, "WRITE_BUSY"));
+    expect(notice()).toBeVisible();
+    await user.clear(await box());
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(asksToClose()).toBe(false);
+  });
+
+  it("has no notice for the next account", async () => {
+    const view = await notSaved();
+    view.show(<p>another account</p>);
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(asksToClose()).toBe(false);
+  });
+
+  it("needs no choice when it was stored and only the answer was lost", async () => {
+    const all = clients();
+    const store = reviewHandlers(all)["coach.reviews.saveDraft"];
+    let lost = true;
+    open(all, {
+      handlers: {
+        "coach.reviews.saveDraft": (input: never) => {
+          const answer = store(input);
+          if (lost) return (lost = false), down();
+          return answer;
+        },
+      },
+    });
+    await user.type(await box(), "Boa");
+    await pass(2100);
+    await screen.findByText(SAVED);
+    act(() => void window.dispatchEvent(new Event("online")));
+    await pass(100);
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(asksToClose()).toBe(false);
+    expect(screen.queryByText(/on another device/)).toBeNull();
+    expect(text(all)).toBe("Boa");
+  });
+
+  it("is not named to the next account when the failure comes after it signed in", async () => {
+    const save = later(() => down());
+    const view = open(clients(), { handlers: { "coach.reviews.saveDraft": save.handler } });
+    await user.type(await box(), "Boa");
+    await pass(2100);
+    view.show(<p>another account</p>);
+    await save.finish();
+    await pass(100);
+    expect(notice()).toBeNull();
+  });
+
+  it("never replaces what another device stored in the meantime", async () => {
+    const all = clients();
+    const store = reviewHandlers(all)["coach.reviews.saveDraft"];
+    let isDown = true;
+    const view = open(all, {
+      handlers: {
+        // The first one is stored, and its answer is lost.
+        "coach.reviews.saveDraft": (input: never) => {
+          const answer = store(input);
+          return isDown ? down() : answer;
+        },
+      },
+    });
+    await user.type(await box(), "Daqui");
+    view.show(elsewhere);
+    await pass(2100);
+    all["c-ines"].saveDraft({ ...INES, was: "Daqui", text: "Do telemóvel" });
+    isDown = false;
+    // Sent on top of what this page stored, and not of the text of the other device.
+    act(() => void window.dispatchEvent(new Event("online")));
+    await pass(100);
+    expect(view.sent("saveDraft").at(-1)).toEqual({ ...INES, was: "", text: "Daqui" });
+    expect(text(all)).toBe("Do telemóvel");
+    // The coach chooses, so nothing more is sent.
+    const saves = view.sent("saveDraft").length;
+    act(() => void window.dispatchEvent(new Event("online")));
+    await pass(120_000);
+    expect(view.sent("saveDraft")).toHaveLength(saves);
+    expect(notice()).toBeVisible();
+    view.show(page());
+    expect(await screen.findByRole("group", { name: /another device/ })).toHaveTextContent("Do telemóvel");
+    expect(await box()).toHaveValue("Daqui");
+    await user.click(screen.getByRole("button", { name: "Use that one" }));
+    await waitFor(() => expect(notice()).toBeNull());
+  });
+
+  it("is sent one at a time, also when the coach types on", async () => {
+    const all = clients();
+    let fails = true;
+    const save = later((input: never) =>
+      fails ? down() : reviewHandlers(all)["coach.reviews.saveDraft"](input)
+    );
+    const view = open(all, { handlers: { "coach.reviews.saveDraft": save.handler } });
+    await user.type(await box(), "Boa");
+    await pass(2100);
+    await save.finish();
+    await screen.findByText("Not saved.");
+    act(() => void window.dispatchEvent(new Event("online")));
+    await pass(100);
+    expect(save.waiting).toHaveLength(1);
+    await user.type(await box(), " semana");
+    act(() => void window.dispatchEvent(new Event("online")));
+    await pass(5000);
+    expect(save.waiting).toHaveLength(1);
+    fails = false;
+    await save.finish();
+    while (save.waiting.length > 0) await save.finish();
+    expect(view.sent("saveDraft").slice(1)).toEqual([
+      { ...INES, was: "", text: "Boa" },
+      { ...INES, was: "Boa", text: "Boa semana" },
+    ]);
+    expect(text(all)).toBe("Boa semana");
+  });
+
+  it("is not sent again and again to someone who is not their client any more", async () => {
+    const { sent } = await notSaved(clients(), () => refuse(404, "CLIENT_NOT_FOUND"));
+    await pass(600_000);
+    expect(sent("saveDraft")).toHaveLength(1);
+  });
+
+  it("is named in Portuguese", async () => {
+    open(clients(), { wrapper: Portuguese, handlers: { "coach.reviews.saveDraft": down } });
+    await user.type(await screen.findByRole("textbox", { name: "Feedback" }), "Boa");
+    await pass(2100);
+    expect(
+      await screen.findByText("O teu feedback para Ines Fictícia sobre a semana de 25/01/2027 não está guardado.")
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Abrir a semana" })).toBeVisible();
   });
 });
 
