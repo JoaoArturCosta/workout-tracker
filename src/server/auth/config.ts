@@ -5,14 +5,18 @@ import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { db } from "@/lib/db";
 import { users, accounts, sessions, verificationTokens } from "@/lib/db/schema";
 import { env } from "@/env.mjs";
+import { checkSession } from "@/server/account/session-check";
 import { describeForLog } from "@/server/api/log-error";
 import {
+  clearedSessionCookies,
   decodeSessionToken,
   encodeSessionToken,
   publicOrigin,
+  readSession,
   SESSION_MAX_AGE_S,
   sessionCookieName,
   usesSecureCookies,
+  type DeletedSession,
 } from "./session-cookie";
 
 export const AUTH_BASE_PATH = "/api/auth";
@@ -94,7 +98,32 @@ function logAuthError(error: Error & { type?: unknown }) {
   });
 }
 
-export function handleAuth(request: Request): Promise<Response> {
+/**
+ * The answer about a session that is not to be used, or null to let Auth.js answer. It
+ * is not in the `jwt` callback: Auth.js deletes the cookie when that throws, so a
+ * database that is down would sign everybody out.
+ */
+async function refuseSession(headers: Headers, origin: string): Promise<Response | null> {
+  const session = await readSession(headers, {
+    secret: env.NEXTAUTH_SECRET,
+    url: env.NEXTAUTH_URL,
+  });
+  if (!session) return null;
+  const accountId = session.user.id;
+  const check = await checkSession(accountId);
+  if (check === "valid") return null;
+  const answer = new Headers({ "cache-control": "private, no-store" });
+  if (check === "unknown") return new Response(null, { status: 503, headers: answer });
+  for (const cookie of clearedSessionCookies(headers, origin)) {
+    answer.append("set-cookie", cookie);
+  }
+  // Without `user`, older versions of the app read both as signed out.
+  const body: DeletedSession | null =
+    check === "deleted" ? { code: "ACCOUNT_DELETED", accountId } : null;
+  return Response.json(body, { headers: answer });
+}
+
+export async function handleAuth(request: Request): Promise<Response> {
   const origin = publicOrigin(request.headers, env.NEXTAUTH_URL);
   const { pathname, search, searchParams } = new URL(request.url);
   // Auth.js shows a failure in English. Its option for other pages would also
@@ -106,7 +135,11 @@ export function handleAuth(request: Request): Promise<Response> {
   ) {
     const page = new URL("/sign-in", origin);
     page.searchParams.set("error", error ?? "unknown");
-    return Promise.resolve(Response.redirect(page));
+    return Response.redirect(page);
+  }
+  if (pathname === `${AUTH_BASE_PATH}/session`) {
+    const refusal = await refuseSession(request.headers, origin);
+    if (refusal) return refusal;
   }
   // Auth.js builds every link and cookie from the request's own URL.
   const url = new URL(`${pathname}${search}`, origin);

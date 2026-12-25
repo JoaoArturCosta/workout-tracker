@@ -1,0 +1,57 @@
+import { eq } from "drizzle-orm";
+import { Cause, Effect, Exit } from "effect";
+
+import { env } from "@/env.mjs";
+import { deletedAccounts, users } from "@/lib/db/schema";
+import { describeForLog } from "@/server/api/log-error";
+import { Db } from "@/server/effect/db";
+import { appRuntime } from "@/server/effect/runtime";
+
+/**
+ * What a session is worth, because its cookie outlives its account.
+ *
+ * - `deleted`: there is a deletion record. Only this lets a device remove data.
+ * - `gone`: no such account and nothing that says why, as with a wrong database or a
+ *   restored one. It signs out and removes nothing.
+ * - `unknown`: the database did not answer, which says nothing about the account.
+ */
+export type SessionCheck = "valid" | "deleted" | "gone" | "unknown";
+
+/** Reaches the browser with the 401 that a deleted account gets. */
+export class AccountDeletedError extends Error {
+  readonly code = "ACCOUNT_DELETED";
+  constructor(readonly accountId: string) {
+    super("This account was deleted");
+  }
+}
+
+/** Postgres refuses to compare anything else with an id. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const look = (userId: string) =>
+  Effect.gen(function* () {
+    const db = yield* Db;
+    const [user] = yield* db.run((q) =>
+      q.select({ id: users.id }).from(users).where(eq(users.id, userId))
+    );
+    // Also if there is a record: then a backup brought the account back.
+    if (user) return "valid" as const;
+    // Only now, so that a problem with this table concerns nobody who has an account.
+    const [record] = yield* db.run((q) =>
+      q.select().from(deletedAccounts).where(eq(deletedAccounts.userId, userId))
+    );
+    return record ? ("deleted" as const) : ("gone" as const);
+  });
+
+export async function checkSession(userId: string): Promise<SessionCheck> {
+  if (!UUID.test(userId)) return "gone";
+  const exit = await appRuntime.runPromiseExit(look(userId));
+  if (Exit.isFailure(exit)) {
+    console.error("Session check failed", describeForLog(Cause.squash(exit.cause)));
+    return "unknown";
+  }
+  if (exit.value === "gone") {
+    console.error("Signed out an account that is gone and has no deletion record", { userId });
+  }
+  return exit.value === "deleted" && !env.DELETED_ACCOUNT_WIPE ? "gone" : exit.value;
+}
