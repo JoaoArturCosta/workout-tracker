@@ -7,8 +7,9 @@ import {
   SaveWeekSchema,
 } from "@/lib/checkins/input";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
-import { findMembership, writeAsClient } from "@/server/coaching/access";
+import { findMembership, findReceived, writeAsClient } from "@/server/coaching/access";
 import { readLatestWeight, readOwnWeek, saveDay, saveWeek } from "@/server/coaching/checkins";
+import { readFeedback } from "@/server/coaching/feedback";
 import {
   LatestWeightOutput,
   OkOutput,
@@ -16,12 +17,13 @@ import {
   OwnWeekOutput,
 } from "@/server/coaching/outputs";
 import { refuse } from "@/server/coaching/relationships";
-import { listOwnReviews } from "@/server/coaching/reviews";
 import { Db } from "@/server/effect/db";
+import { atOnce } from "@/server/effect/reads";
 import { runProcedure } from "@/server/effect/trpc";
 
 // What someone logs of their own days, and what a client sends their coach. A week
-// needs an Active relationship. A day and the latest weight do not.
+// needs an Active relationship. A day, the latest weight and the feedback that they were
+// given do not.
 
 export const checkinRouter = createTRPCRouter({
   /** The Coaching week that holds `date`. */
@@ -41,7 +43,10 @@ export const checkinRouter = createTRPCRouter({
       )
     ),
 
-  /** The weeks that their coach marked, the newest first. Null: from now back. */
+  /**
+   * What each coach they have or had published to them, the newest week first. Null:
+   * from now back.
+   */
   reviews: protectedProcedure
     .input(ClientWeekSchema.strict())
     .output(OwnReviewsOutput)
@@ -50,9 +55,11 @@ export const checkinRouter = createTRPCRouter({
         ctx.runtime,
         Effect.gen(function* () {
           const db = yield* Db;
-          const own = yield* db.run((q) => findMembership(q, ctx.self));
-          if (!own) return yield* refuse("RELATIONSHIP_NOT_FOUND");
-          return yield* db.run((q) => listOwnReviews(q, own, input.date));
+          const now = yield* DateTime.nowAsDate;
+          const received = yield* db.run((q) => findReceived(q, ctx.self));
+          return yield* db.run((q) =>
+            readFeedback(q, received, { date: input.date, now, inOrder: atOnce })
+          );
         })
       )
     ),

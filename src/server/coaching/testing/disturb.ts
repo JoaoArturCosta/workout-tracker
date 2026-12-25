@@ -181,12 +181,33 @@ const ATHLETE_MAY_READ: Record<string, readonly string[]> = {
   // Not whose it is.
   exercises: ["id", "name", "muscle_group", "equipment", "is_custom", "created_at"],
 };
+/**
+ * What `checkin.reviews` may depend on, for every relationship that the reader is or was
+ * the client of. Their own terms say whether they can still change a week.
+ */
+const FEEDBACK_MAY_READ: Record<string, readonly string[]> = {
+  coach_profiles: ["user_id", "display_name"],
+  coaching_relationships: [
+    "id",
+    "coach_id",
+    "client_id",
+    "status",
+    "start_date",
+    "checkin_weekday",
+    "time_zone",
+  ],
+  weekly_reviews: PUBLISHED,
+};
 const MAY_READ = {
   coach: COACH_MAY_READ,
   client: CLIENT_MAY_READ,
   athlete: ATHLETE_MAY_READ,
+  feedback: FEEDBACK_MAY_READ,
 };
-/** `athlete`: a client who reads their own templates. */
+/**
+ * `athlete`: a client who reads their own templates. `feedback`: someone who reads what
+ * was published to them, with a coach or without.
+ */
 export type Side = keyof typeof MAY_READ;
 /** Each row of these belongs to one relationship. */
 const OF_RELATIONSHIP = [
@@ -243,8 +264,24 @@ export function createDisturbance(
     }))
     .filter((one) => one.status === "Active" && one[side === "coach" ? "coach" : "client"] === reader);
 
+  /** Those in which the reader is or was the client. */
+  const received = (Object.keys(RELATIONSHIPS) as RelationshipName[]).filter(
+    (name) => RELATIONSHIPS[name].client === reader
+  );
+  const mayReadFeedback = ({ table, row }: StoredRow) => {
+    if (table === "coach_profiles") {
+      return received.some((name) => person[RELATIONSHIPS[name].coach] === row.user_id);
+    }
+    const isReview = table === "weekly_reviews";
+    // They must not even learn that the coach began to write.
+    if (isReview && row.reviewed_at === null) return false;
+    const id = isReview ? row.relationship_id : row.id;
+    return received.some((name) => relationship[name] === id);
+  };
+
   /** Whether they may read the row, if they may read its table at all. */
   const mayRead = ({ table, row }: StoredRow, clients: Person[], everyInvite: boolean) => {
+    if (side === "feedback") return mayReadFeedback({ table, row });
     const text = JSON.stringify(row);
     const held = markers.filter(({ values }) =>
       values.some((value) => text.includes(value))

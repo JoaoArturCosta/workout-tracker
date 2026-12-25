@@ -69,7 +69,7 @@ const TEXT_OUTSIDE_MESSAGES = [
 // same rule on a file, so each block lists everything that holds for its files.
 // src/test/lint-rules.test.ts tries them all.
 const ACCESS_TYPES =
-  "/^(Coach|Subject|LockedSubject|Membership|LockedMembership|LockedAthlete|SignedInUserId|UncheckedClientId)$/";
+  "/^(Coach|Subject|LockedSubject|Membership|LockedMembership|LockedAthlete|Received|SignedInUserId|UncheckedClientId)$/";
 const noAccessCast = [
   `TSTypeReference[typeName.name=${ACCESS_TYPES}]`,
   `TSTypeReference[typeName.right.name=${ACCESS_TYPES}]`,

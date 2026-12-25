@@ -360,12 +360,29 @@ export const InboxOutput = z.array(
   })
 );
 
-/** The client reads this. Nothing in it may come from a draft. */
-export const OwnReviewsOutput = z.array(
-  z.object({
-    weekStart: z.string(),
-    /** Null: the coach marked the week without a word. */
-    feedback: z.string().nullable(),
-    reviewedAt: z.date(),
-  })
-);
+const OwnReviewOutput = z.object({
+  weekStart: z.string(),
+  /** Null: the coach marked the week without a word. */
+  feedback: z.string().nullable(),
+  /** When it was marked last. */
+  reviewedAt: z.date(),
+  /** Also of someone who is not their coach any more. */
+  coachName: z.string(),
+  /** Their coach opened the week again, and their check-in still offers it. */
+  canChange: z.boolean(),
+  /** Marked in the last seven days. Nothing stores whether it was read. */
+  isNew: z.boolean(),
+});
+export type OwnReview = z.infer<typeof OwnReviewOutput>;
+/** A client or a former one reads this. Nothing in it may come from a draft. */
+export const OwnReviewsOutput = z.object({
+  /** The newest week first, at most twelve. */
+  reviews: z.array(OwnReviewOutput),
+  /** The date to ask the weeks before these with. Null: there are none. */
+  earlier: z.string().nullable(),
+  /** The last mark that has a text, or else the last one. It can be of an older week. */
+  latest: OwnReviewOutput.nullable(),
+  /** How many marks are new, of any week, with a text or without. */
+  newCount: z.number(),
+});
+export type OwnReviewsOutput = z.infer<typeof OwnReviewsOutput>;

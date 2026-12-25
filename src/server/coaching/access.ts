@@ -142,6 +142,27 @@ class Membership {
   }
 }
 
+/**
+ * One relationship in which the person who is signed in is or was the client, whatever
+ * became of it. Good only for what its coach published to them.
+ */
+class Received {
+  private declare readonly received: true;
+  readonly relationshipId: string;
+  readonly isActive: boolean;
+  readonly since: string;
+  readonly timeZone: string;
+  readonly checkinWeekday: number;
+  constructor(row: ActiveRelationship, isActive: boolean) {
+    this.relationshipId = row.relationshipId;
+    this.isActive = isActive;
+    this.since = row.since;
+    this.timeZone = row.timeZone;
+    this.checkinWeekday = row.checkinWeekday;
+    Object.freeze(this);
+  }
+}
+
 /** A `Membership` that stays Active until the transaction ends. */
 class LockedMembership extends Membership {
   private declare readonly lockedMembership: true;
@@ -165,6 +186,7 @@ export type {
   LockedMembership,
   LockedSubject,
   Membership,
+  Received,
   SignedInUserId,
   Subject,
   UncheckedClientId,
@@ -336,6 +358,15 @@ export const findMembership = async (
   const own = (await selectOwn(db, userId)).find(({ status }) => status === "Active");
   return own ? new Membership(userId, own) : null;
 };
+
+/**
+ * One for each coach that the person who is signed in has or had. An open invite names
+ * no client, so it is not among them.
+ */
+export const findReceived = async (db: ReadDatabase, self: SignedInUserId) =>
+  (await selectOwn(db, openSignedIn(self))).map(
+    (row) => new Received(row, row.status === "Active")
+  );
 
 /**
  * Every write of a client whose rule depends on their coach goes through here. It
