@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { postToAuth, SEND_LIMIT_MS } from "@/lib/auth-request";
 import { clearDeletedNotice, finishForgetting, forgetAccount } from "@/lib/deleted-account";
 import { withPendingLocale } from "@/lib/i18n/pending-locale";
 import { stopAlerts } from "@/lib/stop-alerts";
@@ -37,9 +38,8 @@ type Answer =
 const asking = new Map<Promise<Answer>, AbortController>();
 let leaving: Promise<boolean> | undefined;
 
-/** Signing out must end, or say that it failed, on a bad connection too. */
+/** Signing out waits for these no longer than this. */
 const CHECK_LIMIT_MS = 3_000;
-const SEND_LIMIT_MS = 10_000;
 
 async function askServer(): Promise<Answer> {
   if (leaving) await leaving;
@@ -120,8 +120,8 @@ export async function signOut(): Promise<boolean> {
 
 /**
  * After this device deleted the account. It asks for the session and so hears of it like
- * every other device, which removes the data and clears the cookie. Without that answer
- * the next page asks again.
+ * every other device, which removes the data and then signs out. Without that answer the
+ * next page asks again.
  */
 export async function leaveDeletedAccount(): Promise<void> {
   const asked = askServer();
@@ -148,19 +148,6 @@ async function endSession(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Auth.js answers in JSON, `{ url }`, instead of opening its own pages. */
-async function postToAuth(action: string, values: Record<string, string> = {}) {
-  const signal = AbortSignal.timeout(SEND_LIMIT_MS);
-  const response = await fetch("/api/auth/csrf", { cache: "no-store", signal });
-  const { csrfToken } = (await response.json()) as { csrfToken: string };
-  return fetch(`/api/auth/${action}`, {
-    method: "POST",
-    headers: { "X-Auth-Return-Redirect": "1" },
-    body: new URLSearchParams({ csrfToken, ...values }),
-    signal,
-  });
 }
 
 /**

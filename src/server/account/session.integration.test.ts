@@ -127,27 +127,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
       });
     });
 
-    it("answers the first request of a second device, which asks for its session", async () => {
-      const answer = await session(await cookieOf(deleted));
-      expect(answer).toMatchObject({
-        status: 200,
-        body: { code: "ACCOUNT_DELETED", accountId: deleted },
-        cleared: [name],
-      });
-      expect(answer.body).not.toHaveProperty("user");
-      const [cookie] = answer.set;
-      // A browser ignores a change of a __Secure- cookie without this.
-      expect(cookie).toMatch(/; path=\//i);
-      expect(cookie).toMatch(/; secure/i);
+    // The cookie is how the device hears of it again, if a page closed before it noted it.
+    it.each([
+      ["a whole cookie", cookieOf],
+      ["a split cookie", splitCookieOf],
+    ])("says so each time to a device that asks for its session with %s", async (_, send) => {
+      const cookie = await send(deleted);
+      for (const time of [1, 2]) {
+        const answer = await session(cookie);
+        expect(answer, `time ${time}`).toMatchObject({
+          status: 200,
+          body: { code: "ACCOUNT_DELETED", accountId: deleted },
+          // Not cleared, and not renewed either.
+          set: [],
+        });
+        expect(answer.body).not.toHaveProperty("user");
+      }
     });
 
-    it("clears every part of a split cookie and no other cookie", async () => {
-      const { body, cleared } = await session(await splitCookieOf(deleted));
-      expect(body.accountId).toBe(deleted);
-      expect(cleared.sort()).toEqual([`${name}.0`, `${name}.1`]);
-    });
-
-    it("only signs out while the wipe is turned off", async () => {
+    it("says nothing while the wipe is turned off, and says it when it is on again", async () => {
       env.DELETED_ACCOUNT_WIPE = false;
       const cookie = await splitCookieOf(deleted);
       expect(await call("template.getAll", { cookie })).toMatchObject({
@@ -155,9 +153,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
         error: unauthorized,
       });
       const answer = await session(cookie);
-      expect(answer.body).toBeNull();
-      expect(answer.cleared).toHaveLength(2);
-      expect(JSON.stringify(answer)).not.toContain("ACCOUNT_DELETED");
+      expect(answer).toMatchObject({ status: 200, body: null, set: [] });
+      expect(errors).not.toHaveBeenCalled();
+
+      env.DELETED_ACCOUNT_WIPE = true;
+      expect((await session(cookie)).body).toEqual({
+        code: "ACCOUNT_DELETED",
+        accountId: deleted,
+      });
+      expect((await call("template.getAll", { cookie })).error.deletedAccountId).toBe(deleted);
     });
   });
 
@@ -178,6 +182,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a session after its account", (
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("no deletion record"), {
       userId: unknown,
     });
+    for (const cleared of (await session(cookie)).set) {
+      // A browser ignores a change of a __Secure- cookie without these.
+      expect(cleared).toMatch(/; path=\//i);
+      expect(cleared).toMatch(/; secure/i);
+    }
   });
 
   describe("of a removed coach", () => {

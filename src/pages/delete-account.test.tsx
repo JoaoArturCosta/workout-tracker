@@ -36,6 +36,7 @@ describe("the page", () => {
     ["that a coach's own text stays", /a label or a template title of their own/],
     ["that a backup keeps a copy", /backups of the database, for as long as the hosting provider keeps them/],
     ["that a device that signed out before keeps the workouts", /stored workouts on a device where you signed out before/],
+    ["when the other devices do it", /do the same the next time you open the app there/],
     ["that the id of the account stays", /random number of your account/],
   ])("says %s", (_, sentence) => {
     renderWithApi(<DeleteAccountPage />, {});

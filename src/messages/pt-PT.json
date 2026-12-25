@@ -232,7 +232,7 @@
     "goesIdentity": "O teu nome, o teu email e o teu início de sessão.",
     "goesTraining": "Os teus planos, treinos, check-ins, peso e perfil.",
     "goesCoach": "O que o teu treinador escreveu sobre ti nos registos de acompanhamento da app, como metas, avaliações e notas privadas.",
-    "goesDevices": "O que este dispositivo guarda sobre ti, incluindo treinos que nunca foram enviados. Os outros dispositivos onde tens sessão iniciada fazem o mesmo quando voltarem a ter ligação.",
+    "goesDevices": "O que este dispositivo guarda sobre ti, incluindo treinos que nunca foram enviados. Os outros dispositivos onde tens sessão iniciada fazem o mesmo da próxima vez que abrires lá a app.",
     "staysTitle": "O que fica",
     "staysNames": "O teu nome, se um treinador o escreveu numa etiqueta ou no título de um dos seus planos. Esse texto é do treinador.",
     "staysExercises": "Os exercícios que criaste e que outras pessoas usam, sem o teu nome.",

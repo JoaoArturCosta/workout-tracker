@@ -232,7 +232,7 @@
     "goesIdentity": "Your name, your email address and your sign-in.",
     "goesTraining": "Your templates, workouts, check-ins, body weight and profile.",
     "goesCoach": "What your coach wrote about you in the app's coaching records, such as targets, reviews and private notes.",
-    "goesDevices": "What this device stores about you, including workouts that were never sent. Your other devices where you are signed in do the same the next time they are online.",
+    "goesDevices": "What this device stores about you, including workouts that were never sent. Your other devices where you are signed in do the same the next time you open the app there.",
     "staysTitle": "What stays",
     "staysNames": "Your name, if a coach typed it in a label or a template title of their own. That is the coach's own text.",
     "staysExercises": "Exercises you created that other people use, without your name.",

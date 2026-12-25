@@ -89,13 +89,14 @@ Preconditions:
   $V expect "select count(*) from coaching_relationships" 0
   ```
 
-- **The second device comes back.** Within seconds both tabs show the signed-out Home, and the same sentence. The rows of Ines are gone. Vera's workout and its unsent change are still there, and the device has the same id.
+- **The second device comes back.** Within seconds both tabs show the signed-out Home, and the same sentence. The rows of Ines are gone, and only then her cookie. Vera's workout and its unsent change are still there, and the device has the same id.
 
   ```bash
   held b | grep -q "vera 1/1, ines 1/1"
   b network unroute "**/api/trpc/session.command*"; b set offline off
   b wait --text "Your account was deleted"; shoot b del-elsewhere
   held b | tee "$EVIDENCE/del-after.txt"; [ "$(cat "$EVIDENCE/del-after.txt")" = "$(sed 's#ines 1/1#ines 0/0#' "$EVIDENCE/del-before.txt")" ]
+  b eval "fetch('/api/auth/session').then(r=>r.text())" | grep -q null
   b eval "Object.entries(localStorage).join().includes('44444444-4444-4444-8444-444444444444')" | grep -q false
   b tab t2; b wait --text "Get Started"; b screenshot "$EVIDENCE/del-elsewhere-tab.png"; b tab t1
   b open "$WORKOUT"; b wait 1500; [ "$(b get count '[data-testid=workout-header]')" = 0 ]
@@ -123,4 +124,4 @@ Preconditions:
 - Deleting cannot be undone. Take the instance down and up before the next recipe.
 - A device where Ines signed out before the deletion keeps the stored workouts, and the page says so.
 - The device asks the server only when it is online. Until then it shows the stored workout.
-- With `DELETED_ACCOUNT_WIPE=off` the devices only sign out: no sentence, and nothing is removed.
+- With `DELETED_ACCOUNT_WIPE=off` the devices show the signed-out Home: no sentence, and nothing is removed. They keep the cookie and clean up once it is on again.

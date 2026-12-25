@@ -36,7 +36,8 @@ A session is a signed cookie that lasts 30 days, so deleting the rows ends none 
 - **No user and a record:** the session endpoint and every tRPC request answer `ACCOUNT_DELETED` with the id. **No user and no record:** the request counts as signed out, and a log line says so. No device removes anything for it.
 - **No answer from the database within 2 seconds:** 503, and the cookie stays. An outage signs nobody out. The app then does what it does without a connection: it keeps the session it has and shows the stored workouts. The limit is there because the app shows nothing until the session endpoint answers, and a database that is slow, not down, would leave every signed-in person on that empty page.
 - The check asks about the account that the request names, which is the one its tab shows. The cookie can already belong to someone else.
-- The session endpoint clears every part of the cookie, because Auth.js splits a long one.
+- **The server never clears or renews the cookie of a deleted account.** It is how the device hears of the deletion, and any request could use up an answer that came with a cleared cookie: one from an older tab, or one whose page closed before it noted anything. So it opens nothing, and the server says the same each time. The device signs out by itself when it has removed everything.
+- For an account that is gone in any other way, a removed coach included, the session endpoint clears every part of the cookie, because Auth.js splits a long one.
 - It costs one read by primary key for each signed-in HTTP request, and a second one only without a user. A batch of tRPC calls is one request.
 - We rejected the `jwt` callback of Auth.js as the place for it. An error there clears the cookie, so a short outage would sign everyone out.
 
@@ -44,10 +45,12 @@ A session is a signed cookie that lasts 30 days, so deleting the rows ends none 
 
 - **A device removes data only for `ACCOUNT_DELETED` with an id,** never for a 401, a 503, or an answer without a session. `src/lib/deleted-account.ts` removes the workouts, unsent changes, archives and timers of that id, and what `localStorage` holds under it. It never deletes the whole database: another person can use the same browser, and their unsent changes exist nowhere else. The device keeps its id.
 - It first writes down whom to forget. If the page closes halfway, or the browser refuses a write, the next start does it again. The other tabs hear of it through that same note.
+- Only when everything is removed does it sign out. It names the account then, and the server ignores a sign-out for another one than the cookie's: someone else may have signed in from another tab meanwhile.
+- **A device that does not open the app in time keeps its rows.** The cookie lasts 30 days (`SESSION_MAX_AGE_S`), counted from the last answer to a signed-in session request, and a deletion ends the renewals. After that the device asks for nobody and learns nothing.
 - The device that deleted the account asks the session endpoint and learns it like any other one.
 - **A device where the person signed out earlier learns nothing,** because it asks for nobody. The page says that those workouts stay.
 - A stored workout that names no account stays too. The app shows it to nobody.
-- `DELETED_ACCOUNT_WIPE` turns the code off on the server, and a device then only signs out. It is on when it is not set. Any value but `on` turns it off, so a typing mistake made in a hurry still turns it off.
+- `DELETED_ACCOUNT_WIPE` turns the code off on the server. A device then shows the signed-out page and removes nothing, and its cookie stays, so it learns of the deletion when the switch is on again. It is on when it is not set. Any value but `on` turns it off, so a typing mistake made in a hurry still turns it off.
 
 ## Google's tokens
 

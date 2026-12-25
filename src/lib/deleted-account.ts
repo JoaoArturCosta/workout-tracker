@@ -1,3 +1,4 @@
+import { endSessionOf } from "@/lib/auth-request";
 import { removeWorkoutsOf } from "@/lib/offline-workouts/store";
 import { stopAlerts } from "@/lib/stop-alerts";
 
@@ -26,11 +27,13 @@ export function forgetAccount(userId: string): Promise<void> {
 async function forget(userId: string) {
   const pending = readPending();
   if (!pending.includes(userId)) writePending([...pending, userId]);
-  await remove(userId);
+  // Not before everything is gone: the server says it again for as long as this browser
+  // sends that cookie, so a device that stopped halfway hears of it once more.
+  if (await remove(userId)) await endSessionOf(userId);
   await stopAlerts();
   const news = leaveNotice(userId);
   // A full load, so nothing stays in memory. The signed-out page loads itself once only:
-  // a browser that keeps the cookie would hear the same answer again, for ever.
+  // a browser that could not sign out hears the same answer again, for ever.
   if (news || window.location.pathname !== "/") window.location.replace("/");
 }
 

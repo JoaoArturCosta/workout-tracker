@@ -26,7 +26,16 @@ const stored = async (userId: string) =>
 const deletedAnswer = { code: "ACCOUNT_DELETED", accountId: ANA };
 
 /** What the server answers, by a part of the address. */
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
+/** The account that the session cookie names. Only signing out as that one clears it. */
+let cookie: string | null;
+/** What this device held of Ana when it signed out. */
+let heldAtSignOut: boolean | null;
+/** The server says it each time, for as long as the browser sends that cookie. */
+const sayDeleted = () => {
+  cookie = ANA;
+  answers["/session"] = () => Response.json(cookie === ANA ? deletedAnswer : null);
+};
 const unsubscribe = vi.fn(async () => true);
 const replace = vi.fn();
 let pathname = "/progress";
@@ -61,10 +70,20 @@ beforeEach(async () => {
   local.setItem(`coached:${BEA}`, "1");
   local.setItem("locale", "pt-PT");
   pathname = "/progress";
-  answers = {};
+  answers = {
+    "/csrf": () => Response.json({ csrfToken: "t" }),
+  };
+  cookie = null;
+  heldAtSignOut = null;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/signout") && answers["/csrf"]) {
+        heldAtSignOut = await stored(ANA);
+        const named = new Headers(init?.headers).get("x-account-id");
+        if (!named || named === cookie) cookie = null;
+        return Response.json({ url: "https://x.test/" });
+      }
       const answer = Object.entries(answers).find(([part]) => String(url).includes(part));
       if (!answer) throw new TypeError("Failed to fetch");
       return answer[1]();
@@ -92,6 +111,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   // A refused read is tried again a second later, also when its page is gone.
   vi.stubGlobal("fetch", () => new Promise(() => {}));
 });
@@ -152,11 +172,78 @@ const refused = (deletedAccountId: string | null) =>
   );
 
 describe("a device that learns of a deleted account", () => {
-  it("removes that person's data when it asks who is signed in", async () => {
-    answers["/session"] = () => Response.json(deletedAnswer);
+  it("removes that person's data when it asks who is signed in, and only then signs out", async () => {
+    sayDeleted();
     open();
     await expectForgotten();
     expect(screen.getByText("unauthenticated")).toBeInTheDocument();
+    expect(cookie).toBeNull();
+    expect(heldAtSignOut).toBe(false);
+  });
+
+  it("still learns it after a request that no page heard, or a page that closed too soon", async () => {
+    sayDeleted();
+    // As a script or an older tab asks.
+    await fetch("/api/auth/session");
+    // The server answers, and the page closes before it could note anything.
+    const answer = answers["/session"];
+    const closed = Promise.withResolvers<Response>();
+    const gone = vi.fn(async () => {
+      await answer();
+      return closed.promise;
+    });
+    answers["/session"] = gone;
+    const { unmount } = open();
+    await waitFor(() => expect(gone).toHaveBeenCalled());
+    unmount();
+    await expectUntouched();
+    expect(cookie).toBe(ANA);
+    closed.reject(new TypeError("The page is gone"));
+
+    answers["/session"] = answer;
+    open();
+    await expectForgotten();
+    expect(cookie).toBeNull();
+  });
+
+  it("does not sign out someone who signed in there meanwhile", async () => {
+    sayDeleted();
+    const remove = store.removeWorkoutsOf;
+    vi.spyOn(store, "removeWorkoutsOf").mockImplementation(async (userId) => {
+      cookie = BEA;
+      await remove(userId);
+    });
+    open();
+    await expectForgotten();
+    expect(heldAtSignOut).toBe(false);
+    expect(cookie).toBe(BEA);
+  });
+
+  it("keeps the session when it could not remove everything, and tries again", async () => {
+    const broken = breakStorage();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sayDeleted();
+    // Not even the note could be written.
+    local.setItem = () => {
+      throw new Error("full");
+    };
+    const { unmount } = open();
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(cookie).toBe(ANA);
+    unmount();
+
+    broken.mockRestore();
+    open();
+    await waitFor(async () => expect(await stored(ANA)).toBe(false));
+    await waitFor(() => expect(cookie).toBeNull());
+  });
+
+  it("removes the data and leaves also when it cannot sign out", async () => {
+    sayDeleted();
+    delete answers["/csrf"];
+    open();
+    await expectForgotten();
+    expect(cookie).toBe(ANA);
   });
 
   it("does it on any other request too", async () => {
@@ -243,7 +330,6 @@ describe("two tabs", () => {
     await waitFor(async () => expect(await stored(ANA)).toBe(false));
     await waitFor(() => expect(local.getItem("accounts-to-forget")).toBeNull());
     expect(await stored(BEA)).toBe(true);
-    vi.restoreAllMocks();
   });
 });
 

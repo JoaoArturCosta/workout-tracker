@@ -30,10 +30,19 @@ it stored about them. Only a row in `deleted_accounts` without a row in `users` 
 If it ever happens to someone who did not delete their account:
 
 1. Set `DELETED_ACCOUNT_WIPE=off` in the environment of the app and **deploy again**: a
-   running deployment keeps the old value. Devices then only sign out. What a device already
-   removed does not come back.
+   running deployment keeps the old value. Devices then show the signed-out page and remove
+   nothing. What a device already removed does not come back.
 2. Find out why the user row is missing or the record is there, before you turn it on again.
-   Unset, empty and `on` turn it on. Any other value turns it off.
+   Unset, empty and `on` turn it on. Any other value turns it off, also `Off`, `ON` and
+   `true`. When it is on again, the devices that opened meanwhile learn of their deletion
+   the next time they open the app.
+
+A device removes its data the next time someone opens the app there, not before. It must
+still have its session cookie, which lasts 30 days from the last time the app was used there
+(`SESSION_MAX_AGE_S` in `src/server/auth/session-cookie.ts`; each session answer renews it,
+and none does after the deletion). **A device that nobody opens within those 30 days keeps
+the workouts it stored,** and so does one where the person signed out before. The app shows
+them to nobody. To remove them, clear the site's data in that browser.
 
 The log lines that matter:
 

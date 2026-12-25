@@ -10,13 +10,16 @@ import { appRuntime } from "@/server/effect/runtime";
 /**
  * What a session is worth, because its cookie outlives its account.
  *
- * - `deleted`: there is a deletion record. Only this lets a device remove data.
+ * - `deleted`: there is a deletion record. Only this lets a device remove data. The cookie
+ *   stays, unused and not renewed, until the device has removed it all and signs out.
+ * - `silenced`: the same while `DELETED_ACCOUNT_WIPE` is off. The device is not told, and
+ *   the cookie stays, so that it learns it when the switch is on again.
  * - `gone`: nobody can be signed in to it. Either a script removed this coach, or there is
  *   no such account and nothing says why, as with a wrong database or a restored one. It
  *   signs out and removes nothing.
  * - `unknown`: the database did not answer in time, which says nothing about the account.
  */
-export type SessionCheck = "valid" | "deleted" | "gone" | "unknown";
+export type SessionCheck = "valid" | "deleted" | "silenced" | "gone" | "unknown";
 
 /** Reaches the browser with the 401 that a deleted account gets. */
 export class AccountDeletedError extends Error {
@@ -63,5 +66,5 @@ export async function checkSession(userId: string): Promise<SessionCheck> {
   if (exit.value === "gone") {
     console.error("Signed out an account that is gone and has no deletion record", { userId });
   }
-  return exit.value === "deleted" && !env.DELETED_ACCOUNT_WIPE ? "gone" : exit.value;
+  return exit.value === "deleted" && !env.DELETED_ACCOUNT_WIPE ? "silenced" : exit.value;
 }

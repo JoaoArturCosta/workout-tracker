@@ -3,6 +3,7 @@ import type { Adapter } from "@auth/core/adapters";
 import Google from "@auth/core/providers/google";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 
+import { ACCOUNT_HEADER, sessionFor } from "@/lib/account-header";
 import { db } from "@/lib/db";
 import { users, accounts, sessions, verificationTokens } from "@/lib/db/schema";
 import { env } from "@/env.mjs";
@@ -136,13 +137,28 @@ async function refuseSession(headers: Headers, origin: string): Promise<Response
   if (check === "valid") return null;
   const answer = new Headers({ "cache-control": "private, no-store" });
   if (check === "unknown") return new Response(null, { status: 503, headers: answer });
-  for (const cookie of clearedSessionCookies(headers, origin)) {
-    answer.append("set-cookie", cookie);
+  // The device of a deleted account signs out by itself, once it removed what it stored.
+  // One that closes before that asks with the same cookie and is told again.
+  if (check === "gone") {
+    for (const cookie of clearedSessionCookies(headers, origin)) {
+      answer.append("set-cookie", cookie);
+    }
   }
   // Without `user`, older versions of the app read both as signed out.
   const body: DeletedSession | null =
     check === "deleted" ? { code: "ACCOUNT_DELETED", accountId } : null;
   return Response.json(body, { headers: answer });
+}
+
+/** Whether a sign-out names an account and the cookie is not, or no longer, of that one. */
+async function isForAnother(headers: Headers): Promise<boolean> {
+  const accountId = headers.get(ACCOUNT_HEADER) ?? undefined;
+  if (!accountId) return false;
+  const session = await readSession(headers, {
+    secret: env.NEXTAUTH_SECRET,
+    url: env.NEXTAUTH_URL,
+  });
+  return sessionFor(session, accountId) === null;
 }
 
 export async function handleAuth(request: Request): Promise<Response> {
@@ -162,6 +178,9 @@ export async function handleAuth(request: Request): Promise<Response> {
   if (pathname === `${AUTH_BASE_PATH}/session`) {
     const refusal = await refuseSession(request.headers, origin);
     if (refusal) return refusal;
+  }
+  if (pathname === `${AUTH_BASE_PATH}/signout` && (await isForAnother(request.headers))) {
+    return new Response(null, { status: 409, headers: { "cache-control": "private, no-store" } });
   }
   // Auth.js builds every link and cookie from the request's own URL.
   const url = new URL(`${pathname}${search}`, origin);

@@ -97,6 +97,15 @@ function browser(cookies: Record<string, string> = {}) {
     jar,
     signIn,
     session: async () => (await send("/api/auth/session")).json(),
+    /** As a device does it for one account, which may not be the one of the cookie. */
+    signOut: async (accountId: string) => {
+      const { csrfToken } = await (await send("/api/auth/csrf")).json();
+      await send("/api/auth/signout", {
+        method: "POST",
+        headers: { "X-Auth-Return-Redirect": "1", "x-account-id": accountId },
+        body: new URLSearchParams({ csrfToken }),
+      });
+    },
     token: () => decodeSessionToken(jar.get(NAME)!, secret),
   };
 }
@@ -178,10 +187,33 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("signing in with Google", () => 
     // The old cookie still proves who it was for, and opens nothing.
     const headers = new Headers({ cookie: `${NAME}=${left}` });
     expect((await readSession(headers, { secret, url: origin }))?.user.id).toBe(old);
-    expect(await browser({ [NAME]: left }).session()).toEqual({
-      code: "ACCOUNT_DELETED",
-      accountId: old,
+    const other = browser({ [NAME]: left });
+    // A request that no page of the app hears must not use the answer up.
+    for (let time = 1; time <= 3; time += 1) {
+      expect(await other.session()).toEqual({ code: "ACCOUNT_DELETED", accountId: old });
+      expect(other.jar.get(NAME)).toBe(left);
+    }
+    // The device forgets the old account late, when someone else is signed in there.
+    await device.signOut(old);
+    expect((await device.session()).user.id).toBe(next);
+    await other.signOut(old);
+    expect(other.jar.has(NAME)).toBe(false);
+    expect(await other.session()).toBeNull();
+  });
+
+  it("ends every part of a long session cookie when a device forgets its account", async () => {
+    const id = "ce000000-0000-4000-8000-000000000001";
+    const value = await encodeSessionToken({ userId: id, sub: id, name: "Long" }, secret);
+    await own.db.insert(deletedAccounts).values({ userId: id });
+    const { jar, signOut, session } = browser({
+      [`${NAME}.0`]: value.slice(0, 90),
+      [`${NAME}.1`]: value.slice(90),
+      theme: "dark",
     });
+    expect((await session()).accountId).toBe(id);
+    await signOut(id);
+    expect([...jar.keys()].filter((key) => key.startsWith(NAME))).toEqual([]);
+    expect(jar.get("theme")).toBe("dark");
   });
 
   // Auth.js would link the Google account to whomever the cookie names.
