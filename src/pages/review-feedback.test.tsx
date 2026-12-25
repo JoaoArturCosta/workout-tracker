@@ -1,10 +1,12 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { getQueryKey } from "@trpc/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FeedbackDrafts } from "@/components/reviews/feedback-drafts";
 import { toast } from "@/components/ui/toast";
 import { markAppReplaced, mustReload } from "@/lib/app-update";
+import { api } from "@/lib/trpc";
 import { refuse, renderWithApi, type Handlers } from "@/test/api";
 import { down, NO_DAY, refused } from "@/test/checkins";
 import { Marked, Portuguese, untranslatedText } from "@/test/locale";
@@ -112,6 +114,37 @@ describe("the feedback box", () => {
     expect(sent("saveDraft")).toHaveLength(2);
     expect(sent("saveDraft")[1]).toEqual({ ...INES, was: "Boa semana", text: "Boa semana!" });
     expect(all["c-ines"].reviewWeek(WEEK).review).toMatchObject({ state: "draft", published: null });
+  });
+
+  it("says what happens to the text, also in the bar of a phone", async () => {
+    const all = clients();
+    let fails = false;
+    const save = later((input: never) =>
+      fails ? down() : reviewHandlers(all)["coach.reviews.saveDraft"](input)
+    );
+    open(all, { handlers: { "coach.reviews.saveDraft": save.handler } });
+    const bar = (await screen.findByRole("button", { name: "Write feedback" })).parentElement!;
+    const aside = screen.getByRole("complementary", { name: "Feedback" });
+    expect(bar).toHaveTextContent("Not reviewed");
+    expect(aside).not.toHaveTextContent(/saved|Saving/);
+
+    await user.type(await box(), "Boa");
+    for (const wait of [0, 2100]) {
+      await pass(wait);
+      expect(bar).toHaveTextContent("Saving…");
+      expect(aside).toHaveTextContent("Saving…");
+      expect(aside).not.toHaveTextContent("Draft saved");
+    }
+    await save.finish();
+    await waitFor(() => expect(bar).toHaveTextContent("Draft saved"));
+    expect(aside).toHaveTextContent(SAVED);
+
+    fails = true;
+    await user.type(await box(), "!");
+    await pass(2100);
+    await save.finish();
+    await waitFor(() => expect(bar).toHaveTextContent("Not saved"));
+    expect(aside).not.toHaveTextContent("Draft saved");
   });
 
   it("saves at once when it is left", async () => {
@@ -911,6 +944,74 @@ describe("marking a week as reviewed", () => {
       await changed(all, () => weeklies.set(EARLIER, { ...scores, stress: 9, summary: null }));
       expect(screen.getByText(inDetail)).toBeVisible();
       expect(leads()).toBeNull();
+    });
+  });
+
+  it("marks an answer of the weekly check-in that changed", async () => {
+    const all = clients();
+    const { weeklies } = all["c-ines"];
+    const answers = {
+      adherence: 8, hunger: 4, sleepQuality: 7, energy: 6, stress: 3, drive: 9, summary: null,
+    };
+    weeklies.set(WEEK, answers);
+    const { queryClient } = open(all);
+    await markButton();
+    weeklies.set(WEEK, { ...answers, stress: 8 });
+    await act(() => queryClient.refetchQueries());
+    await screen.findByText(/^This week changed after you opened it/);
+    const marks = [...document.querySelectorAll("mark")];
+    expect(marks.map(({ textContent }) => textContent)).toEqual(["8 (changed)"]);
+  });
+
+  it("does not take another client's week for a change of this one", async () => {
+    const all = clients();
+    all["c-rui"].days.set("2027-01-27", { ...NO_DAY, weightKg: 60 });
+    const view = open(all);
+    await markButton();
+    // Nothing on the page has to wait for the next one, so nothing starts over by itself.
+    const rui = { clientId: "c-rui" };
+    view.queryClient.setQueryData(getQueryKey(api.coach.clients.get, rui, "query"), all["c-rui"].client);
+    view.queryClient.setQueryData(
+      getQueryKey(api.coach.reviews.week, { ...rui, date: WEEK }, "query"),
+      all["c-rui"].reviewWeek(WEEK)
+    );
+    view.show(page({ ...rui, weekStart: WEEK }));
+    expect(screen.getByRole("link", { name: "Rui Inventado" })).toBeVisible();
+    expect(screen.getAllByText(/^60/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^This week changed after you opened it/)).toBeNull();
+    expect(document.querySelector("mark")).toBeNull();
+  });
+
+  it("saves the text as a draft when it fails", async () => {
+    const all = clients();
+    const { sent } = open(all, { handlers: { "coach.reviews.mark": () => refuse(503, "WRITE_BUSY") } });
+    await user.type(await box(), "Boa semana");
+    // As a screen reader does it: the box is not left, which would save it first.
+    fireEvent.click(await markButton());
+    await pass(100);
+    expect(sent("mark")).toHaveLength(1);
+    expect(sent("saveDraft")).toEqual([]);
+    await pass(2100);
+    expect(sent("saveDraft")).toEqual([{ ...INES, was: "", text: "Boa semana" }]);
+    expect(all["c-ines"].reviewWeek(WEEK).review).toMatchObject({ state: "draft", published: null });
+  });
+
+  it("is not sent while the coach has to choose between two texts", async () => {
+    const all = clients();
+    const save = later(reviewHandlers(all)["coach.reviews.saveDraft"]);
+    const { sent } = open(all, { handlers: { "coach.reviews.saveDraft": save.handler } });
+    await user.type(await box(), "Daqui");
+    // Leaving the box sends it, so the mark waits behind it.
+    await user.click(await markButton());
+    expect(save.waiting).toHaveLength(1);
+    all["c-ines"].saveDraft({ ...INES, was: "", text: "Do telemóvel" });
+    await save.finish();
+    expect(await screen.findByRole("group", { name: /another device/ })).toHaveTextContent("Do telemóvel");
+    await pass(5000);
+    expect(sent("mark")).toEqual([]);
+    expect(all["c-ines"].reviewWeek(WEEK).review).toMatchObject({
+      text: "Do telemóvel",
+      published: null,
     });
   });
 

@@ -88,6 +88,16 @@ describe("the weeks of a client", () => {
     expect(await screen.findByText("4321")).toBeVisible();
   });
 
+  it("do not stay in the cache after the coach leaves them", async () => {
+    const { queryClient, show } = open();
+    await rows();
+    const kept = () =>
+      JSON.stringify(queryClient.getQueryCache().getAll().map(({ state }) => state.data ?? null));
+    expect(kept()).toContain("80.25");
+    show(<p>another page</p>);
+    await waitFor(() => expect(kept()).not.toContain("80.25"));
+  });
+
   it("are gone once the coaching has ended", async () => {
     const client = coached();
     let ended = false;
