@@ -17,6 +17,7 @@ import { listTemplates } from "@/server/templates/queries";
 import {
   findMembership,
   findSubject,
+  listSubjects,
   writeAsClient,
   writeAsCoach,
   type clientIdInput,
@@ -74,6 +75,8 @@ export const confused = [
   () => write(subject),
   // @ts-expect-error An id is not a coach.
   () => findSubject(db, "c", clientId),
+  // @ts-expect-error Nor for the list of their clients.
+  () => listSubjects(db, "c"),
   // @ts-expect-error Nor for a write.
   () => writeAsCoach("c", clientId, write),
   // @ts-expect-error A coach is not looked up by any object with an id.

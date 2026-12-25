@@ -90,6 +90,8 @@ const COACH_MAY_READ: Record<string, readonly string[]> = {
     "start_date",
     "checkin_weekday",
     "time_zone",
+    // Nobody waits for a week that ended before it.
+    "accepted_at",
   ],
   users: ["id", "name", "email"],
   // `created_at` decides the order of two templates on one day.

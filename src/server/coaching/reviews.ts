@@ -23,7 +23,8 @@ type ReadDatabase = Pick<Database, "select">;
 type Review = typeof weeklyReviews.$inferSelect;
 type Workouts = Awaited<ReturnType<typeof getTrainingLog>>["workouts"];
 
-const TREND_WEEKS = 8;
+/** The week under review and those before it. The inbox reads as many. */
+export const TREND_WEEKS = 8;
 /** How many weeks of feedback one answer to the client holds. */
 const FEEDBACK_WEEKS = 12;
 
@@ -40,7 +41,11 @@ const filled = (values: object | null, fields: object) => {
     .filter(([, value]) => value !== null);
 };
 
-const daysOf = (week: WeekRead | undefined) =>
+/** What is stored for a week. None of it is computed. */
+export type StoredWeek = Pick<WeekRead, "weekStart" | "days" | "checkin" | "targets">;
+
+/** The days that hold something. One that was cleared does not. */
+export const daysOf = (week: StoredWeek | undefined) =>
   (week?.days ?? [])
     .map((day) => [day.localDate, filled(day, DAY_LIMITS)])
     .filter(([, values]) => values.length > 0);
@@ -115,7 +120,7 @@ export const listAllReviews = (db: ReadDatabase, subjects: Subject[]) =>
   db.select().from(weeklyReviews).where(anyOf(subjects.map(ofRelationship)));
 
 type ReviewState = "none" | "draft" | "reviewed" | "reopened";
-const stateOf = (review: Review | undefined): ReviewState => {
+export const stateOf = (review: Review | undefined): ReviewState => {
   // A draft that was typed and cleared leaves a row that says nothing.
   if (!review?.reviewedAt) return review?.draft ? "draft" : "none";
   return review.reopenedAt ? "reopened" : "reviewed";
@@ -124,7 +129,7 @@ const stateOf = (review: Review | undefined): ReviewState => {
 const textOf = (review: Review | undefined) => review?.draft ?? review?.feedback ?? "";
 
 /** The first day of the current week, and of the first one that the coach sees. */
-const weeksOf = ({ timeZone, checkinWeekday, since }: Subject, now: Date) => ({
+export const weeksOf = ({ timeZone, checkinWeekday, since }: Subject, now: Date) => ({
   current: weekStartOf(localDateIn(timeZone, now), checkinWeekday),
   first: weekStartOf(since, checkinWeekday),
 });

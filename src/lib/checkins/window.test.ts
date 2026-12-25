@@ -4,6 +4,7 @@ import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import {
   clientCanChange,
   isDayOpen,
+  isOffered,
   isTodaySomewhere,
   isWeekOpen,
   offeredDays,
@@ -142,6 +143,15 @@ describe("the open days", () => {
     expect(offeredDays("2026-08-02", MONDAY)).toEqual({ from: "2026-07-20", to: "2026-08-02" });
     expect(offeredDays("2026-08-03", MONDAY)).toEqual({ from: "2026-07-27", to: "2026-08-03" });
     expect(offeredDays("2027-01-01", THURSDAY)).toEqual({ from: "2026-12-24", to: "2027-01-01" });
+  });
+
+  it("are of this week and last week, up to the last day of this one", () => {
+    const offered = (today: string) =>
+      ["2026-07-20", "2026-07-27", "2026-08-03"].filter((week) => isOffered(week, today, MONDAY));
+    expect(offered("2026-08-03")).toEqual(["2026-07-27", "2026-08-03"]);
+    expect(offered("2026-08-09")).toEqual(["2026-07-27", "2026-08-03"]);
+    // The server still takes a day of the week before, and no screen asks for it.
+    expect(offered("2026-08-10")).toEqual(["2026-08-03"]);
   });
 
   it("take no weekly check-in for a week that is not over, or no week at all", () => {

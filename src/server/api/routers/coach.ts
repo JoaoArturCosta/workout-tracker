@@ -20,9 +20,11 @@ import {
   createTRPCRouter,
 } from "@/server/api/trpc";
 import { clientIdInput, writeAsCoach } from "@/server/coaching/access";
+import { readInbox } from "@/server/coaching/inbox";
 import {
   ClientOutput,
   ClientProfileOutput,
+  InboxOutput,
   InviteLinkOutput,
   ListedClientOutput,
   OkOutput,
@@ -301,6 +303,18 @@ const OneWeekSchema = OneClientSchema.extend({ weekStart: CheckinDateSchema });
 const WrittenSchema = OneWeekSchema.extend({ was: FeedbackSchema, text: FeedbackSchema });
 
 const reviewsRouter = createTRPCRouter({
+  /** Which week of each Active client needs a look, and why. */
+  inbox: coachProcedure.output(InboxOutput).query(({ ctx }) =>
+    runProcedure(
+      ctx.runtime,
+      Effect.gen(function* () {
+        const db = yield* Db;
+        const now = yield* DateTime.nowAsDate;
+        return yield* db.run((q) => readInbox(q, ctx.coach, { now, inOrder: atOnce }));
+      })
+    )
+  ),
+
   /** One Coaching week beside the seven before it. Without a date it is the current one. */
   week: coachClientProcedure
     .input(ClientWeekSchema)

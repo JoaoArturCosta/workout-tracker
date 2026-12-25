@@ -60,6 +60,13 @@ export const offeredDays = (today: string, checkinWeekday: number) => ({
 });
 
 /**
+ * Whether their screen still offers a week that has begun, so that the client can
+ * change it: this week and last week. The server takes last week for a day longer.
+ */
+export const isOffered = (weekStart: string, today: string, checkinWeekday: number) =>
+  weekStart >= offeredDays(today, checkinWeekday).from;
+
+/**
  * The first day of the week that the weekly check-in is about on `today`: the latest
  * one whose last day has come. On the Check-in day that is the week that ended the
  * day before.
