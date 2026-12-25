@@ -41,10 +41,26 @@ describe("tabs", () => {
     expect(other).toHaveBeenCalledOnce();
   });
 
-  it("does nothing in a browser without BroadcastChannel", async () => {
+  it("tells its own tab once, not the others, until it stops listening", async () => {
+    const [one, two] = [await openTab(), await openTab()];
+    const [own, other] = [vi.fn(), vi.fn()];
+    const stop = one.onOwnTabChange(own);
+    two.onOwnTabChange(other);
+    one.announceChange("workout-1");
+    expect(own).toHaveBeenCalledExactlyOnceWith("workout-1");
+    expect(other).not.toHaveBeenCalled();
+    stop();
+    one.announceChange("workout-1");
+    expect(own).toHaveBeenCalledOnce();
+  });
+
+  it("tells only its own tab in a browser without BroadcastChannel", async () => {
     vi.stubGlobal("BroadcastChannel", undefined);
     const tab = await openTab();
+    const own = vi.fn();
+    tab.onOwnTabChange(own);
     tab.onOtherTabChange(vi.fn())();
-    expect(() => tab.announceChange("workout-1")).not.toThrow();
+    tab.announceChange("workout-1");
+    expect(own).toHaveBeenCalledOnce();
   });
 });

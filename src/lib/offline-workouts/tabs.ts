@@ -1,4 +1,4 @@
-/** Tells this browser's other tabs that a stored workout changed. */
+/** Tells this tab and this browser's other tabs that a stored workout changed. */
 
 const CHANNEL = "workout-tracker-offline";
 
@@ -11,8 +11,19 @@ function getChannel(): BroadcastChannel | null {
   return channel;
 }
 
+const ownListeners = new Set<(sessionId: string) => void>();
+
 export function announceChange(sessionId: string) {
   getChannel()?.postMessage(sessionId);
+  ownListeners.forEach((listener) => listener(sessionId));
+}
+
+/** Calls back with the ID of each workout this tab changed. */
+export function onOwnTabChange(
+  callback: (sessionId: string) => void
+): () => void {
+  ownListeners.add(callback);
+  return () => void ownListeners.delete(callback);
 }
 
 /** Calls back with the ID of each workout another tab changed. */

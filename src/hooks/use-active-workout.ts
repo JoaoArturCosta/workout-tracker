@@ -22,7 +22,7 @@ import {
   type DrainOutcome,
   type SyncView,
 } from "@/lib/offline-workouts/sync";
-import { onOtherTabChange } from "@/lib/offline-workouts/tabs";
+import { onOtherTabChange, onOwnTabChange } from "@/lib/offline-workouts/tabs";
 import { api } from "@/lib/trpc";
 import type { SessionWithExercises } from "@/lib/types";
 import type { WorkoutCommand } from "@/lib/workouts/contracts";
@@ -174,6 +174,16 @@ export function useActiveWorkout({
         .catch((error) => setStorageError(failureKey(error, STORAGE)));
     });
   }, [accountKnown, reload, sessionId, utils]);
+
+  // A page that closed still sends the change it was saving, and only that page
+  // hears the answer. This one may have found nothing to send, so it reads again.
+  useEffect(() => {
+    if (!accountKnown) return;
+    return onOwnTabChange((changedId) => {
+      if (changedId !== sessionId) return;
+      reload().catch((error) => setStorageError(failureKey(error, STORAGE)));
+    });
+  }, [accountKnown, reload, sessionId]);
 
   // Send on open and after signing in; then when a connection is likely back.
   useEffect(() => {
