@@ -94,6 +94,14 @@ const later = (answer: (input: never) => unknown) => {
 const box = () => screen.findByRole("textbox", { name: "Feedback" });
 const markButton = () => screen.findByRole("button", { name: "Mark as reviewed" });
 const SAVED = "Draft saved. Your client cannot see it.";
+const NOTICE = "Your feedback for Ines Fictícia on the week of Jan 25, 2027 is not saved.";
+const notice = () => screen.queryByText(NOTICE);
+/** Whether the browser would ask before it closes the tab. */
+const asksToClose = () => {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
 
 describe("the feedback box", () => {
   it("saves a draft two seconds after the typing stops, and says so", async () => {
@@ -445,6 +453,72 @@ describe("a session that ended", () => {
   });
 });
 
+describe("what is left after the coaching ended", () => {
+  /** Types in the week that holds `date`, and then has no access any more. */
+  const lost = async (date = WEEK) => {
+    const all = clients();
+    let ended = false;
+    const gone = (path: keyof ReturnType<typeof reviewHandlers>) => (input: never) =>
+      ended ? refuse(404, "CLIENT_NOT_FOUND") : reviewHandlers(all)[path](input);
+    const view = open(all, {
+      week: { ...INES, weekStart: date },
+      handlers: {
+        "coach.clients.get": gone("coach.clients.get"),
+        "coach.reviews.week": gone("coach.reviews.week"),
+        "coach.reviews.saveDraft": gone("coach.reviews.saveDraft"),
+      },
+    });
+    await user.type(await box(), "Boa semana");
+    ended = true;
+    await pass(2100);
+    await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+    return view;
+  };
+
+  it("is there too when the address names a day inside the week", async () => {
+    await lost("2027-01-28");
+    expect(screen.getByRole("textbox")).toHaveValue("Boa semana");
+    expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+  });
+
+  it("is not shown at another week", async () => {
+    const view = await lost();
+    for (const weekStart of [EARLIER, "2027-02-01", "soon"]) {
+      view.show(page({ ...INES, weekStart }));
+      await screen.findAllByText(/^This person is not your client/);
+      expect(screen.queryByRole("textbox")).toBeNull();
+    }
+  });
+
+  it("can be discarded, and then nothing holds the tab", async () => {
+    const { sent } = await lost();
+    expect(notice()).toBeVisible();
+    expect(asksToClose()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByText(/^You wrote this/)).toBeNull();
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(asksToClose()).toBe(false);
+    await pass(60_000);
+    expect(sent("saveDraft")).toHaveLength(1);
+  });
+
+  it("stays discarded when a save that was on its way fails after that", async () => {
+    const save = later(() => down());
+    const view = open(clients(), { handlers: { "coach.reviews.saveDraft": save.handler } });
+    await user.type(await box(), "Boa semana");
+    await pass(2100);
+    auth.session = { status: "unauthenticated", data: null };
+    view.show(page());
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    await save.finish();
+    await pass(60_000);
+    expect(notice()).toBeNull();
+    expect(asksToClose()).toBe(false);
+    expect(view.sent("saveDraft")).toHaveLength(1);
+  });
+});
+
 describe("feedback that was not saved", () => {
   const RUI = { clientId: "c-rui", weekStart: WEEK };
   const elsewhere = <FeedbackDrafts><p>another page</p></FeedbackDrafts>;
@@ -462,13 +536,6 @@ describe("feedback that was not saved", () => {
     await pass(2100);
     await screen.findByText("Not saved.");
     return { ...view, arrives: () => void (isDown = false) };
-  };
-  const NOTICE = "Your feedback for Ines Fictícia on the week of Jan 25, 2027 is not saved.";
-  const notice = () => screen.queryByText(NOTICE);
-  const asksToClose = () => {
-    const event = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
   };
   const text = (all: ReturnType<typeof clients>) => all["c-ines"].reviewWeek(WEEK).review.text;
 

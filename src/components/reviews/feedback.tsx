@@ -7,6 +7,7 @@ import { isTooLong, isUnsaved, showsTyped, type FeedbackBox } from "@/components
 import {
   REVIEW_FAILURE,
   useFeedbackBox,
+  useFeedbackBoxOn,
   useNoteReview,
 } from "@/components/reviews/feedback-drafts";
 import type { ReviewWeek } from "@/components/reviews/types";
@@ -287,14 +288,24 @@ export function FeedbackBar({
 }
 
 /** What was not saved, for a coach who lost the session or the client. */
-export function UnsentFeedback(week: { clientId: string; weekStart: string }) {
+export function UnsentFeedback({
+  clientId,
+  date,
+}: {
+  clientId: string;
+  /** From the address, so it can be any day of the week, or no date. */
+  date: string;
+}) {
   const t = useTranslations("review");
-  const { box } = useFeedbackBox(week);
+  const { box, boxes } = useFeedbackBoxOn(clientId, date);
   if (!box || !isUnsaved(box)) return null;
   return (
     <div className="max-w-prose space-y-2">
       <p>{t("unsent")}</p>
       <Textarea readOnly aria-label={t("feedback")} value={box.text} />
+      <Button size="sm" variant="outline" onClick={() => boxes.discard(box)}>
+        {t("discard")}
+      </Button>
     </div>
   );
 }

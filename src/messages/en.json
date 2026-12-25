@@ -860,6 +860,7 @@
     "reopened": "Your client can change this week again.",
     "closedToClient": "Your client can no longer change this week.",
     "unsent": "You wrote this and it was not saved. You can copy it.",
+    "discard": "Discard",
     "short": {
       "draftSaved": "Draft saved",
       "saving": "Saving…",

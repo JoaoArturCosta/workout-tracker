@@ -62,7 +62,7 @@ function WeekOfClient({ clientId, weekStart }: ReviewPageProps) {
       <>
         <SignInRequired>{t("signIn")}</SignInRequired>
         <div className="mx-auto max-w-md px-6 pb-6">
-          <UnsentFeedback clientId={clientId} weekStart={weekStart} />
+          <UnsentFeedback clientId={clientId} date={weekStart} />
         </div>
       </>
     );
@@ -74,7 +74,7 @@ function WeekOfClient({ clientId, weekStart }: ReviewPageProps) {
   const refused = ({ error }: Pick<typeof client, "error"> | Pick<typeof week, "error">) => (
     <>
       <ClientRefused error={error} />
-      <UnsentFeedback clientId={clientId} weekStart={weekStart} />
+      <UnsentFeedback clientId={clientId} date={weekStart} />
     </>
   );
   let page: ReactNode;

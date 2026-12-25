@@ -1,6 +1,7 @@
 import { TRPCClientError } from "@trpc/client";
 
 import { FEEDBACK_LIMIT } from "@/lib/coaching/limits";
+import { addDays } from "@/lib/coaching/weeks";
 
 /** Long enough to think of the next word. */
 const AUTOSAVE_MS = 2_000;
@@ -153,8 +154,8 @@ export function createFeedbackBoxes(server: FeedbackServer) {
         change(key, { failed: true });
         if (isFinal(error)) refused.add(key);
         else refused.delete(key);
-        // The next account does not hear about it.
-        if (running) server.reportUnsaved(error, boxOf(key));
+        // The next account does not hear about it, nor a coach who discarded the text.
+        if (running && isUnsaved(boxOf(key))) server.reportUnsaved(error, boxOf(key));
       }
     });
   };
@@ -203,6 +204,14 @@ export function createFeedbackBoxes(server: FeedbackServer) {
     },
     all: () => boxes,
     find: (week: WeekOfClient) => boxes.get(keyOf(week)),
+    /** The box of the week that holds a date. An address can name any day, or none. */
+    findOn: (clientId: string, date: string) =>
+      [...boxes.values()].find(
+        (box) =>
+          box.clientId === clientId &&
+          box.weekStart <= date &&
+          date < addDays(box.weekStart, 7)
+      ),
 
     /** `stored` is the text that the page shows as stored. */
     type,
@@ -233,6 +242,13 @@ export function createFeedbackBoxes(server: FeedbackServer) {
           if (isUnsaved(box) && box.other === null && !timers.has(key)) saveLater(key);
         }
       });
+    },
+
+    /** Gives up what was typed. The box stays, for a save that is on its way. */
+    discard: (week: WeekOfClient) => {
+      const key = keyOf(week);
+      stopTimer(key);
+      change(key, { text: boxOf(key).was, unanswered: [], failed: false, other: null });
     },
 
     /** Ends a conflict with the text of the other device. */

@@ -151,11 +151,23 @@ function KeepsTab({ boxes }: { boxes: FeedbackBoxes }) {
   return null;
 }
 
-/** The feedback box of one week, or undefined until the coach types in it. */
-export function useFeedbackBox(week: WeekOfClient) {
+function useBoxes() {
   const boxes = useContext(FeedbackContext);
   if (!boxes) throw new Error("FeedbackDrafts is missing");
+  return boxes;
+}
+
+/** The feedback box of one week, or undefined until the coach types in it. */
+export function useFeedbackBox(week: WeekOfClient) {
+  const boxes = useBoxes();
   const box = useSyncExternalStore(boxes.subscribe, () => boxes.find(week));
+  return { box, boxes };
+}
+
+/** The same for the week that holds a date, where no answer of the server names it. */
+export function useFeedbackBoxOn(clientId: string, date: string) {
+  const boxes = useBoxes();
+  const box = useSyncExternalStore(boxes.subscribe, () => boxes.findOn(clientId, date));
   return { box, boxes };
 }
 

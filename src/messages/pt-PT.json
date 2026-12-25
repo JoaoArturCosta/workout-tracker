@@ -860,6 +860,7 @@
     "reopened": "O teu cliente pode voltar a alterar esta semana.",
     "closedToClient": "O teu cliente já não pode alterar esta semana.",
     "unsent": "Escreveste isto e não ficou guardado. Podes copiá-lo.",
+    "discard": "Descartar",
     "short": {
       "draftSaved": "Rascunho guardado",
       "saving": "A guardar…",
