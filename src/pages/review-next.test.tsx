@@ -107,13 +107,20 @@ const marked = () => screen.findByText("You marked this week on Feb 3, 2027.");
 const NEXT = /^Next:/;
 const next = () => screen.findByRole("link", { name: NEXT });
 const noNext = () => expect(screen.queryByRole("link", { name: NEXT })).toBeNull();
+const NOTHING = "No week is waiting for you.";
+const toInbox = () => screen.findByRole("link", { name: "Weeks to review" });
+const noWayOn = () => {
+  noNext();
+  expect(screen.queryByText(NOTHING)).toBeNull();
+  expect(screen.queryByRole("link", { name: "Weeks to review" })).toBeNull();
+};
 
 describe("the next week to review", () => {
   it("is offered after a mark, with the client and the week, from an inbox read after it", async () => {
     let rows = [row("c-ines", week(WEEK)), row("c-rui", week(EARLIER))];
     const view = open([], { handlers: { "coach.reviews.inbox": () => rows } });
     await box();
-    noNext();
+    noWayOn();
     expect(view.asked()).toBe(0);
     rows = [done("c-ines"), row("c-rui", week(WEEK))];
     await mark();
@@ -136,21 +143,28 @@ describe("the next week to review", () => {
     const link = await next();
     expect(link).toHaveAttribute("href", `/coach/clients/${clientId}/weeks/${weekStart}`);
     expect(link).toHaveTextContent(NAMES[clientId]);
+    expect(screen.queryByText(NOTHING)).toBeNull();
   });
 
   it.each<[string, Row[]]>([
     ["every week is reviewed", [done("c-ines"), done("c-rui")]],
     ["the others wait for their clients", [done("c-ines"), row("c-rui", week(WEEK, "waiting"))]],
     ["the others are in their first week", [done("c-ines"), row("c-rui")]],
-    ["only this week needs a look again", [row("c-ines", week(WEEK, "changed"))]],
     ["nobody is a client any more", []],
-  ])("is not offered when %s", async (_, rows) => {
-    const view = open(rows);
+  ])("is the way back to the inbox when %s", async (_, rows) => {
+    open(rows);
     await mark();
-    await marked();
-    await waitFor(() => expect(view.asked()).toBe(1));
-    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(await screen.findByText(NOTHING)).toBeVisible();
+    expect(await toInbox()).toHaveAttribute("href", "/coach");
     noNext();
+  });
+
+  it("does not say that nothing waits when only this week needs a look again", async () => {
+    open([row("c-ines", week(WEEK, "changed"))]);
+    await mark();
+    expect(await toInbox()).toHaveAttribute("href", "/coach");
+    noNext();
+    expect(screen.queryByText(NOTHING)).toBeNull();
   });
 
   it("is not offered when the mark was refused", async () => {
@@ -160,7 +174,7 @@ describe("the next week to review", () => {
     await mark();
     await screen.findByRole("button", { name: "Mark as reviewed" });
     await act(() => vi.advanceTimersByTimeAsync(50));
-    noNext();
+    noWayOn();
     expect(view.asked()).toBe(0);
   });
 
@@ -172,7 +186,7 @@ describe("the next week to review", () => {
     view.show(page("c-ines", WEEK));
     await marked();
     await act(() => vi.advanceTimersByTimeAsync(50));
-    noNext();
+    noWayOn();
     expect(view.asked()).toBe(1);
   });
 
@@ -200,6 +214,7 @@ describe("the next week to review", () => {
     refused = true;
     act(() => void window.dispatchEvent(new Event("visibilitychange")));
     await waitFor(() => expect(screen.queryByText(/Rui Inventado/)).toBeNull());
+    noWayOn();
     expect(view.asked()).toBe(2);
   });
 
@@ -209,7 +224,7 @@ describe("the next week to review", () => {
     await mark();
     await next();
     await user.type(await box(), "Mais isto");
-    noNext();
+    noWayOn();
     rows = [row("c-ana", week(WEEK)), done("c-ines"), done("c-rui")];
     await mark();
     expect(await next()).toHaveTextContent("Ana Fictícia");
@@ -225,6 +240,7 @@ describe("the next week to review", () => {
     });
     await mark();
     expect(await screen.findByText("Could not load the weeks to review.")).toBeVisible();
+    noWayOn();
     fails = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await next()).toHaveTextContent("Rui Inventado");
@@ -294,5 +310,12 @@ describe("the next week to review", () => {
         ...["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Jan"],
       ])
     ).toEqual([]);
+  });
+
+  it("leads back in Portuguese", async () => {
+    open([done("c-ines")], { wrapper: Portuguese });
+    await user.click(await screen.findByRole("button", { name: "Marcar como revista" }));
+    expect(await screen.findByRole("link", { name: "Semanas por rever" })).toHaveAttribute("href", "/coach");
+    expect(screen.getByText("Não tens nenhuma semana por rever.")).toBeVisible();
   });
 });

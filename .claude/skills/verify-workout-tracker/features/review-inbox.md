@@ -1,12 +1,12 @@
 # Review inbox and published feedback
 
-A coach opens `Clients` and sees which week of each client needs a look: ready, waiting for the client, or up to date. They mark a week and go on to the next. The client reads the feedback on Home and on a page of its own, and keeps it after the coaching ends.
+A coach opens `Clients` in the nav, a page named `Weeks to review`, and sees which week of each client needs a look: ready, waiting for the client, or up to date. They mark a week and go on to the next. The client reads the feedback on Home and on a page of its own, and keeps it after the coaching ends.
 
 ## Sub-features
 
 - `inbox-groups` puts each client in one group, by the newest week that needs a look.
 - `inbox-row` leads to the review of that client and that week, and says what is missing.
-- `inbox-next` names the next client and week after a mark, and offers nothing when none is ready.
+- `inbox-next` names the next client and week after a mark. When none is ready it says so and leads back to the inbox.
 - `inbox-reopened` waits for the client after the coach opened a week again, and is ready once they saved.
 - `inbox-changed` says that a number changed after the mark.
 - `inbox-ended` drops a client at once when the coaching ends.
@@ -18,7 +18,7 @@ A coach opens `Clients` and sees which week of each client needs a look: ready, 
 ## How to get to it (user POV)
 
 - A coach: `Clients` in the nav. The list of all clients and the invites are behind `All clients and invites`.
-- A coach, after `Mark as reviewed`: the button that starts with `Next:`.
+- A coach, after `Mark as reviewed`: the button that starts with `Next:`, or `Weeks to review` after the last week.
 - A client or a former one: the card `Feedback from` and the name of the coach on Home, then `Read feedback`. Without anything new, the line `Feedback from your coach` on Home.
 
 ## Driving it with agent-browser
@@ -46,17 +46,17 @@ Preconditions:
   INES=44444444-4444-4444-8444-444444444444; SAM=55555555-5555-4555-8555-555555555555; WEEK=$(day -7)
   $V seed inbox; $V login "$AB_SESSION-coach" carla; $V login "$AB_SESSION-client" ines; $V login "$AB_SESSION-spare" sam
   START=$(node -p 'Date.now()'); LOADS=1; coach open $BASE/coach; group "Ready for review" "Ines Verify"; group "Waiting for the client" "Sam Verify"; group "Up to date" "Vera Verify"
-  coach get text body | grep -q "Weekly check-in not sent · 5 of 7 days logged"; coach get text body | grep -q "Ends on"
+  coach get text h1 | grep -qx "Weeks to review"; coach get text body | grep -q "Weekly check-in not sent · 5 of 7 days logged"; coach get text body | grep -q "Ends on"
   ```
 
-- **Write to Ines and mark.** The row leads to the week. Before the mark, Home of Ines has no sign of the text. No other week is ready, so nothing comes next.
+- **Write to Ines and mark.** The row leads to the week. Before the mark, Home of Ines has no sign of the text. No other week is ready, so the page says so and leads back.
 
   ```bash
   press coach click "a[href='/coach/clients/$INES/weeks/$WEEK']"; coach wait 'textarea[aria-label=Feedback]'; coach get text h1 | grep -q "Week of"
   press coach fill 'textarea[aria-label=Feedback]' "Boa semana, Ines. Mantém os passos."; coach wait --text "Draft saved. Your client cannot see it."
   client open $BASE/; client wait --text "Your coach"; client wait 1000; [ "$(client get text body | grep -c 'Mantém os passos\|Feedback from')" = 0 ]
-  press coach find role button click --name "Mark as reviewed"; coach wait --text "You marked this week on"; coach wait 1000; [ "$(coach get text body | grep -c 'Next:')" = 0 ]
-  press coach click 'nav a[href="/coach"]'; group "Up to date" "Ines Verify"; $V expect "$(stored 1)" "- | Boa semana, Ines. Mantém os passos. | t"
+  press coach find role button click --name "Mark as reviewed"; coach wait --text "You marked this week on"; coach wait --text "No week is waiting for you."; [ "$(coach get text body | grep -c 'Next:')" = 0 ]
+  press coach find role link click --name "Weeks to review"; coach wait --url "**/coach"; group "Up to date" "Ines Verify"; $V expect "$(stored 1)" "- | Boa semana, Ines. Mantém os passos. | t"
   ```
 
 - **Read it as Ines.** Home has the card with `New`, and the page has the whole text with the week and the date.
@@ -74,7 +74,7 @@ Preconditions:
   coach wait 2000; LOADS=$((LOADS + 1)); coach reload; group "Ready for review" "Sam Verify"
   press coach click "a[href='/coach/clients/$SAM/weeks/$WEEK']"; coach wait 'textarea[aria-label=Feedback]'; press coach find role button click --name "Mark as reviewed"; coach wait --text "You marked this week on"
   echo "3 clients, 2 weeks marked, $LOADS page loads and 3 pages opened inside the app by the coach, 6 presses of the coach, $(node -p "((Date.now() - $START) / 1000).toFixed(1)") s with both clients and 2 s before each press" | tee "$EVIDENCE/inbox-timed.txt"
-  coach click 'nav a[href="/coach"]'; coach wait --text "No week is waiting for you."; $V expect "$(stored 2)" "- | - | t"; shoot coach inbox-done-en
+  coach click 'nav a[href="/coach"]'; group "Up to date" "Sam Verify"; coach wait --text "No week is waiting for you."; $V expect "$(stored 2)" "- | - | t"; shoot coach inbox-done-en
   sam open $BASE/; sam wait --text "Your coach reviewed this week and left no comment."
   ```
 
@@ -100,15 +100,15 @@ Preconditions:
   client open $BASE/feedback; client wait --text "Obrigado por corrigires."; [ "$(client get text body | grep -c 'Ainda por publicar')" = 0 ]
   ```
 
-- **Again on a phone, in Portuguese, with a next week.** Both weeks are ready. The mark of Ines leads to Sam, at the top of the page and with an empty box. After Sam nothing comes next.
+- **Again on a phone, in Portuguese, with a next week.** Both weeks are ready. The mark of Ines leads to Sam, at the top of the page and with an empty box. After Sam the page leads back to the inbox.
 
   ```bash
   $V sql "delete from weekly_reviews"; coach set viewport 390 844; client set viewport 390 844; coach open $BASE/coach; coach wait --text "All clients and invites"; coach find role button click --name "Account"; coach wait '[role=menuitemradio]'; coach wait 300; coach find role menuitemradio click --name "Português"; coach wait --text "Todos os clientes e convites"; coach press Escape; coach wait 500
   group "Por rever" "Ines Verify"; group "Por rever" "Sam Verify"; group "Em dia" "Vera Verify"; coach eval "document.documentElement.scrollWidth <= innerWidth" | grep -q true; coach screenshot --full "$EVIDENCE/inbox-pt-390.png"
   coach click "a[href='/coach/clients/$INES/weeks/$WEEK']"; coach wait 'textarea[aria-label=Feedback]'; coach find role button click --name "Escrever feedback"; coach fill 'textarea[aria-label=Feedback]' "Só para a Ines."; coach wait --text "Rascunho guardado."; coach find role button click --name "Marcar como revista"; coach wait --text "A seguir: Sam Verify"; coach screenshot --full "$EVIDENCE/inbox-next-pt-390.png"
   coach click "a[href='/coach/clients/$SAM/weeks/$WEEK'].w-full"; coach wait --url "**/$SAM/weeks/$WEEK"; coach wait 'textarea[aria-label=Feedback]'; coach wait 500; [ -z "$(coach get value 'textarea[aria-label=Feedback]')" ]; coach eval "scrollY === 0" | grep -q true
-  coach find role button click --name "Escrever feedback"; coach fill 'textarea[aria-label=Feedback]' "Só para o Sam."; coach wait --text "Rascunho guardado."; coach find role button click --name "Marcar como revista"; coach wait --text "Marcaste esta semana como revista"; coach wait 1000; [ "$(coach get text body | grep -c 'A seguir:')" = 0 ]
-  $V expect "$(stored 1)" "- | Só para a Ines. | t"; $V expect "$(stored 2)" "- | Só para o Sam. | t"; coach click 'nav a[href="/coach"]'; coach wait --text "Não tens nenhuma semana por rever."
+  coach find role button click --name "Escrever feedback"; coach fill 'textarea[aria-label=Feedback]' "Só para o Sam."; coach wait --text "Rascunho guardado."; coach find role button click --name "Marcar como revista"; coach wait --text "Marcaste esta semana como revista"; coach wait --text "Não tens nenhuma semana por rever."; [ "$(coach get text body | grep -c 'A seguir:')" = 0 ]
+  $V expect "$(stored 1)" "- | Só para a Ines. | t"; $V expect "$(stored 2)" "- | Só para o Sam. | t"; coach find role link click --name "Semanas por rever"; coach wait --url "**/coach"; group "Em dia" "Sam Verify"; coach wait --text "Não tens nenhuma semana por rever."
   client open $BASE/; client wait --text "Só para a Ines."; client find role button click --name "Account"; client wait '[role=menuitemradio]'; client wait 300; client find role menuitemradio click --name "Português"; client wait --text "Feedback de Carla Fictícia"; client press Escape; client wait 500; news Novo 1
   client find role link click --name "Ler feedback"; client wait --url "**/feedback"; client wait --text "Só para a Ines."; client eval "document.documentElement.scrollWidth <= innerWidth" | grep -q true; client screenshot --full "$EVIDENCE/feedback-pt-390.png"
   client eval "JSON.stringify([localStorage, sessionStorage]).includes('Só para')" | grep -q false; coach eval "JSON.stringify([localStorage, sessionStorage]).includes('Só para')" | grep -q false

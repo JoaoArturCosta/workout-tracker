@@ -91,6 +91,7 @@ describe("who may see it", () => {
       "coaching.status": () => ({ coach: null, relationship: null }),
     });
     expect(await screen.findByText("Only a coach can do this.")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Clients$/);
     expect(request).not.toHaveBeenCalledWith("coach.clients.list", undefined);
     expect(screen.queryByRole("button")).toBeNull();
   });

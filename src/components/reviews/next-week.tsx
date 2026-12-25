@@ -5,7 +5,7 @@ import { useTranslations } from "use-intl";
 import { lostAccess } from "@/components/coaching/lost-access";
 import { useLocaleChoice } from "@/components/locale-provider";
 import { ReadStatus } from "@/components/read-status";
-import { nextToReview } from "@/components/reviews/inbox-groups";
+import { groupOf, nextToReview } from "@/components/reviews/inbox-groups";
 import { buttonVariants } from "@/components/ui/button";
 import { addDays } from "@/lib/coaching/weeks";
 import { FRESH } from "@/lib/fresh";
@@ -13,17 +13,29 @@ import { formatPlainRange } from "@/lib/i18n/format";
 import { api } from "@/lib/trpc";
 
 /**
- * The next week that needs a look. Show it only after a mark: it reads the inbox when it
+ * The next week that needs a look, or the way back to the inbox. Show it only after a mark: it reads the inbox when it
  * appears, so the answer knows of that mark.
  */
 export function NextWeek(marked: { clientId: string; weekStart: string }) {
   const t = useTranslations("review");
+  const inboxText = useTranslations("inbox");
   const { locale } = useLocaleChoice();
   const inbox = api.coach.reviews.inbox.useQuery(undefined, FRESH);
   if (lostAccess(inbox)) return null;
   if (!inbox.data) return inbox.isError ? <ReadStatus what="inbox" query={inbox} /> : null;
   const next = nextToReview(inbox.data, marked);
-  if (!next) return null;
+  if (!next) {
+    // The marked week itself can need a look again, if it changed in the meantime.
+    const isDone = inbox.data.every((row) => groupOf(row) !== "ready");
+    return (
+      <div className="space-y-2">
+        {isDone && <p>{inboxText("nothing")}</p>}
+        <Link to="/coach" className={buttonVariants({ variant: "outline", className: "w-full" })}>
+          {inboxText("title")}
+        </Link>
+      </div>
+    );
+  }
   const { clientId, name, weekStart } = next;
   return (
     <Link

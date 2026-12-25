@@ -81,6 +81,7 @@ describe("who may see it", () => {
       "coaching.status": () => ({ coach: null, relationship: null }),
     });
     expect(await screen.findByText("Only a coach can do this.")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Weeks to review$/);
     expect(request).not.toHaveBeenCalledWith("coach.reviews.inbox", undefined);
     expect(screen.queryByRole("link")).toBeNull();
   });
@@ -120,6 +121,8 @@ describe("the groups", () => {
         .getAllByRole("link")
         .map((link) => link.textContent!.match(/^(Ana|Bruno|Carla|Duarte|Eva|Filipe)/)?.[0]);
     const ready = await group(/^Ready for review 3$/);
+    // The list of all clients is "Clients", so the two pages can be told apart.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Weeks to review$/);
     expect(names(ready)).toEqual(["Ana", "Bruno", "Carla"]);
     expect(names(await group(/^Waiting for the client 1$/))).toEqual(["Duarte"]);
     expect(names(await group(/^Up to date 2$/))).toEqual(["Eva", "Filipe"]);
@@ -358,6 +361,7 @@ describe("the text of the page", () => {
   it("is Portuguese in Portuguese", async () => {
     open(everything, {}, { wrapper: Portuguese });
     expect(await group(/^Por rever 3$/)).toHaveTextContent("e mais 1 semana antiga");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Semanas por rever$/);
     expect(rowOf("Bruno")).toHaveTextContent("Mudou desde que a marcaste como revista");
     expect(rowOf("Duarte")).toHaveTextContent("Check-in semanal por enviar · 6 de 7 dias registados");
     expect(rowOf("Filipe")).toHaveTextContent("Acaba a 07/02/2027");

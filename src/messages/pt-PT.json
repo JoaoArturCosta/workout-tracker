@@ -605,6 +605,7 @@
     "nextPayment": "Próximo pagamento a {date}"
   },
   "inbox": {
+    "title": "Semanas por rever",
     "allClients": "Todos os clientes e convites",
     "ready": "Por rever",
     "waiting": "À espera do cliente",

@@ -7,7 +7,7 @@ import { useCoachingStatus } from "@/hooks/use-coaching-status";
 import { useSession } from "@/lib/session-client";
 
 /** A page about all clients of a coach, or why this person does not see it. */
-export function CoachOnly({ children }: { children: ReactNode }) {
+export function CoachOnly({ title, children }: { title: string; children: ReactNode }) {
   const t = useTranslations("clients");
   const failure = useTranslations("failure");
   const session = useSession();
@@ -22,7 +22,7 @@ export function CoachOnly({ children }: { children: ReactNode }) {
         children
       ) : (
         <>
-          <h1 className="text-3xl font-bold">{t("title")}</h1>
+          <h1 className="text-3xl font-bold">{title}</h1>
           {status.data ? (
             <p>{failure("notACoach")}</p>
           ) : (

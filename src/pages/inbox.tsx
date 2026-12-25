@@ -21,8 +21,9 @@ import { cn } from "@/lib/utils";
 
 /** The week of each client that most needs a look, for the coach. */
 export default function InboxPage() {
+  const t = useTranslations("inbox");
   return (
-    <CoachOnly>
+    <CoachOnly title={t("title")}>
       <Inbox />
     </CoachOnly>
   );
@@ -30,7 +31,6 @@ export default function InboxPage() {
 
 function Inbox() {
   const t = useTranslations("inbox");
-  const clients = useTranslations("clients");
   const readStatus = useTranslations("readStatus");
   const online = useOnline();
   const inbox = api.coach.reviews.inbox.useQuery(undefined, FRESH);
@@ -64,7 +64,7 @@ function Inbox() {
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">{clients("title")}</h1>
+        <h1 className="text-3xl font-bold">{t("title")}</h1>
         <Link to="/coach/clients" className={buttonVariants({ variant: "outline" })}>
           {t("allClients")}
         </Link>

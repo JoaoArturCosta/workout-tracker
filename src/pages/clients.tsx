@@ -34,8 +34,9 @@ const GROUPS = [
 ] as const;
 
 export default function ClientsPage() {
+  const t = useTranslations("clients");
   return (
-    <CoachOnly>
+    <CoachOnly title={t("title")}>
       <Clients />
     </CoachOnly>
   );

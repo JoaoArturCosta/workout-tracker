@@ -605,6 +605,7 @@
     "nextPayment": "Next payment on {date}"
   },
   "inbox": {
+    "title": "Weeks to review",
     "allClients": "All clients and invites",
     "ready": "Ready for review",
     "waiting": "Waiting for the client",
