@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import {
+  clientCanChange,
   isDayOpen,
   isTodaySomewhere,
   isWeekOpen,
@@ -162,4 +163,21 @@ it.each([
 ])("believes the date of a device that is %s", (_, device, today) => {
   const now = new Date("2026-08-03T23:30:00Z");
   expect(readToday(device, now, "Europe/Lisbon")).toBe(today);
+});
+
+describe("clientCanChange", () => {
+  it("is true for the weeks that the client's screen offers, whatever their Check-in day", () => {
+    for (let checkinWeekday = 1; checkinWeekday <= 7; checkinWeekday++) {
+      for (let day = 0; day < 7; day++) {
+        const today = addDays("2027-02-01", day);
+        const { from } = offeredDays(today, checkinWeekday);
+        const current = weekStartOf(today, checkinWeekday);
+        const weeks = [0, 1, 2, 3].map((back) => addDays(current, -7 * back));
+        expect(weeks.map((week) => clientCanChange(week, current))).toEqual(
+          weeks.map((week) => week >= from)
+        );
+        expect(weeks.filter((week) => clientCanChange(week, current))).toHaveLength(2);
+      }
+    }
+  });
 });

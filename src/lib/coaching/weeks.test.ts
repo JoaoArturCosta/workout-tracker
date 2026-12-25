@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, localDateIn, weekIndexOf, weekStartOf } from "./weeks";
+import { addDays, firstWeekWith, localDateIn, weekIndexOf, weekStartOf } from "./weeks";
 
 const MONDAY = 1;
 const WEDNESDAY = 3;
@@ -84,5 +84,17 @@ describe("the local date", () => {
     ["east of UTC", "Asia/Tokyo", "2026-07-26T15:00:00Z", "2026-07-27"],
   ])("%s", (_, timeZone, now, date) => {
     expect(localDateIn(timeZone, new Date(now))).toBe(date);
+  });
+});
+
+describe("firstWeekWith", () => {
+  it("lets through every week that holds the date or comes after it, and no other", () => {
+    for (let day = 0; day < 7; day++) {
+      const weekStart = addDays("2027-01-25", day);
+      const last = addDays(weekStart, 6);
+      expect(weekStart >= firstWeekWith(addDays(weekStart, -1))).toBe(true);
+      expect(weekStart >= firstWeekWith(last)).toBe(true);
+      expect(weekStart >= firstWeekWith(addDays(last, 1))).toBe(false);
+    }
   });
 });

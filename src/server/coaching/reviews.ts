@@ -4,7 +4,7 @@ import { and, desc, eq, gte, isNotNull, lte } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 import { DAY_LIMITS, SCORE_LIMITS, TARGET_LIMITS } from "@/lib/coaching/limits";
-import { addDays, localDateIn, weekIndexOf, weekStartOf } from "@/lib/coaching/weeks";
+import { addDays, firstWeekWith, localDateIn, weekIndexOf, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import { weeklyReviews } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
@@ -89,7 +89,7 @@ export const versionOf = (
 const ofRelationship = (reader: Reader) =>
   and(
     eq(weeklyReviews.relationshipId, relationshipOf(reader)),
-    gte(weeklyReviews.weekStart, addDays(reader.since, -6))
+    gte(weeklyReviews.weekStart, firstWeekWith(reader.since))
   );
 
 /** `first` and `last` are first days of weeks. */

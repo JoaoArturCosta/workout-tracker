@@ -17,7 +17,7 @@ import {
   weeksToReport,
 } from "@/lib/checkins/window";
 import { targetsInForce } from "@/lib/coaching/targets";
-import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
+import { addDays, firstWeekWith, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import type { Database } from "@/lib/db";
 import {
   dailyCheckins,
@@ -42,7 +42,7 @@ const laterOf = (a: string, b: string) => (a > b ? a : b);
 
 /** Whether the coach sees a day of this week, so that it has a weekly check-in. */
 const reachesStart = (weekStart: string, { since }: Pick<Reader, "since">) =>
-  addDays(weekStart, 6) >= since;
+  weekStart >= firstWeekWith(since);
 
 /** Both dates are included. It does not look at the start: that is up to the caller. */
 const listDays = (db: ReadDatabase, { athleteId }: Reader, from: string, to: string) =>
@@ -67,7 +67,7 @@ const listWeeklies = (db: ReadDatabase, reader: Reader, weeks: string[]) =>
       and(
         eq(weeklyCheckins.relationshipId, relationshipOf(reader)),
         inArray(weeklyCheckins.weekStart, weeks),
-        gte(weeklyCheckins.weekStart, addDays(reader.since, -6))
+        gte(weeklyCheckins.weekStart, firstWeekWith(reader.since))
       )
     );
 
@@ -88,7 +88,7 @@ const listReviewed = async (
       and(
         eq(weeklyReviews.relationshipId, relationshipId),
         inArray(weeklyReviews.weekStart, weeks),
-        gte(weeklyReviews.weekStart, addDays(since, -6)),
+        gte(weeklyReviews.weekStart, firstWeekWith(since)),
         isNotNull(weeklyReviews.reviewedAt),
         isNull(weeklyReviews.reopenedAt)
       )

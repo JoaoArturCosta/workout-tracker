@@ -13,6 +13,7 @@ import type { ReviewWeek } from "@/components/reviews/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useReportFailure } from "@/hooks/use-report-failure";
+import { clientCanChange } from "@/lib/checkins/window";
 import { FEEDBACK_LIMIT } from "@/lib/coaching/limits";
 import { addDays } from "@/lib/coaching/weeks";
 import { formatDate, formatPlainDate } from "@/lib/i18n/format";
@@ -70,8 +71,7 @@ export function Feedback({
   const other = box?.other ?? null;
   const tooLong = isTooLong(text);
   const isMarking = box?.isMarking ?? false;
-  // On their screen: the week that goes on and the one before it.
-  const clientCanChange = weekStart >= addDays(current, -7);
+  const isOpen = clientCanChange(weekStart, current);
   const isReviewed = review.state === "reviewed";
   const hasMarked = isReviewed && !review.changedSince && text.trim() === (review.published ?? "");
 
@@ -176,12 +176,12 @@ export function Feedback({
                   {t("mark")}
                 </Button>
                 <p className="text-muted-foreground">
-                  {t(clientCanChange ? "markHelp" : "markHelpClosed")}
+                  {t(isOpen ? "markHelp" : "markHelpClosed")}
                 </p>
               </>
             )}
             {review.reviewedAt &&
-              (!clientCanChange ? (
+              (!isOpen ? (
                 <p>{t("closedToClient")}</p>
               ) : isReviewed ? (
                 <Reopen clientId={clientId} weekStart={weekStart} />

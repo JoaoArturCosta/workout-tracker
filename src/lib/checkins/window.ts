@@ -4,6 +4,13 @@ import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 // device names the day, because only it knows where the client is. The server checks
 // that day against the date in UTC, which is never more than one day away.
 
+/** In `current`, the week that goes on, the week before it is open too. */
+const firstOpenWeek = (current: string) => addDays(current, -7);
+
+/** Whether the client's screen still offers the week that starts on `weekStart`. */
+export const clientCanChange = (weekStart: string, current: string) =>
+  weekStart >= firstOpenWeek(current);
+
 const utcDate = (now: Date) => localDateIn("UTC", now);
 
 /**
@@ -13,7 +20,7 @@ const utcDate = (now: Date) => localDateIn("UTC", now);
 export const openDays = (now: Date, checkinWeekday: number) => {
   const utc = utcDate(now);
   return {
-    from: addDays(weekStartOf(addDays(utc, -1), checkinWeekday), -7),
+    from: firstOpenWeek(weekStartOf(addDays(utc, -1), checkinWeekday)),
     to: addDays(utc, 1),
   };
 };
@@ -48,7 +55,7 @@ export const readToday = (device: string, now: Date, timeZone: string) =>
 
 /** The days a screen offers on `today`: this week so far, and last week. All are open. */
 export const offeredDays = (today: string, checkinWeekday: number) => ({
-  from: addDays(weekStartOf(today, checkinWeekday), -7),
+  from: firstOpenWeek(weekStartOf(today, checkinWeekday)),
   to: today,
 });
 
