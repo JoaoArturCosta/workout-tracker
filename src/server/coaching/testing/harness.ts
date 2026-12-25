@@ -101,9 +101,6 @@ const isCoaching = (path: string) => /^coach(ing)?\./.test(path);
 /** They need no account. */
 export const PUBLIC: readonly ProcedurePath[] = [
   "exercise.getAll",
-  "exercise.getById",
-  "exercise.getByMuscleGroup",
-  "exercise.search",
   "coaching.invite.read",
 ];
 
@@ -147,8 +144,10 @@ function mayReceive(marker: OwnedMarker, { path, caller, target }: Call) {
   if (visibility === "secret") return false;
   if (owner === caller) return true;
   if (!isCoaching(path)) {
-    // The library's public reads answer with everyone's custom exercises and
-    // the account id of their owner. Phase 6 decides who may read them.
+    // Signed out, `exercise.getAll` answers from the shared library only.
+    if (caller === "signedOut") return false;
+    // Signed in, it answers with everyone's custom exercises and the account id
+    // of their owner. Phase 6 decides who may read them.
     return (
       visibility === "library" || (about === "accountId" && PUBLIC.includes(path))
     );
