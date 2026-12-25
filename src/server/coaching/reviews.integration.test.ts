@@ -115,6 +115,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       steps,
       updatedAt: past,
     });
+  /** Only the client has targets. They would tell two empty weeks apart. */
+  const removeTargets = () =>
+    db.delete(dailyTargets).where(eq(dailyTargets.relationshipId, relationship.active));
   const train = async (
     startTime: string,
     status: "Completed" | "Partial" | "Active" = "Completed"
@@ -251,8 +254,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
 
     it("does not follow the clock, and says nothing about a hidden day", async () => {
       const { version } = await seen();
-      vi.setSystemTime(new Date("2026-09-20T10:00:00Z"));
-      expect((await seen()).version).toBe(version);
+      // Before the week ended, and long after it.
+      for (const now of ["2026-07-30T10:00:00Z", "2026-09-20T10:00:00Z"]) {
+        vi.setSystemTime(new Date(now));
+        expect((await seen()).version).toBe(version);
+      }
 
       // A later start hides the first two days of the week.
       await at(TUESDAY, { startDate: "2026-07-29" });
@@ -265,9 +271,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
 
     it("is another one for another client and for another week, also when both are empty", async () => {
       await at(TUESDAY, {}, "sibling");
+      await removeTargets();
       const empty = async (id: string, date: string) => {
         const { week, training, version } = await coach.reviews.week({ clientId: id, date });
-        expect({ days: week.days, workouts: training.workouts }).toEqual({ days: [], workouts: [] });
+        const { days, checkin, targets } = week;
+        expect({ days, checkin, targets, workouts: training.workouts }).toEqual({
+          days: [],
+          checkin: null,
+          targets: null,
+          workouts: [],
+        });
         return version;
       };
       const versions = [
@@ -573,6 +586,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
 
     it("takes the version of no other week, client or release", async () => {
       await at(TUESDAY, {}, "sibling");
+      await removeTargets();
       const versions = [
         (await seen("2026-07-13")).version,
         (await coach.reviews.week({ clientId: person.sibling, date: START })).version,
