@@ -3,13 +3,14 @@ import { DateTime, Effect } from "effect";
 import { OwnWeekSchema, SaveDaySchema, SaveWeekSchema } from "@/lib/checkins/input";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { findMembership, writeAsClient } from "@/server/coaching/access";
-import { readOwnWeek, saveDay, saveWeek } from "@/server/coaching/checkins";
-import { OkOutput, OwnWeekOutput } from "@/server/coaching/outputs";
+import { readLatestWeight, readOwnWeek, saveDay, saveWeek } from "@/server/coaching/checkins";
+import { LatestWeightOutput, OkOutput, OwnWeekOutput } from "@/server/coaching/outputs";
 import { refuse } from "@/server/coaching/relationships";
 import { Db } from "@/server/effect/db";
 import { runProcedure } from "@/server/effect/trpc";
 
-// What a client logs for their coach. It needs an Active relationship.
+// What someone logs of their own days, and what a client sends their coach. A week
+// needs an Active relationship. A day and the latest weight do not.
 
 export const checkinRouter = createTRPCRouter({
   /** The Coaching week that holds `date`. */
@@ -29,7 +30,19 @@ export const checkinRouter = createTRPCRouter({
       )
     ),
 
-  /** Send only the values that changed. */
+  latestWeight: protectedProcedure
+    .output(LatestWeightOutput)
+    .query(({ ctx }) =>
+      runProcedure(
+        ctx.runtime,
+        Db.use((db) => db.run((q) => readLatestWeight(q, ctx.session.user.id)))
+      )
+    ),
+
+  /**
+   * Send only the values that changed. Without a coach, only a date that is today
+   * somewhere is open.
+   */
   saveDay: protectedProcedure
     .input(SaveDaySchema)
     .output(OkOutput)

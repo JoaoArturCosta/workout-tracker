@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 import {
   isDayOpen,
+  isTodaySomewhere,
   isWeekOpen,
   offeredDays,
   openDays,
@@ -119,6 +120,21 @@ describe("the open days", () => {
     expect(openDays(now, WEDNESDAY).from).toBe("2026-07-22");
     // On the Check-in day itself a device can still be in the week before.
     expect(openDays(new Date("2026-08-03T12:00:00Z"), MONDAY).from).toBe("2026-07-20");
+  });
+
+  // On Kiritimati it is 14 hours later than in UTC, and in Pago Pago 11 hours earlier.
+  it("without a coach are the dates it is now, anywhere", () => {
+    const dates = ["2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04"];
+    for (const hour of ["00", "12", "23"]) {
+      const now = new Date(`2026-07-02T${hour}:30:00Z`);
+      expect(dates.filter((date) => isTodaySomewhere(date, now))).toEqual(dates.slice(1, 4));
+      for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+        expect(isTodaySomewhere(localDateIn(zone, now), now)).toBe(true);
+      }
+    }
+    // Neither the end of a month nor the end of a year is special.
+    expect(isTodaySomewhere("2027-01-01", new Date("2026-12-31T12:00:00Z"))).toBe(true);
+    expect(isTodaySomewhere("2028-02-28", new Date("2028-03-01T12:00:00Z"))).toBe(false);
   });
 
   it("are offered up to today, from the first day of last week", () => {

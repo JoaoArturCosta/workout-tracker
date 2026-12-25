@@ -200,6 +200,16 @@ export function inviteProblem(invite: RelationshipName, caller: Person): string 
   return null;
 }
 
+/**
+ * What a client asks that needs an Active relationship. Someone without a coach still
+ * logs their own day, and reads the weight they logged last.
+ */
+const NEEDS_COACH: readonly ProcedurePath[] = [
+  "checkin.week",
+  "checkin.saveWeek",
+  "coaching.profile.updateIntake",
+];
+
 /** The one refusal this call must get, or null if the caller has access. */
 export function requiredRefusal({ path, caller, target }: Call): string | null {
   if (caller === "signedOut" && !PUBLIC.includes(path)) return "UNAUTHORIZED";
@@ -216,11 +226,7 @@ export function requiredRefusal({ path, caller, target }: Call): string | null {
       : row?.client === caller && row.status === "Active";
     if (!mine) return "RELATIONSHIP_NOT_FOUND";
   }
-  const needsCoach =
-    path.startsWith("checkin.") || path === "coaching.profile.updateIntake";
-  if (needsCoach && !activeOf(caller)) {
-    return "RELATIONSHIP_NOT_FOUND";
-  }
+  if (NEEDS_COACH.includes(path) && !activeOf(caller)) return "RELATIONSHIP_NOT_FOUND";
   if (path.startsWith("coach.programme.") && target.athlete) {
     // The client is the caller's own by now, and the template or exercise may not be.
     const { athlete, client } = target;

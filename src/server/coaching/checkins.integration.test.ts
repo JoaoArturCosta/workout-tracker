@@ -261,24 +261,59 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       }
     });
 
-    it("of a client whose relationship ends first is refused and writes nothing", async () => {
-      const before = await stored();
+    it("of a client whose relationship ends first is saved as their own", async () => {
+      const { weeks } = await stored();
       const save = () => mine.saveDay({ date: today, values: DAY });
-      expect(await endDuring(save)).toBe("RELATIONSHIP_NOT_FOUND");
+      expect(await endDuring(save)).toBe("accepted");
+      expect(await dayOf("client", today)).toMatchObject(DAY);
+      expect((await stored()).weeks).toEqual(weeks);
+    });
+
+    it("that was open only to a client is refused if the relationship ends first", async () => {
+      await at("2026-08-05T12:00:00Z");
+      const before = await stored();
+      const save = () => mine.saveDay({ date: "2026-08-03", values: DAY });
+      expect(await endDuring(save)).toBe("CHECKIN_DAY_NOT_OPEN");
       expect(await stored()).toEqual(before);
     });
 
     it.each(["solo", "formerClient", "returningClient", "coachActive"] as const)(
-      "is not taken from someone without an Active coach: %s",
+      "is saved for someone without an Active coach, who has no week to read: %s",
       async (name) => {
-        const before = await stored();
+        const others = async () => {
+          const { days, weeks } = await stored();
+          return { weeks, days: days.filter((row) => row.userId !== person[name]) };
+        };
+        const before = await others();
         const { checkin } = as(name);
-        expect(await refusal(checkin.saveDay({ date: today, values: DAY }))).toBe(
-          "RELATIONSHIP_NOT_FOUND"
-        );
+        expect(await checkin.saveDay({ date: today, values: DAY })).toEqual({ ok: true });
+        expect(await dayOf(name, today)).toMatchObject(DAY);
         expect(await refusal(checkin.week({ date: today, today }))).toBe(
           "RELATIONSHIP_NOT_FOUND"
         );
+        expect(await others()).toEqual(before);
+      }
+    );
+
+    // It is Thursday 2 July 2026 in UTC, and already Friday in Lisbon. A week of
+    // anyone's would open more days than these.
+    it.each(["solo", "formerClient", "returningClient", "coachActive"] as const)(
+      "without an Active coach is open only while it is today somewhere: %s",
+      async (name) => {
+        await at("2026-07-02T23:30:00Z");
+        const save = (date: string) =>
+          refusal(as(name).checkin.saveDay({ date, values: { weightKg: 80.5 } }));
+        for (const date of ["2026-07-01", "2026-07-02", "2026-07-03"]) {
+          expect(await save(date)).toBe("accepted");
+          expect(await dayOf(name, date)).toMatchObject({ weightKg: 80.5 });
+        }
+        const before = await stored();
+        for (const date of ["2026-06-30", "2026-07-04", "2000-01-01", "2100-12-31"]) {
+          expect({ date, answer: await save(date) }).toEqual({
+            date,
+            answer: "CHECKIN_DAY_NOT_OPEN",
+          });
+        }
         expect(await stored()).toEqual(before);
       }
     );
@@ -316,6 +351,51 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       expect(week.days.map(({ localDate }) => localDate)).toEqual(["2026-08-04", "2026-08-05"]);
       expect(week.sharedFrom).toBe("2026-08-05");
       expect(week.summary.averages.steps).toEqual({ average: 5000, days: 1 });
+    });
+  });
+
+  describe("the latest weight", () => {
+    it("is of the latest of their own days that has one", async () => {
+      const { solo } = person;
+      await db.delete(dailyCheckins).where(eq(dailyCheckins.userId, solo));
+      const latest = () => as("solo").checkin.latestWeight();
+      // Everyone else has one.
+      expect(await latest()).toBeNull();
+      await logDays("solo", { "2026-08-04": { steps: 9000 } });
+      expect(await latest()).toBeNull();
+      // Neither the first nor the last to be written.
+      await logDays("solo", {
+        "2026-08-01": { weightKg: 80.5 },
+        "2026-08-03": { weightKg: 79.05, steps: 1 },
+        "2025-12-31": { weightKg: 90 },
+      });
+      expect(await latest()).toEqual({ date: "2026-08-03", weightKg: 79.05 });
+    });
+
+    it("follows a save, a correction and a weight that is cleared", async () => {
+      await db.delete(dailyCheckins).where(eq(dailyCheckins.userId, person.solo));
+      const { checkin } = as("solo");
+      const yesterday = addDays(today, -1);
+      await checkin.saveDay({ date: yesterday, values: { weightKg: 81 } });
+      await checkin.saveDay({ date: today, values: { weightKg: 80 } });
+      await checkin.saveDay({ date: today, values: { weightKg: 80.25 } });
+      expect(await checkin.latestWeight()).toEqual({ date: today, weightKg: 80.25 });
+      await checkin.saveDay({ date: today, values: { weightKg: null } });
+      expect(await checkin.latestWeight()).toEqual({ date: yesterday, weightKg: 81 });
+    });
+
+    it("is the client's own from before the start, and the coach does not see it", async () => {
+      const early = addDays(START_DATE, -1);
+      await db.delete(dailyCheckins).where(eq(dailyCheckins.userId, person.client));
+      await logDays("client", { [early]: { weightKg: 79.65 } });
+      expect(await mine.latestWeight()).toEqual({ date: early, weightKg: 79.65 });
+      const week = await as("coachActive").coach.checkins.week({
+        clientId: person.client,
+        date: early,
+      });
+      expect(week.days).toEqual([]);
+      expect(week.summary.averages.weightKg).toEqual({ average: null, days: 0 });
+      expect(JSON.stringify(week)).not.toContain("79.65");
     });
   });
 
@@ -944,7 +1024,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
       );
     }
     const known = Object.entries({
-      day: ["accepted", "RELATIONSHIP_NOT_FOUND"],
+      // With a coach or without, today is open.
+      day: ["accepted"],
       // The new coach has other Coaching weeks.
       week: ["accepted", "RELATIONSHIP_NOT_FOUND", "CHECKIN_WEEK_NOT_OPEN"],
       targets: ["accepted", "CLIENT_NOT_FOUND"],
@@ -1077,7 +1158,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         await post("client", "checkin.saveDay", day({ weightKg: SECRET })),
         await post("client", "checkin.saveDay", day({ extra: SECRET })),
         await post("client", "checkin.saveDay", { ...secret, date: "2026-01-01" }),
-        await post("formerClient", "checkin.saveDay", secret),
+        await post("formerClient", "checkin.saveDay", { ...secret, date: "2026-01-01" }),
         await post("client", "checkin.saveWeek", { ...week, stress: 11 }),
         await post("client", "checkin.saveWeek", { ...week, summary: SECRET.repeat(300) }),
         await post("client", "checkin.saveWeek", { ...week, summary: `${SECRET}\0` }),
@@ -1085,7 +1166,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("check-ins", { timeout: 60_000 }
         await post("formerClient", "checkin.saveWeek", week),
       ];
       expect(answers.map(({ status }) => status)).toEqual([
-        400, 400, 400, 409, 404, 400, 400, 400, 409, 404,
+        400, 400, 400, 409, 409, 400, 400, 400, 409, 404,
       ]);
       expect(answers.map(({ body }) => body).join()).not.toMatch(HEALTH);
       expect(logged()).toEqual([]);

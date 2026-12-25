@@ -1,6 +1,6 @@
 import { addDays, localDateIn, weekStartOf } from "@/lib/coaching/weeks";
 
-// Which days a client can write now, and which week a weekly check-in is about. The
+// Which days someone can write now, and which week a weekly check-in is about. The
 // device names the day, because only it knows where the client is. The server checks
 // that day against the date in UTC, which is never more than one day away.
 
@@ -23,6 +23,12 @@ export const isDayOpen = (date: string, now: Date, checkinWeekday: number) => {
   return from <= date && date <= to;
 };
 
+/** Whether it is this date anywhere. Someone without a coach can write no other day. */
+export const isTodaySomewhere = (date: string, now: Date) => {
+  const utc = utcDate(now);
+  return addDays(utc, -1) <= date && date <= addDays(utc, 1);
+};
+
 /** Whether a weekly check-in can be written for the week that starts on `weekStart`. */
 export const isWeekOpen = (weekStart: string, now: Date, checkinWeekday: number) => {
   const { from, to } = openDays(now, checkinWeekday);
@@ -37,11 +43,8 @@ export const isWeekOpen = (weekStart: string, now: Date, checkinWeekday: number)
  * The date where the client is: the one of their device, or the one in `timeZone` if
  * the device names a date that it is nowhere, because its clock is wrong.
  */
-export const readToday = (device: string, now: Date, timeZone: string) => {
-  const utc = utcDate(now);
-  const exists = addDays(utc, -1) <= device && device <= addDays(utc, 1);
-  return exists ? device : localDateIn(timeZone, now);
-};
+export const readToday = (device: string, now: Date, timeZone: string) =>
+  isTodaySomewhere(device, now) ? device : localDateIn(timeZone, now);
 
 /** The days a screen offers on `today`: this week so far, and last week. All are open. */
 export const offeredDays = (today: string, checkinWeekday: number) => ({
