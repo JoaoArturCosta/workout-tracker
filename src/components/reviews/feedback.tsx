@@ -284,7 +284,7 @@ export function FeedbackBar({
   );
 }
 
-/** What could not be saved for someone who is not their client any more. */
+/** What was not saved, for a coach who lost the session or the client. */
 export function UnsentFeedback(week: { clientId: string; weekStart: string }) {
   const t = useTranslations("review");
   const { box } = useFeedbackBox(week);

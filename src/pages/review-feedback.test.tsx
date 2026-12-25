@@ -380,6 +380,38 @@ describe("the feedback box", () => {
   });
 });
 
+describe("a session that ended", () => {
+  const signedOut = () => void (auth.session = { status: "unauthenticated", data: null });
+
+  it("leaves what was not saved to copy, under the way to sign in", async () => {
+    const view = open(clients(), {
+      handlers: { "coach.reviews.saveDraft": () => refuse(401, "UNAUTHORIZED") },
+    });
+    await user.type(await box(), "Boa semana");
+    await pass(2100);
+    await screen.findByText("Not saved.");
+    signedOut();
+    view.show(page());
+    expect(await screen.findByText("Sign in to see this week.")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Feedback" })).toHaveValue("Boa semana");
+    expect(screen.getByRole("textbox", { name: "Feedback" })).toHaveAttribute("readonly");
+    expect(screen.getByText("You wrote this and it was not saved. You can copy it.")).toBeVisible();
+    // Nothing else of the client.
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("shows no box when all was saved", async () => {
+    const view = open();
+    await user.type(await box(), "Boa semana");
+    await pass(2100);
+    await screen.findByText(SAVED);
+    signedOut();
+    view.show(page());
+    expect(await screen.findByText("Sign in to see this week.")).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+});
+
 describe("feedback that was not saved", () => {
   const RUI = { clientId: "c-rui", weekStart: WEEK };
   const elsewhere = <FeedbackDrafts><p>another page</p></FeedbackDrafts>;

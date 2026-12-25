@@ -52,7 +52,16 @@ function WeekOfClient({ clientId, weekStart }: ReviewPageProps) {
     { enabled, ...FRESH }
   );
 
-  if (session.status === "unauthenticated") return <SignInRequired>{t("signIn")}</SignInRequired>;
+  if (session.status === "unauthenticated") {
+    return (
+      <>
+        <SignInRequired>{t("signIn")}</SignInRequired>
+        <div className="mx-auto max-w-md px-6 pb-6">
+          <UnsentFeedback clientId={clientId} weekStart={weekStart} />
+        </div>
+      </>
+    );
+  }
 
   // The address can hold a week that is none, of someone who is their client.
   const { code, domainErrorCode } = week.error?.data ?? {};
