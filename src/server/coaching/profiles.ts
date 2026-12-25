@@ -8,6 +8,7 @@ import type { Database } from "@/lib/db";
 import { clientProfiles, coachNotes, dailyTargets } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import type { LockedAthlete, LockedSubject, Membership, Subject } from "./access";
+import { anyOf } from "./any-of";
 import { refuse } from "./relationships";
 
 // The client profile, the coach's notes and the Daily targets of one relationship.
@@ -21,13 +22,21 @@ export type Reader = Membership | Subject;
 export const relationshipOf = (reader: Reader) =>
   "actor" in reader ? reader.actor.relationshipId : reader.relationshipId;
 
-/** All Daily targets of the relationship, the oldest first. */
-export const listTargets = (db: ReadDatabase, reader: Reader) =>
+const selectTargets = (db: ReadDatabase, readers: Reader[]) =>
   db
     .select()
     .from(dailyTargets)
-    .where(eq(dailyTargets.relationshipId, relationshipOf(reader)))
+    .where(
+      anyOf(readers.map((reader) => eq(dailyTargets.relationshipId, relationshipOf(reader))))
+    )
     .orderBy(asc(dailyTargets.effectiveFrom));
+
+/** All Daily targets of the relationship, the oldest first. */
+export const listTargets = (db: ReadDatabase, reader: Reader) => selectTargets(db, [reader]);
+
+/** Those of several clients. */
+export const listAllTargets = (db: ReadDatabase, subjects: Subject[]) =>
+  selectTargets(db, subjects);
 
 /** The first days of this Coaching week and the next, where the client is. */
 const weeksAt = (

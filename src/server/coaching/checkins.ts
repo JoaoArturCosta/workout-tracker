@@ -27,7 +27,14 @@ import {
 } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { inTurn, type ReadOrder } from "@/server/effect/reads";
-import { isOwn, type LockedAthlete, type Membership, type SignedInUserId } from "./access";
+import {
+  isOwn,
+  type LockedAthlete,
+  type Membership,
+  type SignedInUserId,
+  type Subject,
+} from "./access";
+import { anyOf } from "./any-of";
 import { listTargets, relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
 import { sinceInstant } from "./since";
@@ -44,32 +51,65 @@ const laterOf = (a: string, b: string) => (a > b ? a : b);
 const reachesStart = (weekStart: string, { since }: Pick<Reader, "since">) =>
   weekStart >= firstWeekWith(since);
 
-/** Both dates are included. It does not look at the start: that is up to the caller. */
-const listDays = (db: ReadDatabase, { athleteId }: Reader, from: string, to: string) =>
+interface DaySpan {
+  athleteId: string;
+  /** Both dates are included. */
+  from: string;
+  to: string;
+}
+
+/** It does not look at a start date: that is up to the caller. */
+const selectDays = (db: ReadDatabase, spans: DaySpan[]) =>
   db
     .select()
     .from(dailyCheckins)
     .where(
-      and(
-        eq(dailyCheckins.userId, athleteId),
-        gte(dailyCheckins.localDate, from),
-        lte(dailyCheckins.localDate, to)
+      anyOf(
+        spans.map(({ athleteId, from, to }) =>
+          and(
+            eq(dailyCheckins.userId, athleteId),
+            gte(dailyCheckins.localDate, from),
+            lte(dailyCheckins.localDate, to)
+          )
+        )
       )
     )
     .orderBy(asc(dailyCheckins.localDate));
 
-/** What was sent for these weeks. A week that ended before the start has nothing. */
+const listDays = (db: ReadDatabase, { athleteId }: Reader, from: string, to: string) =>
+  selectDays(db, [{ athleteId, from, to }]);
+
+/** Of several clients, each from their own start date on, whatever `from` says. */
+export const listAllDays = (
+  db: ReadDatabase,
+  spans: { subject: Subject; from: string; to: string }[]
+) =>
+  selectDays(
+    db,
+    spans.map(({ subject: { athleteId, since }, from, to }) => ({
+      athleteId,
+      from: laterOf(from, since),
+      to,
+    }))
+  );
+
+/** A week that ended before the start has nothing. */
+const weekliesOf = (reader: Reader) =>
+  and(
+    eq(weeklyCheckins.relationshipId, relationshipOf(reader)),
+    gte(weeklyCheckins.weekStart, firstWeekWith(reader.since))
+  );
+
+/** Everything that several clients sent, of any week that their coach sees. */
+export const listAllWeeklies = (db: ReadDatabase, subjects: Subject[]) =>
+  db.select().from(weeklyCheckins).where(anyOf(subjects.map(weekliesOf)));
+
+/** What was sent for these weeks. */
 const listWeeklies = (db: ReadDatabase, reader: Reader, weeks: string[]) =>
   db
     .select()
     .from(weeklyCheckins)
-    .where(
-      and(
-        eq(weeklyCheckins.relationshipId, relationshipOf(reader)),
-        inArray(weeklyCheckins.weekStart, weeks),
-        gte(weeklyCheckins.weekStart, firstWeekWith(reader.since))
-      )
-    );
+    .where(and(weekliesOf(reader), inArray(weeklyCheckins.weekStart, weeks)));
 
 /**
  * Which of these weeks the client cannot change, because their coach marked them as

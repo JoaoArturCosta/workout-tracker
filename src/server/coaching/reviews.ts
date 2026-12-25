@@ -10,6 +10,7 @@ import { weeklyReviews } from "@/lib/db/schema";
 import { Tx } from "@/server/effect/db";
 import { inTurn, type ReadOrder } from "@/server/effect/reads";
 import type { LockedSubject, Membership, Subject } from "./access";
+import { anyOf } from "./any-of";
 import { readWeeks, type WeekRead } from "./checkins";
 import { relationshipOf, type Reader } from "./profiles";
 import { refuse } from "./relationships";
@@ -108,6 +109,10 @@ const listReviews = (
         lte(weeklyReviews.weekStart, last)
       )
     );
+
+/** Every review of several clients that their coach sees, of any week, with its texts. */
+export const listAllReviews = (db: ReadDatabase, subjects: Subject[]) =>
+  db.select().from(weeklyReviews).where(anyOf(subjects.map(ofRelationship)));
 
 type ReviewState = "none" | "draft" | "reviewed" | "reopened";
 const stateOf = (review: Review | undefined): ReviewState => {
