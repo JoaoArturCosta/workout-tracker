@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { users } from "@/lib/db/schema";
 import { describeForLog } from "@/server/api/log-error";
 import { createTestDatabase } from "@/test/db";
-import { Db, Tx, type Transaction } from "./db";
+import { Db, Tx, type NoDb, type Transaction } from "./db";
 import { createTestRuntime } from "./testing";
 
 const ids = {
@@ -24,8 +24,11 @@ const insert = async (tx: Pick<Transaction, "insert">, name: Name) => {
 };
 /** Insert in the surrounding transaction. */
 const add = (name: Name) => Effect.flatMap(Tx, (tx) => tx.run((q) => insert(q, name)));
-const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+const transaction = <A, E, R>(effect: Effect.Effect<A, E, R> & NoDb<R>) =>
   Effect.flatMap(Db, (db) => db.transaction(effect));
+const readOutside = Effect.flatMap(Db, (db) =>
+  db.run((q) => q.select({ id: users.id }).from(users))
+);
 const backendPid = Effect.flatMap(Tx, (tx) =>
   tx.run(async (q) => {
     const { rows } = await q.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
@@ -164,6 +167,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
 
   it("dies when nested", async () => {
     const cause = await failure(
+      // @ts-expect-error The compiler refuses it too.
       transaction(Effect.andThen(add("a"), transaction(add("b"))))
     );
     expect(cause.reasons).toMatchObject([
@@ -173,8 +177,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
   });
 
   it("dies when Db.run is used inside", async () => {
-    const outsideTx = Effect.flatMap(Db, (db) => db.run((q) => insert(q, "b")));
-    const cause = await failure(transaction(Effect.andThen(add("a"), outsideTx)));
+    // @ts-expect-error The compiler refuses it too.
+    const cause = await failure(transaction(Effect.andThen(add("a"), readOutside)));
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Die", defect: { message: "Use Tx.run inside Db.transaction" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  // The router writes it so: the `db` in scope needs nothing more to be used.
+  it("refuses a nested transaction on the db in scope", async () => {
+    const cause = await failure(
+      Db.use((db) =>
+        // @ts-expect-error The compiler refuses it too.
+        db.transaction(Effect.andThen(add("a"), db.transaction(add("b"))))
+      )
+    );
+    expect(cause.reasons).toMatchObject([
+      { _tag: "Die", defect: { message: "Db.transaction cannot be nested" } },
+    ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("refuses a Db.run on the db in scope", async () => {
+    const cause = await failure(
+      Db.use((db) => {
+        const read = db.run((q) => q.select({ id: users.id }).from(users));
+        // @ts-expect-error The compiler refuses it too.
+        return db.transaction(Effect.andThen(add("a"), read));
+      })
+    );
     expect(cause.reasons).toMatchObject([
       { _tag: "Die", defect: { message: "Use Tx.run inside Db.transaction" } },
     ]);
@@ -183,6 +215,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
 
   it("fails when a nested transaction was caught inside", async () => {
     const nested = Effect.catchCause(transaction(add("b")), () => Effect.void);
+    // @ts-expect-error The compiler refuses it too.
     const cause = await failure(transaction(Effect.andThen(add("a"), nested)));
     expect(cause.reasons).toMatchObject([
       { _tag: "Fail", error: { cause: { message: "Db.transaction cannot be nested" } } },
@@ -191,8 +224,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
   });
 
   it("fails when a Db.run inside was caught", async () => {
-    const outsideTx = Effect.flatMap(Db, (db) => db.run((q) => insert(q, "b")));
-    const caught = Effect.catchCause(outsideTx, () => Effect.void);
+    const caught = Effect.catchCause(readOutside, () => Effect.void);
+    // @ts-expect-error The compiler refuses it too.
     const cause = await failure(transaction(Effect.andThen(add("a"), caught)));
     expect(cause.reasons).toMatchObject([
       {
@@ -348,6 +381,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
         error: { _tag: "ConstraintViolation", constraint: expect.any(String) },
       },
     ]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("returns the refusal that a caught failure was turned into", async () => {
+    const refused = new Refused({ reason: "taken" });
+    const caught = await runtime.runPromise(
+      transaction(
+        Effect.andThen(
+          add("a"),
+          add("existing").pipe(
+            Effect.catchTag("ConstraintViolation", () => Effect.fail(refused))
+          )
+        )
+      ).pipe(Effect.catchTag("Refused", (error) => Effect.succeed(error)))
+    );
+    expect(caught).toBe(refused);
     expect(await stored()).toEqual([]);
   });
 
@@ -707,6 +756,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Db.transaction", () => {
       held.release();
       await single.pool.end();
     }
+  });
+
+  it("does not compile a write through Db.run", () => {
+    const refusedByTheCompiler = () =>
+      runtime.runPromise(
+        // @ts-expect-error A write needs `Tx`.
+        Effect.flatMap(Db, (db) => db.run((q) => q.insert(users).values(row("a"))))
+      );
+    expect(refusedByTheCompiler).toBeTypeOf("function");
   });
 
   it("cannot be left out by a function that needs it", () => {
