@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Disposable Workout Tracker instance for verification. Usage: see SKILL.md.
-#   verify.sh up | update | doctor | env | login [session] | sql "<query>" | expect "<query>" "<value>" | down
+#   verify.sh up | update | doctor | env | login [session] [person] | sql "<query>" | expect "<query>" "<value>" | down
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
@@ -13,7 +13,6 @@ BASE="http://localhost:$PORT"
 STATE="${TMPDIR:-/tmp}"; STATE="${STATE%/}/verify-workout-tracker-$SLOT"
 RUN="$(cat "$STATE/run" 2>/dev/null || true)"
 EVIDENCE="$ROOT/.verify/evidence/${RUN:-none}"
-USER_ID=11111111-1111-4111-8111-111111111111
 COOKIE=next-auth.session-token
 export LC_ALL=C
 
@@ -50,18 +49,30 @@ stop_group() { # name command-pattern
 db_is_ours() {
   [[ -d "$STATE/pg" ]] && [[ "$(sql -Atc 'show data_directory' 2>/dev/null)" -ef "$STATE/pg" ]]
 }
-token() {
+# The accounts of seed.sql, all invented.
+PEOPLE='vera carla ines sam'
+account() { # person: id|name
+  case "$1" in
+    vera) echo '11111111-1111-4111-8111-111111111111|Vera Verify' ;;
+    carla) echo '33333333-3333-4333-8333-333333333333|Carla Verify' ;;
+    ines) echo '44444444-4444-4444-8444-444444444444|Ines Verify' ;;
+    sam) echo '55555555-5555-4555-8555-555555555555|Sam Verify' ;;
+    *) die "unknown person '$1'; one of: $PEOPLE" ;;
+  esac
+}
+token() { # person
+  local who; who="$(account "$1")" || exit 1
   (cd "$ROOT" && node_modules/.bin/tsx -e '
     import("./src/server/auth/session-cookie.ts").then(async ({ encodeSessionToken }) =>
       process.stdout.write(await encodeSessionToken(
-        { sub: process.argv[1], userId: process.argv[1], name: "Vera Verify", email: "vera@verify.invalid" },
-        process.env.NEXTAUTH_SECRET)))' "$USER_ID" 2>/dev/null)
+        { sub: process.argv[1], userId: process.argv[1], name: process.argv[2], email: process.argv[3] },
+        process.env.NEXTAUTH_SECRET)))' "${who%%|*}" "${who#*|}" "$1@verify.invalid" 2>/dev/null)
 }
 
 teardown() {
   owned || { echo "nothing to clean for slot $SLOT in this checkout"; return 0; }
   local b
-  for b in "wt-verify-$SLOT" "wt-verify-$SLOT-b"; do agent-browser --session "$b" close >/dev/null 2>&1 || true; done
+  for b in "wt-verify-$SLOT" "wt-verify-$SLOT"-{b,coach,client,spare,visitor,in-app}; do agent-browser --session "$b" close >/dev/null 2>&1 || true; done
   stop_group app 'vite|.output/server'
   stop_group qstash 'qstash-stub'
   if [[ -f "$STATE/pg/postmaster.pid" ]]; then pg_ctl -D "$STATE/pg" -m immediate -w stop >/dev/null; fi
@@ -150,7 +161,7 @@ up() {
   wait_for_app
   # Compile the routes now so the first browser visit does not time out.
   local pids=() p
-  for p in / /templates /sessions /progress /sessions/warmup /api/auth/session; do
+  for p in / /templates /sessions /progress /sessions/warmup /coach /invite/warmup /sign-in /api/auth/session; do
     curl -fsS -m 90 -o /dev/null "$BASE$p" & pids+=($!)
   done
   for p in "${pids[@]}"; do wait "$p" || die "a route failed to compile; see app.log"; done
@@ -166,7 +177,7 @@ doctor() {
   check "postgres on $PG_PORT uses $STATE/pg" "$(db_is_ours && echo ok || echo no)"
   check "all $(ls "$ROOT"/drizzle/*.sql | wc -l | tr -d ' ') migrations applied" \
     "$([[ "$(sql -Atc 'select count(*) from drizzle.__drizzle_migrations' 2>/dev/null)" == "$(ls "$ROOT"/drizzle/*.sql | wc -l | tr -d ' ')" ]] && echo ok || echo no)"
-  body="$(curl -fsS -m 60 -H "Cookie: $COOKIE=$(token)" "$BASE/api/trpc/template.getAll?input=%7B%7D" 2>/dev/null || true)"
+  body="$(curl -fsS -m 60 -H "Cookie: $COOKIE=$(token vera)" "$BASE/api/trpc/template.getAll?input=%7B%7D" 2>/dev/null || true)"
   check "signed-in API returns data from the fixture database" "$([[ "$body" == *'"result"'*'22222222-2222-4222-8222-222222222222'* ]] && echo ok || echo no)"
   echo "evidence $EVIDENCE"
   echo "head  $(git -C "$ROOT" rev-parse --short HEAD)$([[ -z "$(git -C "$ROOT" status --porcelain)" ]] || echo ' + uncommitted changes')"
@@ -175,13 +186,16 @@ doctor() {
 }
 
 login() {
-  local session="${1:-wt-verify-$SLOT}"
+  local session="${1:-wt-verify-$SLOT}" person="${2:-vera}" cookie
   listener_is_ours app "$PORT" || die "app is not running for this slot"
-  agent-browser --session "$session" cookies set "$COOKIE" "$(token)" --url "$BASE" --httpOnly --sameSite Lax >/dev/null
+  cookie="$(token "$person")"
+  agent-browser --session "$session" cookies set "$COOKIE" "$cookie" --url "$BASE" --httpOnly --sameSite Lax >/dev/null
   # Tall enough that dialog buttons are not clipped by their scroll container.
   agent-browser --session "$session" set viewport 1280 1000 >/dev/null
   agent-browser --session "$session" open "$BASE/sessions"
-  agent-browser --session "$session" wait --text "Verify Push Day"
+  # Only Vera has a template. The account menu is the only button of the nav.
+  if [[ "$person" == vera ]]; then agent-browser --session "$session" wait --text "Verify Push Day"
+  else agent-browser --session "$session" wait 'nav button'; fi
 }
 
 # Poll until a one-value query returns the expected value (10 s), then let the
@@ -208,7 +222,7 @@ case "${1:-}" in
     echo 'ab() { agent-browser --session "$AB_SESSION" "$@"; }'
     # answer "<button>" [ab-like function]: answer the open question, then wait until it is gone.
     echo 'answer() { local on="${2:-ab}"; "$on" wait "[role=alertdialog]" && "$on" click "xpath=//*[@role='"'alertdialog'"']//button[normalize-space()='"'"'$1'"'"']" && "$on" wait --fn "!document.querySelector('"'[role=alertdialog]'"')"; }' ;;
-  login) login "${2:-}" ;;
+  login) login "${2:-}" "${3:-}" ;;
   sql) db_is_ours || die "fixture database is not running"; sql -c "${2:?query required}" ;;
   expect) expect_row "${2:?query required}" "${3?expected value required}" ;;
   down) teardown ;;

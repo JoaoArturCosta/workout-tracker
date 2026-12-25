@@ -2,7 +2,8 @@
   "nav": {
     "templates": "Planos",
     "sessions": "Treinos",
-    "progress": "Progresso"
+    "progress": "Progresso",
+    "clients": "Clientes"
   },
   "dialog": {
     "close": "Fechar"
@@ -27,7 +28,12 @@
     "title": "Tens de iniciar sessão",
     "signIn": "Iniciar sessão",
     "unreachableTitle": "Sem ligação ao servidor",
-    "unreachableBody": "Esta página abre quando voltares a ter ligação."
+    "unreachableBody": "Esta página abre quando voltares a ter ligação.",
+    "withGoogle": "Iniciar sessão com o Google",
+    "failedTitle": "O início de sessão não terminou",
+    "failedBody": "Ainda não tens sessão iniciada. Tenta novamente.",
+    "failedInvite": "Vieste de um convite? Abre novamente o link do convite.",
+    "openApp": "Abrir a app"
   },
   "readStatus": {
     "templates": {
@@ -64,6 +70,26 @@
       "offline": "Estás offline. Este dispositivo não tem uma cópia das tuas definições de alertas.",
       "loading": "A carregar as definições de alertas…",
       "failed": "Não foi possível carregar as tuas definições de alertas."
+    },
+    "invite": {
+      "offline": "Estás offline. Um convite só abre com ligação.",
+      "loading": "A carregar o convite…",
+      "failed": "Não foi possível carregar o convite."
+    },
+    "clients": {
+      "offline": "Estás offline. Os teus clientes só abrem com ligação.",
+      "loading": "A carregar os teus clientes…",
+      "failed": "Não foi possível carregar os teus clientes."
+    },
+    "client": {
+      "offline": "Estás offline. Um cliente só abre com ligação.",
+      "loading": "A carregar o cliente…",
+      "failed": "Não foi possível carregar este cliente."
+    },
+    "coaching": {
+      "offline": "Estás offline. Este dispositivo não tem uma cópia do teu acompanhamento.",
+      "loading": "A carregar o teu acompanhamento…",
+      "failed": "Não foi possível carregar o teu acompanhamento."
     },
     "tryAgain": "Tentar novamente"
   },
@@ -222,7 +248,20 @@
     "blockedStale": "O servidor recusou uma alteração feita offline, porque este treino foi alterado noutro dispositivo.",
     "blockedNotFound": "O servidor recusou uma alteração feita offline, porque não encontrou o treino.",
     "blockedInvalid": "O servidor recusou uma alteração feita offline, porque não se aplica a este treino.",
-    "blockedUnsent": "Não foi possível guardar no servidor uma alteração feita offline."
+    "blockedUnsent": "Não foi possível guardar no servidor uma alteração feita offline.",
+    "notACoach": "Só um treinador pode fazer isto.",
+    "clientNotFound": "Esta pessoa não é tua cliente ou o acompanhamento já terminou.",
+    "ownInvite": "Não podes aceitar o teu próprio convite.",
+    "inviteForAnother": "Este convite é para outra conta. Inicia sessão com a conta que usaste antes com este treinador.",
+    "hasCoach": "Já tens um treinador. Termina esse acompanhamento antes de aceitares outro convite.",
+    "formerClient": "Já trabalhaste com este treinador. Pede um novo convite a partir do teu registo na lista de clientes.",
+    "coachingNotFound": "Este acompanhamento já não existe ou já terminou.",
+    "inviteNotValid": "Este link de convite não funciona. Pede um novo ao teu treinador.",
+    "inviteExpired": "Este link de convite expirou. Pede um novo ao teu treinador.",
+    "inviteStateChanged": "Este convite foi alterado entretanto. Verifica a lista e tenta novamente.",
+    "inviteChanged": "O teu treinador alterou este convite. Lê-o novamente antes de aceitares.",
+    "checkinDayFixed": "O dia de check-in de um antigo cliente não pode mudar.",
+    "signInFailed": "Não foi possível iniciar sessão. Verifica a tua ligação e tenta novamente."
   },
   "workoutList": {
     "loading": "A carregar…",
@@ -366,5 +405,94 @@
     "archived": "Plano arquivado",
     "restored": "Plano restaurado",
     "noneForDay": "Não tens planos para o dia {day}."
+  },
+  "coaching": {
+    "startDate": "Data de início",
+    "checkinDay": "Dia de check-in"
+  },
+  "copyLink": {
+    "label": "Link do convite",
+    "copy": "Copiar link",
+    "copied": "Link copiado",
+    "failed": "Não foi possível copiar. Seleciona o link e copia-o à mão."
+  },
+  "invite": {
+    "title": "Convite de {coach}",
+    "signIn": "Inicia sessão para aceitares este convite. Nada é partilhado antes de aceitares.",
+    "whatYouShare": "O que partilhas",
+    "signedInAs": "Sessão iniciada como {account}",
+    "otherAccount": "Para usares outra conta, termina a sessão no menu da conta. Depois abre novamente o link do convite.",
+    "accept": "Aceitar convite",
+    "refusedTitle": "Não podes usar este convite",
+    "usedBefore": "Já o aceitaste? Inicia sessão para veres o teu treinador.",
+    "alreadyCoached": "Já tens acompanhamento com {coach}",
+    "outdated": "Esta página está desatualizada. Recarrega-a para leres o texto atual.",
+    "reload": "Recarregar",
+    "inAppTitle": "Abre esta página no Safari ou no Chrome",
+    "inAppBody": "O Google pode recusar o início de sessão dentro de outra app. Copia o link e abre-o no teu navegador.",
+    "signInHere": "Tentar iniciar sessão aqui"
+  },
+  "consent": {
+    "intro": "Enquanto te acompanhar, {coach} pode ver:",
+    "identity": "o teu nome e email;",
+    "training": "o teu treino: todos os teus planos, incluindo os arquivados, os teus exercícios e os teus treinos a partir de {date};",
+    "profile": "o teu perfil: ano de nascimento, altura, objetivo, peso-alvo e a respetiva data, nível de atividade, alergias, alimentos que evitas, restrições alimentares e medicação;",
+    "logs": "o que registas a partir de {date}: peso, calorias e macronutrientes, sono, passos e cardio;",
+    "checkins": "os teus check-ins semanais: cumprimento do plano, fome, qualidade do sono, energia, stress, motivação e as tuas notas.",
+    "writes": "Pode criar os teus planos, definir as tuas metas diárias e escrever uma avaliação semanal. Guarda também notas privadas sobre ti, o nome do teu plano e uma data de pagamento, que não vês.",
+    "ending": "Podes terminar quando quiseres, e perde logo o acesso. O que partilhaste fica guardado até apagares a tua conta.",
+    "returning": "Já trabalhaste com {coach}. O teu perfil, check-ins e avaliações anteriores voltam a ficar visíveis.",
+    "agree": "Aceito partilhar estes dados, incluindo informação de saúde, com {coach}."
+  },
+  "clients": {
+    "signIn": "Inicia sessão para veres os teus clientes.",
+    "title": "Clientes",
+    "invite": "Convidar cliente",
+    "empty": "Convida o teu primeiro cliente",
+    "emptyBody": "Recebes um link para enviares. Mostra o que vai ser partilhado contigo, e é aí que se aceita.",
+    "active": "Ativos",
+    "invited": "Convidados",
+    "ended": "Terminados",
+    "linkUntil": "O link funciona até {date}",
+    "linkExpired": "O link expirou em {date}",
+    "newLink": "Novo link",
+    "edit": "Editar",
+    "cancel": "Cancelar convite",
+    "cancelTitle": "Cancelar o convite de {client}?",
+    "cancelBody": "O link deixa de funcionar.",
+    "end": "Terminar acompanhamento",
+    "endTitle": "Terminar o acompanhamento de {client}?",
+    "endBody": "Perdes logo o acesso aos seus dados. Podes voltar a convidar mais tarde.",
+    "reinvite": "Convidar novamente",
+    "linkFor": "Link de convite para {client}",
+    "linkOnce": "Envia-o já ao teu cliente. Não voltas a ver este link, mas podes criar outro. Funciona uma vez, até {date}.",
+    "linkDone": "Concluído",
+    "linkReplaced": "O link que enviaste antes já não funciona."
+  },
+  "inviteForm": {
+    "createTitle": "Convidar um cliente",
+    "editTitle": "Editar convite",
+    "reinviteTitle": "Convidar {client} novamente",
+    "label": "Nome",
+    "labelHelp": "Só tu vês este nome.",
+    "labelRefused": "Escreve um nome com até 80 caracteres.",
+    "dateHelp": "Vês os treinos e os registos a partir deste dia.",
+    "dateRefused": "Escolhe uma data a menos de um ano de hoje.",
+    "dayPlaceholder": "Escolhe um dia",
+    "dayHelp": "Não pode mudar depois de o teu cliente aceitar.",
+    "dayRefused": "Escolhe um dia.",
+    "create": "Criar link",
+    "save": "Guardar"
+  },
+  "client": {
+    "signIn": "Inicia sessão para veres este cliente.",
+    "back": "Todos os clientes",
+    "unnamed": "Cliente"
+  },
+  "yourCoach": {
+    "title": "O teu treinador",
+    "end": "Terminar acompanhamento",
+    "endTitle": "Terminar o acompanhamento com {coach}?",
+    "endBody": "{coach} perde logo o acesso aos teus dados. Para recomeçar, precisas de um novo convite."
   }
 }

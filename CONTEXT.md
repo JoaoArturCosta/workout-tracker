@@ -113,3 +113,31 @@ _Avoid_: Backup workout, failed queue
 **Controlling device**:
 The one device allowed to change an active workout and schedule its alerts. Control can move through an online handoff after all pending changes sync. If that device is lost, an online Replace lost device flow can keep only server-acknowledged state and assign a new controller after a clear data-loss warning.
 _Avoid_: Owner device, primary device
+
+**Coach**:
+A person with a Coach profile, who trains Clients through the app. During the pilot a script creates the profile. A coach can also be an athlete, and even another coach's Client.
+_Avoid_: Trainer, admin
+
+**Client**:
+An athlete in an Active Coaching relationship. They keep owning their templates, workouts and check-ins. Someone whose relationship has Ended is a former client.
+_Avoid_: Customer, member
+
+**Coaching relationship**:
+The one link between a Coach and a Client. It is Invited, Active or Ended. Only an Active one lets the Coach see or change anything, and either side can end it at once. An athlete has at most one Active relationship. Inviting a former client again reopens the same relationship.
+_Avoid_: Subscription, contract, coaching
+
+**Invite**:
+A link that a Coach sends to one person. It works once, for 14 days, and the app shows it only right after making it. A new link replaces the earlier one. The invite of a former client can be accepted only by that client's account.
+_Avoid_: Invitation code, referral
+
+**Consent**:
+What a Client agrees to when they accept an Invite: a text that names each kind of data the Coach will see, and the terms. Each accepted period keeps its own.
+_Avoid_: Terms of service, permission
+
+**Start date**:
+The first day of a Client's data that their Coach can see, in the time zone the Client was in when they accepted. It can change only with a new Invite.
+_Avoid_: Join date, accepted date
+
+**Check-in day**:
+The weekday a Coach and a Client agree on for the weekly check-in. It never changes after the first acceptance, also not with a later Invite.
+_Avoid_: Review day, week start

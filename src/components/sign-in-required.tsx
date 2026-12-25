@@ -4,14 +4,15 @@ import { useTranslations } from "use-intl";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { signIn, useSession } from "@/lib/session-client";
+import { useSignIn } from "@/hooks/use-sign-in";
+import { useSession } from "@/lib/session-client";
 
 /** Shown in place of a page. The children say what signing in is for. */
 export function SignInRequired({ children }: { children: ReactNode }) {
   const t = useTranslations("signIn");
+  const signIn = useSignIn();
   const session = useSession();
-  // The sign-in page needs the server too, and an installed app that opens it
-  // without a connection has no way back.
+  // Signing in needs the server too.
   const unreachable =
     session.status === "unauthenticated" && session.reason === "unreachable";
   return (
@@ -30,7 +31,7 @@ export function SignInRequired({ children }: { children: ReactNode }) {
             {unreachable ? t("unreachableBody") : children}
           </p>
           {!unreachable && (
-            <Button onClick={() => signIn()}>{t("signIn")}</Button>
+            <Button onClick={() => void signIn()}>{t("signIn")}</Button>
           )}
         </CardContent>
       </Card>

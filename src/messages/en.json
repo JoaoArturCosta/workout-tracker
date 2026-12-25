@@ -2,7 +2,8 @@
   "nav": {
     "templates": "Templates",
     "sessions": "Sessions",
-    "progress": "Progress"
+    "progress": "Progress",
+    "clients": "Clients"
   },
   "dialog": {
     "close": "Close"
@@ -27,7 +28,12 @@
     "title": "Sign in required",
     "signIn": "Sign in",
     "unreachableTitle": "Can't reach the server",
-    "unreachableBody": "This page opens when you are connected again."
+    "unreachableBody": "This page opens when you are connected again.",
+    "withGoogle": "Sign in with Google",
+    "failedTitle": "Sign-in did not finish",
+    "failedBody": "You are not signed in yet. Try again.",
+    "failedInvite": "Did you come from an invite? Open the invite link again.",
+    "openApp": "Open the app"
   },
   "readStatus": {
     "templates": {
@@ -64,6 +70,26 @@
       "offline": "You are offline. This device has no copy of your alert settings.",
       "loading": "Loading alert settings…",
       "failed": "Could not load your alert settings."
+    },
+    "invite": {
+      "offline": "You are offline. An invite opens only with a connection.",
+      "loading": "Loading the invite…",
+      "failed": "Could not load the invite."
+    },
+    "clients": {
+      "offline": "You are offline. Your clients open only with a connection.",
+      "loading": "Loading your clients…",
+      "failed": "Could not load your clients."
+    },
+    "client": {
+      "offline": "You are offline. A client opens only with a connection.",
+      "loading": "Loading the client…",
+      "failed": "Could not load this client."
+    },
+    "coaching": {
+      "offline": "You are offline. This device has no copy of your coaching.",
+      "loading": "Loading your coaching…",
+      "failed": "Could not load your coaching."
     },
     "tryAgain": "Try again"
   },
@@ -222,7 +248,20 @@
     "blockedStale": "The server rejected an offline change, because this workout was changed from another device.",
     "blockedNotFound": "The server rejected an offline change: Workout not found.",
     "blockedInvalid": "The server rejected an offline change, because it does not fit this workout.",
-    "blockedUnsent": "An offline change could not be saved on the server."
+    "blockedUnsent": "An offline change could not be saved on the server.",
+    "notACoach": "Only a coach can do this.",
+    "clientNotFound": "This person is not your client, or the coaching has ended.",
+    "ownInvite": "You can't accept your own invite.",
+    "inviteForAnother": "This invite is for another account. Sign in with the account you used with this coach before.",
+    "hasCoach": "You already have a coach. End that coaching before you accept another invite.",
+    "formerClient": "You worked with this coach before. Ask for a new invite from your entry in their client list.",
+    "coachingNotFound": "This coaching no longer exists or has already ended.",
+    "inviteNotValid": "This invite link does not work. Ask your coach for a new one.",
+    "inviteExpired": "This invite link has expired. Ask your coach for a new one.",
+    "inviteStateChanged": "This invite changed in the meantime. Check the list and try again.",
+    "inviteChanged": "Your coach changed this invite. Read it again before you accept.",
+    "checkinDayFixed": "The Check-in day of a former client can't change.",
+    "signInFailed": "Could not start the sign-in. Check your connection and try again."
   },
   "workoutList": {
     "loading": "Loading…",
@@ -366,5 +405,94 @@
     "archived": "Template archived",
     "restored": "Template restored",
     "noneForDay": "No templates for Day {day}."
+  },
+  "coaching": {
+    "startDate": "Start date",
+    "checkinDay": "Check-in day"
+  },
+  "copyLink": {
+    "label": "Invite link",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "failed": "Could not copy it. Select the link and copy it yourself."
+  },
+  "invite": {
+    "title": "Invite from {coach}",
+    "signIn": "Sign in to accept this invite. Nothing is shared until you accept.",
+    "whatYouShare": "What you share",
+    "signedInAs": "Signed in as {account}",
+    "otherAccount": "To use another account, sign out in the account menu. Then open the invite link again.",
+    "accept": "Accept invite",
+    "refusedTitle": "You can't use this invite",
+    "usedBefore": "Did you already accept it? Sign in to see your coach.",
+    "alreadyCoached": "You are already coached by {coach}",
+    "outdated": "This page is out of date. Reload it to read the current text.",
+    "reload": "Reload",
+    "inAppTitle": "Open this page in Safari or Chrome",
+    "inAppBody": "Google may refuse to sign you in inside another app. Copy the link and open it in your browser.",
+    "signInHere": "Try to sign in here anyway"
+  },
+  "consent": {
+    "intro": "While {coach} is your coach, they can see:",
+    "identity": "your name and email;",
+    "training": "your training: all your templates, including archived ones, your own exercises, and your workouts from {date};",
+    "profile": "your profile: birth year, height, goal, target weight and its date, activity level, allergies, foods you avoid, food restrictions and medication;",
+    "logs": "what you log from {date}: body weight, calories and macros, sleep, steps and cardio;",
+    "checkins": "your weekly check-ins: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
+    "writes": "They can write your programme, your daily targets and a weekly review. They also keep private notes about you, a plan name and a payment date, which you do not see.",
+    "ending": "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
+    "returning": "You worked with {coach} before. Your earlier profile, check-ins and reviews become visible to them again.",
+    "agree": "I agree to share this, including health information, with {coach}."
+  },
+  "clients": {
+    "signIn": "Sign in to see your clients.",
+    "title": "Clients",
+    "invite": "Invite client",
+    "empty": "Invite your first client",
+    "emptyBody": "You get a link to send them. It shows what they will share with you, and they accept there.",
+    "active": "Active",
+    "invited": "Invited",
+    "ended": "Ended",
+    "linkUntil": "Link works until {date}",
+    "linkExpired": "Link expired on {date}",
+    "newLink": "New link",
+    "edit": "Edit",
+    "cancel": "Cancel invite",
+    "cancelTitle": "Cancel the invite for {client}?",
+    "cancelBody": "The link stops working.",
+    "end": "End coaching",
+    "endTitle": "End coaching {client}?",
+    "endBody": "You lose access to their data at once. You can invite them again later.",
+    "reinvite": "Invite again",
+    "linkFor": "Invite link for {client}",
+    "linkOnce": "Send it to your client now. You can't see this link again, but you can make a new one. It works once, until {date}.",
+    "linkDone": "Done",
+    "linkReplaced": "The link you sent before no longer works."
+  },
+  "inviteForm": {
+    "createTitle": "Invite a client",
+    "editTitle": "Edit invite",
+    "reinviteTitle": "Invite {client} again",
+    "label": "Name",
+    "labelHelp": "Only you see this name.",
+    "labelRefused": "Enter a name of up to 80 characters.",
+    "dateHelp": "You see their workouts and logs from this day on.",
+    "dateRefused": "Choose a date within a year of today.",
+    "dayPlaceholder": "Choose a day",
+    "dayHelp": "It can't change after your client accepts.",
+    "dayRefused": "Choose a day.",
+    "create": "Create link",
+    "save": "Save"
+  },
+  "client": {
+    "signIn": "Sign in to see this client.",
+    "back": "All clients",
+    "unnamed": "Client"
+  },
+  "yourCoach": {
+    "title": "Your coach",
+    "end": "End coaching",
+    "endTitle": "End coaching with {coach}?",
+    "endBody": "{coach} loses access to your data at once. To start again, you need a new invite."
   }
 }

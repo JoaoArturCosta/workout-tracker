@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`is the text of this version in English 1`] = `
+[
+  "2027-01",
+  "While Rui Fictício is your coach, they can see:",
+  "your name and email;",
+  "your training: all your templates, including archived ones, your own exercises, and your workouts from Feb 1, 2027;",
+  "your profile: birth year, height, goal, target weight and its date, activity level, allergies, foods you avoid, food restrictions and medication;",
+  "what you log from Feb 1, 2027: body weight, calories and macros, sleep, steps and cardio;",
+  "your weekly check-ins: how well you followed the plan, hunger, sleep quality, energy, stress, drive and your notes.",
+  "They can write your programme, your daily targets and a weekly review. They also keep private notes about you, a plan name and a payment date, which you do not see.",
+  "You can end this at any time, and they lose access at once. What you shared stays stored until you delete your account.",
+  "You worked with Rui Fictício before. Your earlier profile, check-ins and reviews become visible to them again.",
+]
+`;
+
+exports[`is the text of this version in Portuguese 1`] = `
+[
+  "2027-01",
+  "Enquanto te acompanhar, Rui Fictício pode ver:",
+  "o teu nome e email;",
+  "o teu treino: todos os teus planos, incluindo os arquivados, os teus exercícios e os teus treinos a partir de 01/02/2027;",
+  "o teu perfil: ano de nascimento, altura, objetivo, peso-alvo e a respetiva data, nível de atividade, alergias, alimentos que evitas, restrições alimentares e medicação;",
+  "o que registas a partir de 01/02/2027: peso, calorias e macronutrientes, sono, passos e cardio;",
+  "os teus check-ins semanais: cumprimento do plano, fome, qualidade do sono, energia, stress, motivação e as tuas notas.",
+  "Pode criar os teus planos, definir as tuas metas diárias e escrever uma avaliação semanal. Guarda também notas privadas sobre ti, o nome do teu plano e uma data de pagamento, que não vês.",
+  "Podes terminar quando quiseres, e perde logo o acesso. O que partilhaste fica guardado até apagares a tua conta.",
+  "Já trabalhaste com Rui Fictício. O teu perfil, check-ins e avaliações anteriores voltam a ficar visíveis.",
+]
+`;

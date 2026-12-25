@@ -1,0 +1,44 @@
+import type { ComponentType } from "react";
+import { useTranslations } from "use-intl";
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type en from "@/messages/en.json";
+
+export interface ClientTab {
+  id: string;
+  label: keyof typeof en.client;
+  Panel: ComponentType<{ clientId: string }>;
+}
+
+/**
+ * What a coach sees of a client, below the header. To add a tab, add its
+ * component here. The first one is open at the start.
+ */
+const CLIENT_TABS: readonly ClientTab[] = [];
+
+export function ClientTabs({
+  clientId,
+  tabs = CLIENT_TABS,
+}: {
+  clientId: string;
+  tabs?: readonly ClientTab[];
+}) {
+  const t = useTranslations("client");
+  if (tabs.length === 0) return null;
+  return (
+    <Tabs defaultValue={tabs[0].id}>
+      <TabsList className="max-w-full justify-start overflow-x-auto">
+        {tabs.map(({ id, label }) => (
+          <TabsTrigger key={id} value={id}>
+            {t(label)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {tabs.map(({ id, Panel }) => (
+        <TabsContent key={id} value={id}>
+          <Panel clientId={clientId} />
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}

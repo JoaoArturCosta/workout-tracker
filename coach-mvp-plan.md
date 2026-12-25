@@ -6,6 +6,8 @@ Design review, 2026-12-24: APPROVE WITH CHANGES. Reviewer: a fresh Opus 5.6 High
 
 Rechecked against `main` at `191a15b` on 2026-12-24, after the app moved from Next.js to TanStack Start. The product design, the data model and the phase order did not change. The translation library, the routes, the service worker rules, the Effect toolchain and three items that `main` already ships did. The design review read the plan before this recheck.
 
+Phase 1 was built on 2026-12-24 and corrected this plan where the code or a ruling said otherwise: no Playwright before Phase 6, no change of the Check-in day after acceptance, a copy button only beside a new link, transitions for cancelling an invite and replacing a link, a table of consents, and a time zone fixed at acceptance.
+
 ## Goal
 
 One coach runs three to five real clients through a full weekly cycle without opening their spreadsheet. The client logs daily and trains with the app, the coach reviews the week and writes the adjustment, and the client sees it. The pilot is in Portugal and free.
@@ -20,7 +22,7 @@ Out of the MVP: billing, client payments, per-coach branding, spreadsheet import
    - Every query for an object by id also filters on `athleteId`. A coach's write to a template also filters on `coach_relationship_id`.
    - Coaching code calls an existing function that takes a bare user id only through one adapter that takes a `Subject`.
 3. **Check-in rows are keyed by the local date the client sends, and weeks are derived.** A Coaching week is computed from the client's Check-in day by one pure function. Rows store the date, never a week number.
-4. **Server code moves to Effect behind tRPC, new code first.** tRPC, the Zod inputs, Drizzle and the browser stay as they are. The coaching modules are written as Effect functions from Phase 1. An existing module is converted in its own PR just before the phase that needs it, and the workout and alert engine after the pilot starts.
+4. **Server code moves to Effect behind tRPC, new code first.** tRPC, the Zod inputs, Drizzle and the browser stay as they are. The coaching modules are written as Effect functions from Phase 1, not as services. An existing module is converted in its own PR just before the phase that needs it, and the workout and alert engine after the pilot starts.
 
 ## Data model
 
@@ -47,17 +49,18 @@ A user is a Coach if and only if this row exists. For the pilot the row is creat
 - `status coaching_status not null default 'Invited'`: enum `Invited`, `Active`, `Ended`
 - `client_label varchar(80) not null`: the coach's name for the client until they accept
 - `invite_token_hash varchar(64) null unique`: SHA-256 of the token; the token itself is never stored
-- `invite_expires_at timestamp null`
+- `invite_expires_at timestamp null`: 14 days after the link was made
 - `start_date date not null`: the first day of week 1, and the earliest date of client data the coach can read. The client sees it before consenting.
 - `checkin_weekday smallint not null`: ISO weekday, 1 (Monday) to 7
 - `consent_version varchar(20) null`, `consented_at timestamp null`
+- `time_zone varchar(64) null`: the client's IANA zone when they accepted. It fixes the instant at which `start_date` begins, because `users.time_zone` follows the device.
 - `created_at`, `accepted_at null`, `ended_at null`, `ended_by uuid null` references `users(id)` on delete set null
 
-Constraints:
+Constraints, in one state check:
 
-- `Invited` requires `invite_token_hash is not null`.
-- `Active` requires `client_id`, `consented_at` and `accepted_at` set, and `invite_token_hash is null`.
-- `Ended` requires `ended_at`.
+- `Invited` requires the token's hash and its expiry, and no consent. A former client who is invited again keeps `client_id`, `time_zone` and `ended_at`.
+- `Active` requires `client_id`, `time_zone`, the consent and `accepted_at`, and no token.
+- `Ended` requires `client_id`, `time_zone` and `ended_at`, and no token.
 - `coach_id <> client_id`, and `checkin_weekday between 1 and 7`.
 - Unique partial index on `(client_id) where status = 'Active'`: a client has one coach at a time.
 - Unique partial index on `(coach_id, client_id) where client_id is not null`: one row per pair.
@@ -65,7 +68,13 @@ Constraints:
 
 Re-inviting a former client puts the same row back to `Invited` with a new token, which only that client's account can accept. Their profile, targets, reviews and Coached templates carry on.
 
-The start date and Check-in day can be edited while the relationship is `Invited`. After acceptance they are changed by script during the pilot.
+A new link replaces the token and its expiry, so the earlier link stops working. Cancelling a first invite deletes the row. Cancelling the invite of a former client puts the row back to `Ended`.
+
+The start date can be edited while the relationship is `Invited`, also for a former client, who then consents to it again. The Check-in day can be edited only until the first acceptance. No script changes it afterwards, because every stored week depends on it.
+
+### `coaching_consents` (new)
+
+One row for each accepted period: `relationship_id` (on delete cascade), `consent_version`, `locale`, `coach_name` as shown, `start_date`, `checkin_weekday`, `time_zone`, `consented_at`, `ended_at null`, `ended_by null`. Accepting writes it and ending closes it, in the transaction of the relationship. At most one row per relationship is open.
 
 ### `workout_templates` (changed)
 
@@ -87,7 +96,7 @@ This migration is not neutral for the deployed code: `exercise.delete` on an exe
 - `relationship_id uuid` PK, references `coaching_relationships(id)` on delete cascade
 - Written by the client (intake): `birth_year smallint`, `height_cm smallint`, `goal text`, `target_weight_kg numeric(5,2)`, `target_date date`, `activity_level text`, `allergies text`, `disliked_foods text`, `restrictions text`, `medication text`
 - Written by the coach (plan): `plan_label varchar(80)`, `next_payment_date date`
-- `coach_notes text`: written by the coach and never returned to the client
+- `coach_notes text`: written by the coach and never returned to the client. The consent text of Phase 1 says the same of the plan name and the payment date, so Phase 3 keeps `plan_label` and `next_payment_date` from the client too, or the text changes first.
 - `updated_at timestamp not null`
 
 Every column except the key is nullable.
@@ -173,7 +182,7 @@ No summary is stored. With dated targets and locked check-ins it can be recomput
 
 Phase 0a verified `use-intl` against React 19.3 and Vite 8 with a production build opened offline (`.claude/skills/verify-workout-tracker/features/language.md`).
 
-**Routes and data on the device.** Existing athlete routes stay. New client routes: `/check-in`, `/profile`, `/invite/$token`. New coach routes: `/coach`, `/coach/clients/$clientId` with tabs for review, check-ins, training, programme and profile, and `/coach/clients/$clientId/weeks/$weekStart`. Each is a file under `src/routes/` that sets `ssr: false` and points at a component under `src/pages/`, like the existing ones. The nav in `src/routes/__root.tsx` shows the coach entry only to users with a Coach profile. Enforcement is in tRPC.
+**Routes and data on the device.** Existing athlete routes stay. New client routes: `/check-in`, `/profile`, `/invite/$token`. New coach routes: `/coach`, `/coach/clients/$clientId` with tabs for review, check-ins, training, programme and profile, and `/coach/clients/$clientId/weeks/$weekStart`. A coach route is an `index.tsx` in its folder, because a `coach.tsx` would be a layout around every page below it. Each is a file under `src/routes/` that sets `ssr: false` and points at a component under `src/pages/`, like the existing ones. The nav in `src/routes/__root.tsx` shows the coach entry only to users with a Coach profile. Enforcement is in tRPC.
 
 Two rules that `main` already follows must hold for the new screens:
 
@@ -281,15 +290,16 @@ E0a and E0b touch no screen, so they can run alongside 0a and 0b.
 
 ### Phase 1: Coaching relationship (L)
 
-- Migration: `coach_profiles`, `coaching_relationships`.
+- Migration: `coach_profiles`, `coaching_relationships`, `coaching_consents`.
 - `src/server/coaching/access.ts`: the only module that decides whether an actor may act on a client, and the only one that can build a `Subject`.
 - `src/server/coaching/relationships.ts`: create, edit and cancel an invite, read it, accept with consent, end, re-invite.
 - `src/server/api/trpc.ts`: `coachProcedure` and `coachClientProcedure`. The check in `coachClientProcedure` is only an early refusal, because the relationship can end before the write.
 - Every coach write goes through one function in `access.ts`. It requires `Tx`, locks the relationship, builds the `Subject` and runs the write.
 - Routers: `coach` and `coaching`.
-- Screens: `/coach` client list with invite creation and a copy-link button, `/invite/$token`, a "your coach" card on the home page.
-- `scripts/make-coach.ts` to create a Coach profile by email.
-- Two signed-in users for checks, a coach and a client. The verification skill seeds one user and `verify.sh login` signs that one in, so add a second seeded user and a way to sign in as either. Every Playwright spec skips today unless `E2E_AUTH_READY` is set, and nothing sets it. Give Playwright the same signed cookie, built with `encodeSessionToken` from `src/server/auth/session-cookie.ts`.
+- Screens: `/coach` client list with invite creation, `/coach/clients/$clientId` with a header and room for tabs, `/invite/$token`, a "your coach" card on the home page. Only the hash of a token is stored, so the copy button is there only right after a link is made. The list offers a new link instead.
+- Sign-in: every caller posts to Google directly instead of opening the English page of Auth.js, and `/sign-in` shows a sign-in that failed.
+- `scripts/make-coach.ts` to create a Coach profile by email. Emails are not unique, so it also needs the account id. `scripts/check-migrations.ts` finds a migration that Drizzle would skip.
+- Two signed-in users for checks, a coach and a client, and a spare one. The verification skill seeds one user and `verify.sh login` signs that one in, so add a second seeded user and a way to sign in as either. The recipe `features/coaching.md` covers the whole flow in a browser. Playwright waits for Phase 6: every spec skips today, and nothing runs them.
 - Remove the sign-in log line in `src/server/auth/config.ts` that prints the user's email.
 
 Acceptance:
@@ -328,7 +338,7 @@ Acceptance:
 - `coaching.profile.get` and `updateIntake` for the client; `coach.clients.profile`, `updatePlan` and `setTargets` for the coach. Each mutation accepts only its own columns.
 - Screens: an intake form after accepting an invite and at `/profile`; a Profile tab for the coach; next payment date in the coach's client list.
 
-Acceptance: the client fills the intake and the coach sees it; the coach sets targets and a next payment date and the client sees the targets; the client never receives `coach_notes`; neither side can write the other's fields through the API; new targets leave an earlier week's targets as they were.
+Acceptance: the client fills the intake and the coach sees it; the coach sets targets and a next payment date and the client sees the targets; the client never receives `coach_notes`, `plan_label` or `next_payment_date`; neither side can write the other's fields through the API; new targets leave an earlier week's targets as they were.
 
 ### Phase 4a: Daily and weekly check-in (L)
 
@@ -383,7 +393,7 @@ Acceptance: when a client's week ends, they appear under ready for review, or un
 - Convert `routers/exercise.ts` to Effect, then scope the library. `exercise.getAll`, `search` and `getByMuscleGroup` return library exercises, the caller's own, and their Active coach's; a signed-out caller gets library exercises only. Template writes validate that each exercise is visible. The template editor takes names from the template itself, and the Progress picker includes exercises from the caller's own history, so names survive the end of a relationship. The coach's programme editor also lists that client's own exercises.
 - Translate the two notifications. The server builds the title and the body in the user's language and sends them in a version 2 push payload. A new alert worker shows what it receives and still accepts version 1. Replace the frozen worker file once: the file under `public/` and the `ALERT_WORKER` name in `build/service-worker-plugin.ts`. Write the replacement steps into `docs/runbooks/rest-alerts.md`, which has none today. Every device then sets up alerts again from the account menu, which is cheapest before clients join.
 - A privacy page in both languages, linked from the invite page and the Google consent screen.
-- One Playwright spec for the whole weekly cycle with a coach and a client.
+- One Playwright spec for the whole weekly cycle with a coach and a client. Give Playwright a signed cookie, built with `encodeSessionToken` from `src/server/auth/session-cookie.ts`: every spec skips today unless `E2E_AUTH_READY` is set, and nothing sets it.
 - Run the body-weight backfill again, then drop `body_weight_logs`.
 - The deployment checks under "Before any code".
 
@@ -467,7 +477,7 @@ Raised by the design review, with the planner's default:
 
 1. **Prior set values across templates.** Today they come only from the same template, so the first workout of a new split shows no loads, even for the same lift. Default: when the template has no earlier result, fall back to the latest one for the same exercise, mode and set number. This changes a definition in `CONTEXT.md`, and it would ship in Phase 2.
 2. **Per-exercise notes and repeated exercises in a template.** Default: add neither unless the other coaches' sheets use them. The reference sheet uses neither.
-3. **Changing the start date or Check-in day after acceptance.** Default: by script during the pilot.
+3. **Changing the start date or Check-in day after acceptance.** Decided in Phase 1: the start date changes only with a new invite, and the Check-in day never changes.
 
 Raised by the recheck against `main`, with the planner's default:
 
@@ -478,11 +488,11 @@ Already on `main`, so no longer in this plan: the alert setup is in the account 
 
 ## Terms to add to `CONTEXT.md`
 
-Coach, Client, Coaching relationship, Invite, Coached template, Client profile, Daily targets, Daily check-in, Weekly check-in, Check-in day, Coaching week, Weekly review, Week summary, Review inbox.
+Added in Phase 1: Coach, Client, Coaching relationship, Invite, Consent, Start date, Check-in day. Still to add: Coached template, Client profile, Daily targets, Daily check-in, Weekly check-in, Coaching week, Weekly review, Week summary, Review inbox.
 
 ## ADRs this plan implies
 
-- Coaching code reaches athlete data only with a `Subject` built by one relationship check, and athlete routers never take a client id.
+- Coaching code reaches athlete data only with a `Subject` built by one relationship check, and athlete routers never take a client id. Written: ADR 0013.
 - The athlete owns templates and check-ins; a coach edits Coached templates through the relationship.
 - Coaching weeks derive from the Check-in day, check-in rows are keyed by the local date the client sends, and Daily targets are dated.
 - A Weekly review locks its week; the Week summary is computed, not stored.
