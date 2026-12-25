@@ -7,6 +7,7 @@ The maintained source for verifying user-facing behavior. Read this, then use th
 - `verify.sh up` ended in `READY`, and `$V doctor` passes.
 - `eval "$(.../verify.sh env)"` ran in this shell and `$V login "$AB_SESSION"` ran once.
 - User `Vera Verify` has one template, `Verify Push Day` (Day 1): Bench Press, 2 Reps sets of 8-12, 60 s rest; then Planks, 1 Duration set of 30 s, 30 s rest.
+- Three more people have an account and nothing else: Carla, a coach whose clients see `Carla Fictícia`, and Ines and Sam. `$V login <session> carla` signs one in. Nobody has a coach. `$V seed coaching` changes that for the one recipe that asks for it.
 - The seeded exercise library is present. There are no workouts, body weights or custom exercises.
 
 ## Driving conventions
@@ -34,7 +35,10 @@ H1 and one paragraph, then exactly four H2s: `Sub-features`, `How to get to it (
 - [Offline and device control](./offline-and-devices.md): offline changes, read-only second device, takeover, hand-off, sync conflicts.
 - [Account menu](./account.md): rest alert setup, signing out.
 - [Language](./language.md): switch, other devices, offline start, time zone, a whole workout in Portuguese.
+- [Coaching](./coaching.md): invite, consent, sign-in, the client list, ending, inviting again, a person without a coach.
+- [Coached programme](./coaching-programme.md): a coach's templates for a client, the badge, the training log by week, refused saves. Needs `$V seed coaching`.
+- [Client profile and Daily targets](./client-profile.md): intake, targets for two weeks, private notes, a week that passed, ending.
 - [App updates](./updates.md): a new page in an old tab, unknown addresses.
 - [Progress and history](./progress.md): totals, history, exercise analytics, body weight.
 
-Not mapped yet: custom exercises, signed-out pages.
+Not mapped yet: custom exercises.

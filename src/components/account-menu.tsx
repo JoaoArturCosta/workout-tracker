@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { useDeviceId } from "@/hooks/use-device-id";
+import { useSaveLocale } from "@/hooks/use-save-locale";
 import { LOCALE_NAMES, LOCALES } from "@/lib/i18n/locale";
 import { listUnsyncedWorkouts } from "@/lib/offline-workouts/store";
 import { signOut, useSession } from "@/lib/session-client";
@@ -108,20 +109,9 @@ function SignedInMenu({ user: { id, name, email } }: { user: Session["user"] }) 
 
 /** Lives outside the menu, which closes before the server has answered. */
 function useLanguagePick() {
-  const { locale, adopt } = useLocaleChoice();
+  const { locale } = useLocaleChoice();
   const { preferences } = api.useUtils();
-  const { mutate, isPending } = api.preferences.setLocale.useMutation({
-    // Offline a pick fails at once instead of waiting for a connection.
-    networkMode: "always",
-    // An older read must not undo the pick, whenever it started.
-    onMutate: () => preferences.get.cancel(),
-    onSuccess: async (saved) => {
-      await preferences.get.cancel();
-      preferences.get.setData(undefined, saved);
-      // The cache may already hold this answer while the screen, following
-      // another tab, does not.
-      adopt(saved.locale);
-    },
+  const { mutate, isPending } = useSaveLocale({
     onError: () => {
       toast.error(message("account.languageFailed"));
       void preferences.get.invalidate();

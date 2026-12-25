@@ -11,15 +11,20 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProgressRouteImport } from './routes/progress'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as AppShellBuildIdRouteImport } from './routes/app-shell.$buildId'
+import { Route as CoachIndexRouteImport } from './routes/coach/index'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
 import { Route as SessionsSessionIdRouteImport } from './routes/sessions/$sessionId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPushAckRouteImport } from './routes/api/push/ack'
 import { Route as ApiRestAlertsDispatchRouteImport } from './routes/api/rest-alerts/dispatch'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api/trpc/$'
+import { Route as CoachClientsClientIdIndexRouteImport } from './routes/coach/clients/$clientId/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -31,9 +36,19 @@ const SplatRoute = SplatRouteImport.update({
   path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProgressRoute = ProgressRouteImport.update({
   id: '/progress',
   path: '/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TemplatesRoute = TemplatesRouteImport.update({
@@ -44,6 +59,16 @@ const TemplatesRoute = TemplatesRouteImport.update({
 const AppShellBuildIdRoute = AppShellBuildIdRouteImport.update({
   id: '/app-shell/$buildId',
   path: '/app-shell/$buildId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoachIndexRoute = CoachIndexRouteImport.update({
+  id: '/coach/',
+  path: '/coach/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SessionsIndexRoute = SessionsIndexRouteImport.update({
@@ -76,101 +101,142 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   path: '/api/trpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoachClientsClientIdIndexRoute =
+  CoachClientsClientIdIndexRouteImport.update({
+    id: '/coach/clients/$clientId/',
+    path: '/coach/clients/$clientId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
+  '/coach/': typeof CoachIndexRoute
   '/sessions/': typeof SessionsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
+  '/coach': typeof CoachIndexRoute
   '/sessions': typeof SessionsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients/$clientId': typeof CoachClientsClientIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
   '/app-shell/$buildId': typeof AppShellBuildIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
+  '/coach/': typeof CoachIndexRoute
   '/sessions/': typeof SessionsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/push/ack': typeof ApiPushAckRoute
   '/api/rest-alerts/dispatch': typeof ApiRestAlertsDispatchRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/coach/clients/$clientId/': typeof CoachClientsClientIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/$'
+    | '/profile'
     | '/progress'
+    | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
+    | '/invite/$token'
     | '/sessions/$sessionId'
+    | '/coach/'
     | '/sessions/'
     | '/api/auth/$'
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients/$clientId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$'
+    | '/profile'
     | '/progress'
+    | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
+    | '/invite/$token'
     | '/sessions/$sessionId'
+    | '/coach'
     | '/sessions'
     | '/api/auth/$'
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients/$clientId'
   id:
     | '__root__'
     | '/'
     | '/$'
+    | '/profile'
     | '/progress'
+    | '/sign-in'
     | '/templates'
     | '/app-shell/$buildId'
+    | '/invite/$token'
     | '/sessions/$sessionId'
+    | '/coach/'
     | '/sessions/'
     | '/api/auth/$'
     | '/api/push/ack'
     | '/api/rest-alerts/dispatch'
     | '/api/trpc/$'
+    | '/coach/clients/$clientId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
+  ProfileRoute: typeof ProfileRoute
   ProgressRoute: typeof ProgressRoute
+  SignInRoute: typeof SignInRoute
   TemplatesRoute: typeof TemplatesRoute
   AppShellBuildIdRoute: typeof AppShellBuildIdRoute
+  InviteTokenRoute: typeof InviteTokenRoute
   SessionsSessionIdRoute: typeof SessionsSessionIdRoute
+  CoachIndexRoute: typeof CoachIndexRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPushAckRoute: typeof ApiPushAckRoute
   ApiRestAlertsDispatchRoute: typeof ApiRestAlertsDispatchRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
+  CoachClientsClientIdIndexRoute: typeof CoachClientsClientIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -189,11 +255,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/progress': {
       id: '/progress'
       path: '/progress'
       fullPath: '/progress'
       preLoaderRoute: typeof ProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/templates': {
@@ -208,6 +288,20 @@ declare module '@tanstack/react-router' {
       path: '/app-shell/$buildId'
       fullPath: '/app-shell/$buildId'
       preLoaderRoute: typeof AppShellBuildIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/coach/': {
+      id: '/coach/'
+      path: '/coach'
+      fullPath: '/coach/'
+      preLoaderRoute: typeof CoachIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sessions/': {
@@ -252,21 +346,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/coach/clients/$clientId/': {
+      id: '/coach/clients/$clientId/'
+      path: '/coach/clients/$clientId'
+      fullPath: '/coach/clients/$clientId/'
+      preLoaderRoute: typeof CoachClientsClientIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
+  ProfileRoute: ProfileRoute,
   ProgressRoute: ProgressRoute,
+  SignInRoute: SignInRoute,
   TemplatesRoute: TemplatesRoute,
   AppShellBuildIdRoute: AppShellBuildIdRoute,
+  InviteTokenRoute: InviteTokenRoute,
   SessionsSessionIdRoute: SessionsSessionIdRoute,
+  CoachIndexRoute: CoachIndexRoute,
   SessionsIndexRoute: SessionsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPushAckRoute: ApiPushAckRoute,
   ApiRestAlertsDispatchRoute: ApiRestAlertsDispatchRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
+  CoachClientsClientIdIndexRoute: CoachClientsClientIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

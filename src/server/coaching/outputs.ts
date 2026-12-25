@@ -1,0 +1,190 @@
+import { z } from "zod";
+
+import { MuscleGroupEnum } from "@/lib/schemas";
+import { TemplateExerciseOutput } from "@/server/templates/outputs";
+
+// What each coaching procedure may answer. A field that is not listed here does not
+// leave the server, so list one only after deciding that this reader may have it.
+
+export const OkOutput = z.object({ ok: z.literal(true) });
+
+/** The account and the payment date are there only while the client is Active. */
+export const ListedClientOutput = z.object({
+  relationshipId: z.string(),
+  clientId: z.string().nullable(),
+  status: z.enum(["Invited", "Active", "Ended"]),
+  label: z.string(),
+  startDate: z.string(),
+  checkinWeekday: z.number(),
+  inviteExpiresAt: z.date().nullable(),
+  name: z.string().nullable(),
+  email: z.string().nullable(),
+  nextPaymentDate: z.string().nullable(),
+});
+
+export const ClientOutput = z.object({
+  name: z.string().nullable(),
+  email: z.string().nullable(),
+  startDate: z.string(),
+  checkinWeekday: z.number(),
+});
+
+/** The only answer that holds a link's token. */
+export const InviteLinkOutput = z.object({
+  relationshipId: z.string(),
+  token: z.string(),
+  inviteExpiresAt: z.date(),
+});
+
+export const StatusOutput = z.object({
+  coach: z.object({ displayName: z.string() }).nullable(),
+  relationship: z
+    .object({
+      relationshipId: z.string(),
+      coachName: z.string(),
+      startDate: z.string(),
+      checkinWeekday: z.number(),
+    })
+    .nullable(),
+});
+
+/** Why a person cannot accept a link. */
+const InviteProblemOutput = z.enum([
+  "OWN_INVITE",
+  "INVITE_FOR_ANOTHER_ACCOUNT",
+  "HAS_COACH",
+  "FORMER_CLIENT",
+]);
+export type InviteProblem = z.infer<typeof InviteProblemOutput>;
+
+/** Anyone with the link reads this, also signed out. */
+export const InviteOutput = z.object({
+  coachName: z.string(),
+  startDate: z.string(),
+  checkinWeekday: z.number(),
+  consentVersion: z.string(),
+  viewer: z
+    .object({
+      problem: InviteProblemOutput.nullable(),
+      returning: z.boolean(),
+    })
+    .nullable(),
+});
+
+export const AcceptedOutput = z.object({ coachName: z.string() });
+
+const IntakeOutput = z.object({
+  birthYear: z.number().nullable(),
+  heightCm: z.number().nullable(),
+  goal: z.string().nullable(),
+  targetWeightKg: z.number().nullable(),
+  targetDate: z.string().nullable(),
+  // No `z.enum` for what the client wrote: its error would put the value in the log.
+  activityLevel: z.string().nullable(),
+  allergies: z.string().nullable(),
+  dislikedFoods: z.string().nullable(),
+  foodRestrictions: z.string().nullable(),
+  medication: z.string().nullable(),
+});
+
+const TargetsOutput = z.object({
+  effectiveFrom: z.string(),
+  /** The client's local date on which the coach saved them last. */
+  setOn: z.string(),
+  values: z.object({
+    steps: z.number().nullable(),
+    caloriesKcal: z.number().nullable(),
+    proteinG: z.number().nullable(),
+    carbsG: z.number().nullable(),
+    fatG: z.number().nullable(),
+    sleepHours: z.number().nullable(),
+    cardioMinutesWeek: z.number().nullable(),
+    workoutsWeek: z.number().nullable(),
+    waterL: z.number().nullable(),
+  }),
+});
+const TargetWeeksOutput = z.object({
+  /** The first days of the two weeks that the coach can set targets for. */
+  weeks: z.object({ current: z.string(), next: z.string() }),
+  /** Those in force now. They can be from an earlier week. */
+  current: TargetsOutput.nullable(),
+  /** What replaces them next week, if the coach has set that already. */
+  next: TargetsOutput.nullable(),
+});
+
+/** The client reads this. Nothing in it may come from `coach_notes`. */
+export const OwnProfileOutput = z.object({
+  intake: IntakeOutput.nullable(),
+  targets: TargetWeeksOutput,
+});
+
+export const ProgrammeTemplateOutput = z.object({
+  id: z.string(),
+  name: z.string(),
+  dayNumber: z.number(),
+  archivedAt: z.date().nullable(),
+  /** A change sends it back, so that it cannot undo one that this page has not seen. */
+  updatedAt: z.date(),
+  /** Written in this relationship, so this coach may change it. */
+  editable: z.boolean(),
+  template_exercises: z.array(TemplateExerciseOutput),
+});
+
+export const ProgrammeExerciseOutput = z.object({
+  id: z.string(),
+  name: z.string(),
+  muscleGroup: MuscleGroupEnum,
+  equipment: z.string().nullable(),
+  isCustom: z.boolean().nullable(),
+  /** The coach made it, so they may rename it. */
+  own: z.boolean(),
+});
+
+export const TemplateIdOutput = z.object({ id: z.string() });
+
+export const TrainingLogOutput = z.object({
+  /** Newest first. The week of the start date has index 1. */
+  weeks: z.array(z.object({ weekStart: z.string(), index: z.number() })),
+  /** There are weeks before these. It says nothing about workouts in them. */
+  hasEarlier: z.boolean(),
+  /** Newest first, each on the client's own calendar. */
+  workouts: z.array(
+    z.object({
+      id: z.string(),
+      templateId: z.string(),
+      templateName: z.string().nullable(),
+      status: z.enum(["Completed", "Partial"]),
+      localDate: z.string(),
+      weekStart: z.string(),
+      /** Those with a completed set, as they were called then. */
+      exercises: z.array(
+        z.object({
+          exerciseId: z.string(),
+          name: z.string().nullable(),
+          mode: z.enum(["Reps", "Duration"]),
+          sets: z.array(
+            z.object({
+              setNumber: z.number(),
+              externalLoadKg: z.number(),
+              actualReps: z.number().nullable(),
+              actualSeconds: z.number().nullable(),
+              rpe: z.number().nullable(),
+            })
+          ),
+        })
+      ),
+    })
+  ),
+});
+
+export const ClientProfileOutput = z.object({
+  intake: IntakeOutput.nullable(),
+  notes: z
+    .object({
+      planLabel: z.string().nullable(),
+      nextPaymentDate: z.string().nullable(),
+      notes: z.string().nullable(),
+    })
+    .nullable(),
+  targets: TargetWeeksOutput,
+});

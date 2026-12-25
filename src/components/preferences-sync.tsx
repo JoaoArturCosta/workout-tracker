@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import { isLocaleChange, useLocaleChoice } from "@/components/locale-provider";
+import { useSaveLocale } from "@/hooks/use-save-locale";
+import { readPendingLocale, writePendingLocale } from "@/lib/i18n/pending-locale";
 import { useSession } from "@/lib/session-client";
 import { api } from "@/lib/trpc";
 
@@ -21,9 +23,16 @@ export function PreferencesSync() {
     },
   });
 
+  // The pick stays in the address after a failure, so the next visit tries again.
+  const { mutate: savePending } = useSaveLocale();
+
   useEffect(() => {
-    if (data) adopt(data.locale);
-  }, [data, adopt]);
+    if (!data) return;
+    const pending = signedIn ? readPendingLocale() : null;
+    if (pending && !data.locale) return savePending({ locale: pending });
+    if (pending) writePendingLocale(null);
+    adopt(data.locale);
+  }, [data, adopt, signedIn, savePending]);
 
   useEffect(() => {
     if (!signedIn) return;

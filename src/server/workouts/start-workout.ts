@@ -86,7 +86,8 @@ export const startWorkout = async ({
             eq(workoutTemplates.userId, userId)
           )
         )
-        .limit(1);
+        // Waits for a save, so the plan read below is all old or all new.
+        .for("share");
 
       if (!template) {
         throw new StartWorkoutError(
@@ -109,7 +110,7 @@ export const startWorkout = async ({
         .from(templateExercises)
         .innerJoin(exercises, eq(templateExercises.exerciseId, exercises.id))
         .where(eq(templateExercises.templateId, templateId))
-        .orderBy(asc(templateExercises.orderIndex));
+        .orderBy(asc(templateExercises.orderIndex), asc(templateExercises.id));
 
       if (plan.length === 0) {
         throw new StartWorkoutError(
@@ -164,7 +165,8 @@ export const startWorkout = async ({
         })
         .returning({ id: workoutSessions.id });
 
-      for (const { templateExercise, exerciseName } of plan) {
+      // Numbered here, since two exercises of a template may share a position.
+      for (const [orderIndex, { templateExercise, exerciseName }] of plan.entries()) {
         const [occurrence] = await tx
           .insert(sessionExercises)
           .values({
@@ -172,7 +174,7 @@ export const startWorkout = async ({
             templateExerciseId: templateExercise.id,
             exerciseId: templateExercise.exerciseId,
             exerciseName,
-            orderIndex: templateExercise.orderIndex,
+            orderIndex,
             setCount: templateExercise.sets,
             mode: templateExercise.mode,
             repsMin: templateExercise.repsMin,

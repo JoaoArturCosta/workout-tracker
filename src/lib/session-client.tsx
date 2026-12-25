@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { withPendingLocale } from "@/lib/i18n/pending-locale";
 import type { Session } from "@/server/auth/session-cookie";
 
 export type SessionState =
@@ -34,7 +35,7 @@ let leaving: Promise<boolean> | undefined;
 
 /** Signing out must end, or say that it failed, on a bad connection too. */
 const CHECK_LIMIT_MS = 3_000;
-const SIGN_OUT_LIMIT_MS = 10_000;
+const SEND_LIMIT_MS = 10_000;
 
 async function askServer(): Promise<Answer> {
   if (leaving) await leaving;
@@ -66,10 +67,22 @@ export async function getSession(): Promise<Session | null> {
   return answer.reached ? answer.session : null;
 }
 
-/** Opens the sign-in page, which returns here. */
-export function signIn() {
-  const callbackUrl = encodeURIComponent(window.location.href);
-  window.location.assign(`/api/auth/signin?callbackUrl=${callbackUrl}`);
+/**
+ * Goes to Google, which returns to `to`. False, staying here, if that could not
+ * start.
+ */
+export async function signIn(to = window.location.href): Promise<boolean> {
+  const callbackUrl = withPendingLocale(new URL(to, window.location.href)).href;
+  try {
+    const response = await postToAuth("signin/google", { callbackUrl });
+    const { url } = (await response.json()) as { url: string };
+    // A refusal is a 200 too, with the address of an error page.
+    if (new URL(url).searchParams.has("error")) return false;
+    window.location.assign(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -82,7 +95,7 @@ export async function signOut(): Promise<boolean> {
   leaving = undefined;
   if (!sent) return false;
   const confirmation = askServer();
-  await finishAsking(SIGN_OUT_LIMIT_MS);
+  await finishAsking(SEND_LIMIT_MS);
   const answer = await confirmation;
   if (!answer.reached || answer.session) return false;
   await stopAlerts();
@@ -105,22 +118,24 @@ async function finishAsking(limitMs: number) {
 async function endSession(): Promise<boolean> {
   await finishAsking(CHECK_LIMIT_MS);
   try {
-    const signal = AbortSignal.timeout(SIGN_OUT_LIMIT_MS);
-    const response = await fetch("/api/auth/csrf", {
-      cache: "no-store",
-      signal,
-    });
-    const { csrfToken } = (await response.json()) as { csrfToken: string };
-    await fetch("/api/auth/signout", {
-      method: "POST",
-      headers: { "X-Auth-Return-Redirect": "1" },
-      body: new URLSearchParams({ csrfToken }),
-      signal,
-    });
+    await postToAuth("signout");
     return true;
   } catch {
     return false;
   }
+}
+
+/** Auth.js answers in JSON, `{ url }`, instead of opening its own pages. */
+async function postToAuth(action: string, values: Record<string, string> = {}) {
+  const signal = AbortSignal.timeout(SEND_LIMIT_MS);
+  const response = await fetch("/api/auth/csrf", { cache: "no-store", signal });
+  const { csrfToken } = (await response.json()) as { csrfToken: string };
+  return fetch(`/api/auth/${action}`, {
+    method: "POST",
+    headers: { "X-Auth-Return-Redirect": "1" },
+    body: new URLSearchParams({ csrfToken, ...values }),
+    signal,
+  });
 }
 
 /**

@@ -12,6 +12,10 @@ _Avoid_: Exercise instance, exercise copy
 A reusable definition for starting workouts, including its exercise occurrences, their order, set count, Reps or Duration mode, targets, RPE targets, and rest duration.
 _Avoid_: Routine, program
 
+**Coached template**:
+A Workout template that a Coach wrote for a Client, for as long as their Coaching relationship is Active. It belongs to the Client, who can start and copy it, but only the Coach can change, archive or restore it. When the relationship ends it is an ordinary template of the Client, and it is Coached again if they accept a new Invite from the same Coach.
+_Avoid_: Coach's template, shared template, assigned program
+
 **Archived workout template**:
 A workout template hidden from new workout choices but retained for existing workouts and history. It can be restored.
 _Avoid_: Deleted template, inactive template
@@ -113,3 +117,47 @@ _Avoid_: Backup workout, failed queue
 **Controlling device**:
 The one device allowed to change an active workout and schedule its alerts. Control can move through an online handoff after all pending changes sync. If that device is lost, an online Replace lost device flow can keep only server-acknowledged state and assign a new controller after a clear data-loss warning.
 _Avoid_: Owner device, primary device
+
+**Coach**:
+A person with a Coach profile, who trains Clients through the app. During the pilot a script creates the profile. A coach can also be an athlete, and even another coach's Client.
+_Avoid_: Trainer, admin
+
+**Client**:
+An athlete in an Active Coaching relationship. They keep owning their templates, workouts and check-ins. Someone whose relationship has Ended is a former client.
+_Avoid_: Customer, member
+
+**Coaching relationship**:
+The one link between a Coach and a Client. It is Invited, Active or Ended. Only an Active one lets the Coach see or change anything, and either side can end it at once. An athlete has at most one Active relationship. Inviting a former client again reopens the same relationship.
+_Avoid_: Subscription, contract, coaching
+
+**Invite**:
+A link that a Coach sends to one person. It works once, for 14 days, and the app shows it only right after making it. A new link replaces the earlier one. The invite of a former client can be accepted only by that client's account.
+_Avoid_: Invitation code, referral
+
+**Consent**:
+What a Client agrees to when they accept an Invite: a text that names each kind of data the Coach will see, and the terms. Each accepted period keeps its own.
+_Avoid_: Terms of service, permission
+
+**Start date**:
+The first day of a Client's data that their Coach can see, in the time zone the Client was in when they accepted. It can change only with a new Invite.
+_Avoid_: Join date, accepted date
+
+**Check-in day**:
+The weekday a Coach and a Client agree on for the weekly check-in, and the first day of each Coaching week. It never changes after the first acceptance, also not with a later Invite. A later way to change it must move the Daily targets in the same transaction, because they start on that day.
+_Avoid_: Review day, week start
+
+**Coaching week**:
+Seven days from one Check-in day to the day before the next, on the calendar of the time zone the Client was in when they accepted.
+_Avoid_: Calendar week, training week
+
+**Client profile**:
+What a Client tells one Coach about themself, such as height, goal, allergies and medication. Only the Client writes it. A new Coach starts with an empty one, and it comes back when the same Coach invites the Client again.
+_Avoid_: Intake form, account, user profile
+
+**Coach's notes**:
+The private notes, the plan name and the next payment date that a Coach keeps about a Client. The Client never receives them.
+_Avoid_: Feedback, comments
+
+**Daily targets**:
+What a Coach asks of a Client: steps, calories, protein, carbs, fat, sleep and water for each day, cardio and workouts for each week. They hold from the first day of a Coaching week until later ones start. A Coach can set them for this week and the next, never for one that has passed.
+_Avoid_: Goals, macros, limits

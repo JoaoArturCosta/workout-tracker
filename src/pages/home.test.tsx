@@ -89,3 +89,24 @@ it("writes numbers and dates the Portuguese way", async () => {
   expect(screen.getByText("Concluído")).toBeVisible();
   expect(screen.getByText("ombros")).toBeVisible();
 });
+
+it("shows a person's coach, and nothing of coaching to one without", async () => {
+  const relationship = {
+    relationshipId: "r",
+    coachName: "Rui Fictício",
+    startDate: "2027-02-01",
+    checkinWeekday: 1,
+  };
+  const { unmount } = renderWithApi(<HomePage />, {
+    ...full,
+    "coaching.status": () => ({ coach: null, relationship }),
+  });
+  expect(await screen.findByText("Rui Fictício")).toBeVisible();
+  unmount();
+  renderWithApi(<HomePage />, {
+    ...full,
+    "coaching.status": () => ({ coach: null, relationship: null }),
+  });
+  expect(await screen.findByText("Recent Activity")).toBeVisible();
+  expect(screen.queryByText("Your coach")).toBeNull();
+});

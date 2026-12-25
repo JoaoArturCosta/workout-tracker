@@ -172,6 +172,15 @@ npm run db:generate
 npm run db:migrate
 ```
 
+Drizzle skips a migration that is dated before the last one it applied, and
+still reports success. Check before and after, against the same database. The
+script only reads:
+
+```bash
+CHECK_MIGRATIONS_DATABASE_URL=... npx tsx scripts/check-migrations.ts --before
+CHECK_MIGRATIONS_DATABASE_URL=... npx tsx scripts/check-migrations.ts --after
+```
+
 The SQL below is a legacy reference only and is not an install path. Do not run
 it against a new database.
 

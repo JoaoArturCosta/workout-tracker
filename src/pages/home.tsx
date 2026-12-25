@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CoachCard } from "@/components/coaching/coach-card";
 import { ReadStatus } from "@/components/read-status";
 import { StoredWorkouts } from "@/components/sessions/stored-workouts";
 import { SignInRequired } from "@/components/sign-in-required";
@@ -14,6 +15,7 @@ import {
   CardSkeleton,
   StatCardSkeleton,
 } from "@/components/ui/loading-skeleton";
+import { useSignIn } from "@/hooks/use-sign-in";
 import { useStartWorkout } from "@/hooks/use-start-workout";
 import { api } from "@/lib/trpc";
 import type { Template, TemplateExercise, Session } from "@/lib/types";
@@ -37,6 +39,7 @@ export default function HomePage() {
   const workoutStatus = useTranslations("workoutStatus");
   const { locale } = useLocaleChoice();
   const auth = useSession();
+  const signIn = useSignIn();
   const { data: session, status } = auth;
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -165,10 +168,10 @@ export default function HomePage() {
           </div>
 
           <div className="space-y-4">
-            <a href="/api/auth/signin" className={buttonVariants({ size: "lg", className: "text-lg px-8 py-6" })}>
-                {t("getStarted")}
-                <ArrowRight className="ml-2 h-5 w-5" />
-              </a>
+            <Button size="lg" className="text-lg px-8 py-6" onClick={() => void signIn()}>
+              {t("getStarted")}
+              <ArrowRight className="ml-2 h-5 w-5" />
+            </Button>
             <p className="text-sm text-muted-foreground">
               {t("signInWithGoogle")}
             </p>
@@ -211,6 +214,7 @@ export default function HomePage() {
       </div>
 
       <StoredWorkouts />
+      <CoachCard userId={session.user.id} />
 
       {/* Quick Stats */}
       {!weeklyStats && !weekQuery.isLoading ? (

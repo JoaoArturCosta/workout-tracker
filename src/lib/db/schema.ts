@@ -5,16 +5,29 @@ import {
   text,
   boolean,
   integer,
+  smallint,
   decimal,
+  date,
   timestamp,
   pgEnum,
   index,
   primaryKey,
   uniqueIndex,
+  unique,
+  foreignKey,
   check,
   jsonb,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+
+import {
+  EFFECTIVE_FROM_LIMIT,
+  INTAKE_LIMITS,
+  NOTES_LIMITS,
+  TARGET_LIMITS,
+  type Limit,
+  type NumberLimit,
+} from "../coaching/limits";
 
 // Enums
 export const muscleGroupEnum = pgEnum("muscle_group", [
@@ -49,6 +62,11 @@ export const readinessStatusEnum = pgEnum("readiness_status", [
   "Passed",
   "Failed",
   "Expired",
+]);
+export const coachingStatusEnum = pgEnum("coaching_status", [
+  "Invited",
+  "Active",
+  "Ended",
 ]);
 
 // Database access is server-only, so every app table enables RLS without
@@ -117,7 +135,8 @@ export const exercises = pgTable(
     muscleGroup: muscleGroupEnum("muscle_group").notNull(),
     equipment: text("equipment"),
     isCustom: boolean("is_custom").default(false),
-    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** Null for the library, and for a custom one whose owner is gone. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => ({
@@ -137,6 +156,11 @@ export const workoutTemplates = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 50 }).notNull(),
     dayNumber: integer("day_number").notNull(),
+    /**
+     * The relationship its coach wrote it in. Null: the athlete wrote it. It stays
+     * after the end, so ask `isCoached` whether the template is Coached now.
+     */
+    coachRelationshipId: uuid("coach_relationship_id"),
     archivedAt: timestamp("archived_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -144,6 +168,15 @@ export const workoutTemplates = pgTable(
   (table) => ({
     userIdIdx: index("idx_workout_templates_user_id").on(table.userId),
     dayNumberIdx: index("idx_workout_templates_day_number").on(table.dayNumber),
+    coachRelationshipIdx: index("idx_workout_templates_coach_relationship").on(
+      table.coachRelationshipId
+    ),
+    // Both columns, so a template cannot name the relationship of another client.
+    coachedClientFk: foreignKey({
+      name: "workout_templates_coached_client_fk",
+      columns: [table.coachRelationshipId, table.userId],
+      foreignColumns: [coachingRelationships.id, coachingRelationships.clientId],
+    }),
   })
 );
 workoutTemplates.enableRLS();
@@ -158,7 +191,7 @@ export const templateExercises = pgTable(
       .references(() => workoutTemplates.id, { onDelete: "cascade" }),
     exerciseId: uuid("exercise_id")
       .notNull()
-      .references(() => exercises.id, { onDelete: "cascade" }),
+      .references(() => exercises.id, { onDelete: "restrict" }),
     orderIndex: integer("order_index").notNull(),
     sets: integer("sets").notNull(),
     mode: workoutModeEnum("mode").notNull().default("Reps"),
@@ -171,6 +204,9 @@ export const templateExercises = pgTable(
   (table) => ({
     templateIdIdx: index("idx_template_exercises_template_id").on(
       table.templateId
+    ),
+    exerciseIdIdx: index("idx_template_exercises_exercise_id").on(
+      table.exerciseId
     ),
     exerciseModeUniqueIdx: uniqueIndex(
       "uq_template_exercises_template_exercise_mode"
@@ -266,7 +302,7 @@ export const sessionExercises = pgTable(
     ),
     exerciseId: uuid("exercise_id")
       .notNull()
-      .references(() => exercises.id, { onDelete: "cascade" }),
+      .references(() => exercises.id, { onDelete: "restrict" }),
     exerciseName: varchar("exercise_name", { length: 100 }),
     orderIndex: integer("order_index").notNull(),
     setCount: integer("set_count").notNull().default(1),
@@ -279,6 +315,11 @@ export const sessionExercises = pgTable(
   },
   (table) => ({
     sessionIdIdx: index("idx_session_exercises_session_id").on(table.sessionId),
+    exerciseIdIdx: index("idx_session_exercises_exercise_id").on(table.exerciseId),
+    // Every save of a template deletes the rows that this names.
+    templateExerciseIdIdx: index("idx_session_exercises_template_exercise_id").on(
+      table.templateExerciseId
+    ),
     sessionOrderUniqueIdx: uniqueIndex("uq_session_exercises_session_order").on(
       table.sessionId,
       table.orderIndex
@@ -525,6 +566,257 @@ export const bodyWeightLogs = pgTable(
 );
 bodyWeightLogs.enableRLS();
 
+/** A user is a Coach if and only if this row exists. */
+export const coachProfiles = pgTable("coach_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "restrict" }),
+  /** Shown to a client on the invite page. */
+  displayName: varchar("display_name", { length: 80 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+coachProfiles.enableRLS();
+
+// One row per coach and client. Inviting a former client reuses their row.
+export const coachingRelationships = pgTable(
+  "coaching_relationships",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachId: uuid("coach_id")
+      .notNull()
+      .references(() => coachProfiles.userId, { onDelete: "restrict" }),
+    /** Null until a first invite is accepted. */
+    clientId: uuid("client_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    status: coachingStatusEnum("status").notNull().default("Invited"),
+    /** The coach's own name for the client. */
+    clientLabel: varchar("client_label", { length: 80 }).notNull(),
+    /** SHA-256 of the token in the link. The token itself is never stored. */
+    inviteTokenHash: varchar("invite_token_hash", { length: 64 }),
+    inviteExpiresAt: timestamp("invite_expires_at"),
+    /** The first local date of client data the coach may read. */
+    startDate: date("start_date").notNull(),
+    /** ISO weekday: 1 is Monday. */
+    checkinWeekday: smallint("checkin_weekday").notNull(),
+    /**
+     * The client's IANA zone when they accepted. It fixes the instant at which
+     * `start_date` begins. `users.time_zone` follows the device, so it cannot.
+     */
+    timeZone: varchar("time_zone", { length: 64 }),
+    consentVersion: varchar("consent_version", { length: 20 }),
+    consentedAt: timestamp("consented_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    acceptedAt: timestamp("accepted_at"),
+    /** Stays set while a former client is invited again. */
+    endedAt: timestamp("ended_at"),
+    /** Null also when that account is gone. */
+    endedBy: uuid("ended_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => ({
+    // `id` alone is unique already. The key of a template needs both.
+    idClientUnique: unique("uq_coaching_relationships_id_client").on(
+      table.id,
+      table.clientId
+    ),
+    inviteTokenUniqueIdx: uniqueIndex(
+      "uq_coaching_relationships_invite_token"
+    ).on(table.inviteTokenHash),
+    activeClientUniqueIdx: uniqueIndex("uq_coaching_relationships_active_client")
+      .on(table.clientId)
+      .where(sql`"status" = 'Active'`),
+    pairUniqueIdx: uniqueIndex("uq_coaching_relationships_pair")
+      .on(table.coachId, table.clientId)
+      .where(sql`"client_id" IS NOT NULL`),
+    coachStatusIdx: index("idx_coaching_relationships_coach_status").on(
+      table.coachId,
+      table.status
+    ),
+    stateCheck: check(
+      "coaching_relationships_state_check",
+      sql`(
+        ("status" = 'Invited' AND "invite_token_hash" IS NOT NULL AND
+          "invite_expires_at" IS NOT NULL AND
+          ("client_id" IS NULL) = ("ended_at" IS NULL) AND
+          ("client_id" IS NULL) = ("time_zone" IS NULL) AND
+          "consent_version" IS NULL AND "consented_at" IS NULL AND
+          "accepted_at" IS NULL AND "ended_by" IS NULL)
+        OR
+        ("status" = 'Active' AND "client_id" IS NOT NULL AND
+          "time_zone" IS NOT NULL AND
+          "consent_version" IS NOT NULL AND "consented_at" IS NOT NULL AND
+          "accepted_at" IS NOT NULL AND "invite_token_hash" IS NULL AND
+          "invite_expires_at" IS NULL AND "ended_at" IS NULL AND
+          "ended_by" IS NULL)
+        OR
+        ("status" = 'Ended' AND "client_id" IS NOT NULL AND
+          "time_zone" IS NOT NULL AND "ended_at" IS NOT NULL AND
+          num_nulls("consent_version", "consented_at", "accepted_at") IN (0, 3) AND
+          ("consented_at" IS NULL OR "consented_at" <= "ended_at") AND
+          "invite_token_hash" IS NULL AND "invite_expires_at" IS NULL)
+      )`
+    ),
+    notSelfCheck: check(
+      "coaching_relationships_not_self_check",
+      sql`"coach_id" <> "client_id"`
+    ),
+    checkinWeekdayCheck: check(
+      "coaching_relationships_checkin_weekday_check",
+      sql`"checkin_weekday" BETWEEN 1 AND 7`
+    ),
+  })
+);
+coachingRelationships.enableRLS();
+
+/**
+ * What a client agreed to, one row for each accepted period. Accepting adds a row
+ * and ending closes it. Nothing else changes one, so it still proves the consent
+ * after a new invite has cleared the relationship's own columns.
+ */
+export const coachingConsents = pgTable(
+  "coaching_consents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
+    /** The language the text was shown in. */
+    locale: varchar("locale", { length: 10 }).notNull(),
+    /** As the text showed it. */
+    coachName: varchar("coach_name", { length: 80 }).notNull(),
+    startDate: date("start_date").notNull(),
+    checkinWeekday: smallint("checkin_weekday").notNull(),
+    timeZone: varchar("time_zone", { length: 64 }).notNull(),
+    consentedAt: timestamp("consented_at").notNull(),
+    endedAt: timestamp("ended_at"),
+    /** Null also when that account is gone. */
+    endedBy: uuid("ended_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => ({
+    openUniqueIdx: uniqueIndex("uq_coaching_consents_open")
+      .on(table.relationshipId)
+      .where(sql`"ended_at" IS NULL`),
+    relationshipIdx: index("idx_coaching_consents_relationship").on(
+      table.relationshipId
+    ),
+    endCheck: check(
+      "coaching_consents_end_check",
+      sql`CASE WHEN "ended_at" IS NULL THEN "ended_by" IS NULL
+        ELSE "ended_at" >= "consented_at" END`
+    ),
+  })
+);
+coachingConsents.enableRLS();
+
+/** A decimal column that holds every value of its limit as it was given. */
+const limitedDecimal = (name: string, { max, decimals }: NumberLimit) =>
+  decimal(name, {
+    precision: String(max).length + decimals,
+    scale: decimals,
+    mode: "number",
+  });
+
+/** Refuses a number or date outside its limit. Null passes. */
+const rangeCheck = <Limits extends Record<string, Limit>>(
+  name: string,
+  columns: Record<keyof Limits, { name: string }>,
+  limits: Limits
+) => {
+  const literal = (end: number | string) => (typeof end === "string" ? `'${end}'` : end);
+  const ranges = Object.entries(limits).flatMap(([field, limit]) => {
+    if ("maxLength" in limit) return [];
+    const { min, max } = limit;
+    return `"${columns[field].name}" BETWEEN ${literal(min)} AND ${literal(max)}`;
+  });
+  return check(name, sql.raw(ranges.join(" AND\n        ")));
+};
+
+/**
+ * What a client writes about themself for one coach. Both of them read it. A failed
+ * check or not-null prints the whole row in the log of Postgres, so an input must
+ * refuse first what this table would.
+ */
+export const clientProfiles = pgTable(
+  "client_profiles",
+  {
+    relationshipId: uuid("relationship_id")
+      .primaryKey()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    birthYear: smallint("birth_year"),
+    heightCm: limitedDecimal("height_cm", INTAKE_LIMITS.heightCm),
+    goal: text("goal"),
+    targetWeightKg: limitedDecimal("target_weight_kg", INTAKE_LIMITS.targetWeightKg),
+    targetDate: date("target_date"),
+    activityLevel: text("activity_level"),
+    allergies: text("allergies"),
+    dislikedFoods: text("disliked_foods"),
+    foodRestrictions: text("food_restrictions"),
+    medication: text("medication"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    rangeCheck: rangeCheck("client_profiles_range_check", table, INTAKE_LIMITS),
+  })
+);
+clientProfiles.enableRLS();
+
+/** What a coach keeps about a client. The client never receives any of it. */
+export const coachNotes = pgTable(
+  "coach_notes",
+  {
+    relationshipId: uuid("relationship_id")
+      .primaryKey()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    planLabel: varchar("plan_label", { length: NOTES_LIMITS.planLabel.maxLength }),
+    nextPaymentDate: date("next_payment_date"),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    rangeCheck: rangeCheck("coach_notes_range_check", table, NOTES_LIMITS),
+  })
+);
+coachNotes.enableRLS();
+
+/** The coach writes them and both read them. A row holds until the next one starts. */
+export const dailyTargets = pgTable(
+  "daily_targets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => coachingRelationships.id, { onDelete: "cascade" }),
+    /** The first day of a Coaching week. */
+    effectiveFrom: date("effective_from").notNull(),
+    steps: integer("steps"),
+    caloriesKcal: integer("calories_kcal"),
+    proteinG: integer("protein_g"),
+    carbsG: integer("carbs_g"),
+    fatG: integer("fat_g"),
+    sleepHours: limitedDecimal("sleep_hours", TARGET_LIMITS.sleepHours),
+    cardioMinutesWeek: integer("cardio_minutes_week"),
+    workoutsWeek: smallint("workouts_week"),
+    waterL: limitedDecimal("water_l", TARGET_LIMITS.waterL),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => ({
+    weekUniqueIdx: uniqueIndex("uq_daily_targets_week").on(
+      table.relationshipId,
+      table.effectiveFrom
+    ),
+    rangeCheck: rangeCheck("daily_targets_range_check", table, {
+      effectiveFrom: EFFECTIVE_FROM_LIMIT,
+      ...TARGET_LIMITS,
+    }),
+  })
+);
+dailyTargets.enableRLS();
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
@@ -760,6 +1052,15 @@ export type NewDeliveryEvent = typeof deliveryEvents.$inferInsert;
 
 export type BodyWeightLog = typeof bodyWeightLogs.$inferSelect;
 export type NewBodyWeightLog = typeof bodyWeightLogs.$inferInsert;
+
+export type CoachProfile = typeof coachProfiles.$inferSelect;
+export type NewCoachProfile = typeof coachProfiles.$inferInsert;
+
+export type CoachingRelationship = typeof coachingRelationships.$inferSelect;
+export type NewCoachingRelationship = typeof coachingRelationships.$inferInsert;
+
+export type CoachingConsent = typeof coachingConsents.$inferSelect;
+export type NewCoachingConsent = typeof coachingConsents.$inferInsert;
 
 // NextAuth types
 export type Account = typeof accounts.$inferSelect;

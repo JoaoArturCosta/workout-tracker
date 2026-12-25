@@ -1,15 +1,26 @@
 import { TRPCError, initTRPC } from "@trpc/server";
-import { ZodError } from "zod";
+import { Effect } from "effect";
+import { ZodError, z } from "zod";
 
 import { env } from "@/env.mjs";
 import { ACCOUNT_HEADER, sessionFor } from "@/lib/account-header";
 import { db, type Database } from "@/lib/db";
 import { readSession, type Session } from "@/server/auth/session-cookie";
 import {
+  clientIdInput,
+  findCoach,
+  findSubject,
+  refuseAccess,
+  // eslint-disable-next-line no-restricted-syntax -- The one place that has the session.
+  signedInUserId,
+} from "@/server/coaching/access";
+import { Db } from "@/server/effect/db";
+import {
   appRuntime,
   makeAppRuntime,
   type AppRuntime,
 } from "@/server/effect/runtime";
+import { runProcedure } from "@/server/effect/trpc";
 
 export type CreateContextOptions = {
   session: Session | null;
@@ -138,7 +149,50 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
     ctx: {
       // infers the `session` as non-nullable
       session: { ...ctx.session, user: ctx.session.user },
+      /** Who is signed in, for what only that person may do. */
+      self: signedInUserId(ctx.session),
       db: ctx.db,
     },
   });
 });
+
+/**
+ * For someone with a coach profile. It says nothing about any client: a write
+ * for one goes through `writeAsCoach` with this `ctx.coach`. `ctx.db` is gone, so
+ * the database is reached only through `Db`, which cannot write outside a
+ * transaction.
+ */
+export const coachProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  const coach = await runProcedure(
+    ctx.runtime,
+    Effect.flatMap(Db, (db) =>
+      db.run((q) => findCoach(q, ctx.session.user.id))
+    ).pipe(
+      Effect.flatMap((coach) =>
+        coach ? Effect.succeed(coach) : refuseAccess("NOT_A_COACH")
+      )
+    )
+  );
+  return next({ ctx: { coach, db: undefined } });
+});
+
+/**
+ * For reading one Active client's data. Everyone else gets the same 404. It
+ * says nothing about other ids in the input, so each query also filters on
+ * `ctx.subject.athleteId`.
+ */
+export const coachClientProcedure = coachProcedure
+  .input(z.object({ clientId: clientIdInput }))
+  .use(async ({ ctx, input, next }) => {
+    const subject = await runProcedure(
+      ctx.runtime,
+      Effect.flatMap(Db, (db) =>
+        db.run((q) => findSubject(q, ctx.coach, input.clientId))
+      ).pipe(
+        Effect.flatMap((subject) =>
+          subject ? Effect.succeed(subject) : refuseAccess("CLIENT_NOT_FOUND")
+        )
+      )
+    );
+    return next({ ctx: { subject } });
+  });

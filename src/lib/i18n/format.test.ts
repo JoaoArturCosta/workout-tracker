@@ -1,6 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { formatDate, formatDecimal, formatTime, parseDecimal } from "./format";
+import {
+  formatDate,
+  formatDecimal,
+  formatDayAndMonth,
+  formatPlainDate,
+  formatTime,
+  parseDecimal,
+  parseInteger,
+  plainDateOf,
+  weekdayName,
+} from "./format";
 import { LOCALES } from "./locale";
 
 describe("parseDecimal", () => {
@@ -34,6 +44,35 @@ describe("parseDecimal", () => {
     "78kg",
   ])("refuses %j", (text) => {
     expect(parseDecimal(text)).toBeNull();
+  });
+
+  // Postgres would round what its column cannot keep.
+  it.each([
+    ["7,25", null],
+    ["7,5", 7.5],
+    ["7,", 7],
+    ["7", 7],
+    [",5", 0.5],
+  ])("with one decimal reads %j as %j", (text, value) => {
+    expect(parseDecimal(text, 1)).toBe(value);
+  });
+});
+
+describe("parseInteger", () => {
+  it.each([
+    ["8000", 8000],
+    [" 0 ", 0],
+    // Ten thousand to a Portuguese coach, ten to an English one.
+    ["10.000", null],
+    ["10,000", null],
+    ["10 000", null],
+    ["7,5", null],
+    [".5", null],
+    ["-5", null],
+    ["1e3", null],
+    ["", null],
+  ])("reads %j as %j", (text, value) => {
+    expect(parseInteger(text)).toBe(value);
   });
 });
 
@@ -79,3 +118,42 @@ describe("formatTime", () => {
     expect(formatTime(locale, moment, "UTC")).toMatch(text);
   });
 });
+
+describe.each(["Atlantic/Azores", "Europe/Lisbon", "Pacific/Kiritimati"])(
+  "a plain date on a device in %s",
+  (zone) => {
+    beforeEach(() => {
+      vi.stubEnv("TZ", zone);
+      expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("keeps its day", () => {
+      expect(formatPlainDate("en", "2027-01-04")).toBe("Jan 4, 2027");
+      expect(formatPlainDate("pt-PT", "2027-01-04")).toBe("04/01/2027");
+      expect(formatPlainDate("en", "2026-07-01")).toBe("Jul 1, 2026");
+    });
+
+    it("leaves out the year where the page shows it already", () => {
+      expect(formatDayAndMonth("en", "2027-01-04")).toBe("Jan 4");
+      expect(formatDayAndMonth("pt-PT", "2027-01-04")).toBe("4/01");
+    });
+
+    it("is the day on the device from its first minute to its last", () => {
+      expect(plainDateOf(new Date(2027, 0, 4, 0, 1))).toBe("2027-01-04");
+      expect(plainDateOf(new Date(2027, 0, 4, 23, 59))).toBe("2027-01-04");
+      // Lisbon and the Azores are an hour later in summer.
+      expect(plainDateOf(new Date(2026, 6, 1, 0, 1))).toBe("2026-07-01");
+      expect(plainDateOf(new Date(2026, 6, 1, 23, 59))).toBe("2026-07-01");
+    });
+
+    it("names the weekdays from Monday", () => {
+      expect(weekdayName("en", 1)).toBe("Monday");
+      expect(weekdayName("en", 7)).toBe("Sunday");
+      expect(weekdayName("pt-PT", 1)).toBe("segunda-feira");
+      expect(weekdayName("pt-PT", 6)).toBe("sábado");
+    });
+  }
+);
