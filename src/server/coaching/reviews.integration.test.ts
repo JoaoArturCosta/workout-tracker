@@ -330,6 +330,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly reviews", { timeout: 60_
       expect(training.workouts.map(({ id }) => id)).toEqual([last]);
     });
 
+    it("has no review while only others have one, with a date and without", async () => {
+      await db.insert(weeklyReviews).values(
+        (["ended", "sibling", "other"] as const).map((name) => ({
+          relationshipId: relationship[name],
+          weekStart: CURRENT,
+          draft: "Invented",
+          updatedAt: past,
+        }))
+      );
+      for (const date of [CURRENT, null]) {
+        expect((await seen(date)).review).toMatchObject({ state: "none", text: "" });
+      }
+    });
+
     // Each week of the trend has its own row, or none.
     it("says of every week of the trend whether that one was reviewed", async () => {
       const relationshipId = relationship.active;
