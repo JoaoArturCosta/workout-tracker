@@ -14,6 +14,7 @@ import {
   SESSION_ID,
   USER_A,
 } from "@/lib/offline-workouts/fixtures";
+import * as store from "@/lib/offline-workouts/store";
 import { refuse, renderWithApi } from "@/test/api";
 import { speak, Switching } from "@/test/locale";
 import { breakStorage } from "@/test/storage";
@@ -124,6 +125,43 @@ describe("useActiveWorkout", () => {
     await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("blocked"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(screen.getAllByText(sentence, inToast)).toHaveLength(1);
+  });
+
+  it.fails("shows the refusal of a change that the page before it still had to save", async () => {
+    const { enqueue, beginAttempt } = store;
+    const [save, read, answer] = [1, 2, 3].map(() => Promise.withResolvers<void>());
+    vi.spyOn(store, "enqueue").mockImplementation(async (...change) => {
+      await save.promise;
+      return enqueue(...change);
+    });
+    const first = renderWithApi(<Workout />, {
+      ...answers,
+      "session.command": () => answer.promise.then(answers["session.command"]),
+    });
+    await screen.findByText("loaded");
+    await userEvent.click(screen.getByText("Complete"));
+    first.unmount();
+
+    // The page opens again and finds nothing to send, as nothing is saved yet.
+    const attempts = vi.spyOn(store, "beginAttempt").mockImplementation(beginAttempt);
+    const second = renderWithApi(<Workout />, {
+      ...answers,
+      "session.getById": () => read.promise.then(() => serverWorkout()),
+    });
+    await screen.findByText("loaded");
+    await waitFor(() => expect(attempts.mock.settledResults).toEqual([{ type: "fulfilled", value: null }]));
+
+    save.resolve();
+    await waitFor(() => expect(first.request).toHaveBeenCalledWith("session.command", expect.anything()));
+    read.resolve();
+    await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("queued"));
+
+    answer.resolve();
+    await waitFor(() => expect(screen.getByTestId("sync")).toHaveTextContent("blocked"));
+    expect(screen.getAllByText(/^The server rejected an offline change/, { selector: "[data-slot=toast-title]" })).toHaveLength(1);
+    expect(first.request.mock.calls.filter(([path]) => path === "session.command")).toHaveLength(1);
+    expect(second.request).not.toHaveBeenCalledWith("session.command", expect.anything());
+    expect(await store.readLocalWorkout(SESSION_ID, USER_A)).toMatchObject({ queue: [{}], block: { code: "STALE_REVISION" } });
   });
 
   it("says that it is offline when a read cannot start", async () => {
