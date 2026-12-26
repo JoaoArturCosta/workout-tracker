@@ -6,8 +6,8 @@ import { logServerError } from "@/server/api/log-error";
 import { appRouter } from "@/server/api/root";
 import { createTRPCContext } from "@/server/api/trpc";
 
-const handler = ({ request }: { request: Request }) =>
-  fetchRequestHandler({
+const handler = async ({ request }: { request: Request }) => {
+  const response = await fetchRequestHandler({
     endpoint: "/api/trpc",
     req: request,
     router: appRouter,
@@ -24,6 +24,10 @@ const handler = ({ request }: { request: Request }) =>
       }
     },
   });
+  // Health data. Without this, the browser keeps it on disk after a sign-out.
+  response.headers.set("Cache-Control", "private, no-cache, no-store");
+  return response;
+};
 
 export const Route = createFileRoute("/api/trpc/$")({
   server: { handlers: { GET: handler, POST: handler } },
